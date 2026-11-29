@@ -281,7 +281,19 @@ def run(args: argparse.Namespace, out=print) -> int:
             pass
 
 
+def line_buffer_output() -> None:
+    """Flush each line even when stdout/stderr go to a file or pipe (not a TTY)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(line_buffering=True)
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    line_buffer_output()
     args = parse_args(argv)
     try:
         return run(args)

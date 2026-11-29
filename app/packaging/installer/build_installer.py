@@ -37,17 +37,21 @@ def read_version(pyproject: Path = PYPROJECT) -> str:
     return version
 
 
+INNO_VERSIONS = ("7", "6")  # newest first
+
+
 def find_iscc(env: dict[str, str] | None = None) -> Path | None:
+    """PATH first, then Inno Setup 7 before 6 under the usual install roots."""
     env = os.environ if env is None else env
     on_path = shutil.which("iscc", path=env.get("PATH"))
     if on_path:
         return Path(on_path)
-    roots = [env.get("ProgramFiles(x86)"), env.get("ProgramFiles"), env.get("LOCALAPPDATA")]
-    for root in roots:
-        if not root:
-            continue
-        for sub in ("Inno Setup 6", str(Path("Programs") / "Inno Setup 6")):
-            candidate = Path(root) / sub / "ISCC.exe"
+    roots = [Path(r) for r in (env.get("ProgramFiles(x86)"), env.get("ProgramFiles")) if r]
+    if env.get("LOCALAPPDATA"):
+        roots.append(Path(env["LOCALAPPDATA"]) / "Programs")
+    for version in INNO_VERSIONS:
+        for root in roots:
+            candidate = root / f"Inno Setup {version}" / "ISCC.exe"
             if candidate.is_file():
                 return candidate
     return None
@@ -122,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.zip_only:
         if iscc is None:
-            print("error: Inno Setup compiler (iscc) not found. Install Inno Setup 6 "
+            print("error: Inno Setup compiler (iscc) not found. Install Inno Setup 6 or 7 "
                   "(https://jrsoftware.org/isinfo.php) or add iscc to PATH. "
                   "Use --zip-only to build just the portable zip.", file=sys.stderr)
             return 3

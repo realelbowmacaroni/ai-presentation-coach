@@ -114,3 +114,40 @@ def test_iss_static_checks():
     for ln in ISS.splitlines():
         if ln.startswith("Type:") and "Name:" in ln:
             assert '"{app}\\' in ln
+
+
+def _make_iscc(root, version):
+    exe = root / f"Inno Setup {version}" / "ISCC.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    return exe
+
+
+def test_find_iscc_prefers_7_over_6(tmp_path):
+    _make_iscc(tmp_path, 6)
+    seven = _make_iscc(tmp_path, 7)
+    assert bi.find_iscc({"PATH": "", "ProgramFiles": str(tmp_path)}) == seven
+
+
+def test_find_iscc_7_per_user_localappdata(tmp_path):
+    exe = _make_iscc(tmp_path / "Programs", 7)
+    assert bi.find_iscc({"PATH": "", "LOCALAPPDATA": str(tmp_path)}) == exe
+
+
+def test_find_iscc_7_beats_6_across_roots(tmp_path):
+    _make_iscc(tmp_path / "pf", 6)
+    seven = _make_iscc(tmp_path / "la" / "Programs", 7)
+    env = {"PATH": "", "ProgramFiles": str(tmp_path / "pf"), "LOCALAPPDATA": str(tmp_path / "la")}
+    assert bi.find_iscc(env) == seven
+
+
+def test_find_iscc_falls_back_to_6(tmp_path):
+    six = _make_iscc(tmp_path, 6)
+    assert bi.find_iscc({"PATH": "", "ProgramFiles(x86)": str(tmp_path)}) == six
+
+
+def test_missing_iscc_message_names_6_or_7(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(bi, "find_iscc", lambda env=None: None)
+    (tmp_path / "b").mkdir()
+    bi.main(["--bundle-dir", str(tmp_path / "b"), "--out-dir", str(tmp_path / "o")])
+    assert "Inno Setup 6 or 7" in capsys.readouterr().err

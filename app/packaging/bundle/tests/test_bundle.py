@@ -113,3 +113,41 @@ def test_copy_launcher_script_only(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     assert bundle.copy_launcher(out, src) == {"script": True, "exe": False}
+
+
+def test_copy_thresholds_to_python_config(tmp_path):
+    src = tmp_path / "thresholds.yaml"
+    src.write_text("a: 1\n", encoding="utf-8")
+    out = tmp_path / "out"
+    rel = bundle.copy_thresholds(out, src)
+    assert rel == "python/config/thresholds.yaml"
+    assert (out / "python" / "config" / "thresholds.yaml").read_text(encoding="utf-8") == "a: 1\n"
+
+
+def test_copy_thresholds_missing_raises(tmp_path):
+    with pytest.raises(bundle.BundleError):
+        bundle.copy_thresholds(tmp_path / "out", tmp_path / "nope.yaml")
+
+
+def test_real_thresholds_source_exists():
+    assert bundle.THRESHOLDS_YAML.is_file()
+
+
+def test_dry_run_mentions_thresholds(tmp_path, capsys):
+    bundle.main(["--dry-run", "--out", str(tmp_path / "o"), "--cache-dir", str(tmp_path / "c")])
+    text = capsys.readouterr().out.replace("/", "\\")
+    assert "python\\config\\thresholds.yaml" in text
+
+
+def test_manifest_lists_config_files(tmp_path):
+    path = bundle.write_manifest(tmp_path, {}, {}, 1, [], None, ["python/config/thresholds.yaml"])
+    assert json.loads(path.read_text(encoding="utf-8"))["config_files"] == [
+        "python/config/thresholds.yaml"
+    ]
+
+
+def test_pip_install_uses_no_compile(tmp_path):
+    pins = bundle.load_pins()
+    cmds = bundle.pip_commands(pins, tmp_path / "w", tmp_path / "sp", tmp_path / "be")
+    installs = [c for c in cmds if "install" in c]
+    assert installs and all("--no-compile" in c and "--target" in c for c in installs)

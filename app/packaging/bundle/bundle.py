@@ -27,6 +27,11 @@ REPO_ROOT = HERE.parents[2]
 PINS_PATH = HERE / "pins.json"
 MODELS_SRC = REPO_ROOT / "app" / "packaging" / "models"
 MODELS_YAML = REPO_ROOT / "app" / "config" / "models.yaml"
+THRESHOLDS_YAML = REPO_ROOT / "app" / "config" / "thresholds.yaml"
+# coach/config.py resolves DEFAULT_PATH as parents[3]/config/thresholds.yaml. Installed at
+# python/Lib/site-packages/coach/config.py that is python/config/thresholds.yaml (not
+# <bundle>/config), so the bundle mirrors the file there until config.py has an override.
+THRESHOLDS_BUNDLE_REL = "python/config/thresholds.yaml"
 LAUNCHER_DIR = REPO_ROOT / "app" / "packaging" / "launcher"
 LAUNCHER_EXE = "AI Presentation Coach.exe"
 BUNDLE_NAME = "coach-bundle"
@@ -145,7 +150,7 @@ def fetch(pin: dict, cache_dir: Path, offline: bool) -> tuple[Path, str]:
 def pip_commands(pins: dict, wheel_dir: Path, site_packages: Path, backend: Path) -> list[list[str]]:
     be = pins["backend"]
     base = [sys.executable, "-m", "pip"]
-    target = ["--target", str(site_packages)]
+    target = ["--target", str(site_packages), "--no-compile"]  # no build-Python .pyc
     plat = [
         "--platform", be["pip_platform"],
         "--python-version", be["pip_python_version"],
@@ -192,7 +197,8 @@ def plan(args: argparse.Namespace, pins: dict) -> list[str]:
         f"7. Extract {pins['ffmpeg']['exe_member']} -> {out / 'bin' / 'ffmpeg.exe'}",
         (
             f"8. Copy model installer (models are NOT bundled): {MODELS_SRC / 'install_models.py'} "
-            f"-> {out / 'tools'}, {MODELS_YAML} -> {out / 'config'}"
+            f"-> {out / 'tools'}, {MODELS_YAML} -> {out / 'config'}; "
+            f"copy {THRESHOLDS_YAML} -> {out / THRESHOLDS_BUNDLE_REL} (where coach.config looks)"
         ),
         (
             f"9. Copy launcher {LAUNCHER_DIR / 'coach_launcher.py'} -> {out / 'launcher'} and, if "
@@ -226,8 +232,24 @@ def copy_launcher(out: Path, launcher_dir: Path = LAUNCHER_DIR) -> dict:
     return result
 
 
+def copy_thresholds(out: Path, src: Path = THRESHOLDS_YAML) -> str:
+    """Copy thresholds.yaml to where the installed coach.config resolves it."""
+    if not src.is_file():
+        raise BundleError(f"thresholds.yaml not found: {src}")
+    dest = out / Path(THRESHOLDS_BUNDLE_REL)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dest)
+    return THRESHOLDS_BUNDLE_REL
+
+
 def write_manifest(
-    out: Path, pins: dict, hashes: dict, total: int, pip_list: list, launcher: dict | None = None
+    out: Path,
+    pins: dict,
+    hashes: dict,
+    total: int,
+    pip_list: list,
+    launcher: dict | None = None,
+    config_files: list[str] | None = None,
 ) -> Path:
     manifest = {
         "schema": 1,
@@ -238,6 +260,7 @@ def write_manifest(
         "total_size_human": human(total),
         "installed_packages": pip_list,
         "launcher": launcher or {"script": False, "exe": False},
+        "config_files": config_files or [],
         "models_bundled": False,
         "models_note": (
             "Model weights are NOT bundled. Call: python\\python.exe tools\\install_models.py "
@@ -290,6 +313,7 @@ def build(args: argparse.Namespace, pins: dict) -> int:
     (out / "config").mkdir()
     shutil.copy2(MODELS_SRC / "install_models.py", out / "tools" / "install_models.py")
     shutil.copy2(MODELS_YAML, out / "config" / "models.yaml")
+    config_files = ["config/models.yaml", copy_thresholds(out)]
     launcher = copy_launcher(out)
     (out / "start-coach.cmd").write_bytes(LAUNCHER.encode("ascii"))
 
@@ -304,7 +328,7 @@ def build(args: argparse.Namespace, pins: dict) -> int:
         "ffmpeg_exe": file_digest(out / "bin" / "ffmpeg.exe", "sha256"),
     }
     total = dir_size(out)
-    write_manifest(out, pins, hashes, total, pip_list, launcher)
+    write_manifest(out, pins, hashes, total, pip_list, launcher, config_files)
     print(f"Bundle ready: {out}\nTotal size: {human(total)} ({total} bytes)")
     print(f"ffmpeg.exe SHA-256: {hashes['ffmpeg_exe']}")
     return 0

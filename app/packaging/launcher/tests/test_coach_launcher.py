@@ -113,3 +113,44 @@ def test_stop_process_terminates_then_kills():
     p = Stubborn()
     cl.stop_process(p, grace=0)
     assert p.terminated and p.killed
+
+
+def test_line_buffer_output_reconfigures_streams(monkeypatch):
+    calls = []
+
+    class Fake:
+        def reconfigure(self, **kw):
+            calls.append(kw)
+
+    monkeypatch.setattr(sys, "stdout", Fake())
+    monkeypatch.setattr(sys, "stderr", Fake())
+    cl.line_buffer_output()
+    assert calls == [{"line_buffering": True}] * 2
+
+
+def test_line_buffer_output_tolerates_plain_streams(monkeypatch):
+    monkeypatch.setattr(sys, "stdout", object())
+    monkeypatch.setattr(sys, "stderr", object())
+    cl.line_buffer_output()
+
+
+def test_ready_line_visible_before_exit_when_stdout_is_a_file(tmp_path):
+    import time
+
+    here = str(Path(cl.__file__).parent)
+    code = (
+        f"import sys, time; sys.path.insert(0, {here!r}); import coach_launcher as c; "
+        "c.line_buffer_output(); print('ready line'); time.sleep(30)"
+    )
+    out = tmp_path / "out.txt"
+    with out.open("wb") as fh:
+        proc = subprocess.Popen([sys.executable, "-c", code], stdout=fh, stderr=fh)
+        try:
+            for _ in range(100):
+                if b"ready line" in out.read_bytes():
+                    break
+                time.sleep(0.1)
+            assert b"ready line" in out.read_bytes()
+        finally:
+            proc.kill()
+            proc.wait()
