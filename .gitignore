@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage.xml
+htmlcov/
+
+# Node / Frontend (future Full v1.0)
+node_modules/
+.next/
+out/
+
+# Ephemeral media & local databases (privacy guardrail: never commit raw recordings or SQLite DBs)
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.sqlite
+*.sqlite3
+*.db
+data/ephemeral/
+data/uploads/
+data/local/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Code graph / IDE / OS
+graphify-out/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

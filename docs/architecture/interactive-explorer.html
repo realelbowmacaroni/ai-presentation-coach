@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Presentation Coach — Interactive Architecture &amp; Grading Explorer</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('apc-explorer-theme');
+        if (saved === 'light' || saved === 'dark') {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style id="theme-tokens-and-fallback">
+    :root,
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --background: #f8fafc;
+      --foreground: #0f172a;
+      --card: #ffffff;
+      --content: #f1f5f9;
+      --border: #cbd5e1;
+      --primary: #1d4ed8;
+      --primary-foreground: #ffffff;
+      --muted-foreground: #475569;
+      --success: #166534;
+      --warning: #92400e;
+      --error: #b91c1c;
+      --code-foreground: #0f172a;
+      --link: #1d4ed8;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --background: #0b1120;
+        --foreground: #f1f5f9;
+        --card: #131d31;
+        --content: #0d1526;
+        --border: #2a3a54;
+        --primary: #60a5fa;
+        --primary-foreground: #09111f;
+        --muted-foreground: #94a3b8;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --code-foreground: #e2e8f0;
+        --link: #60a5fa;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --background: #0b1120;
+      --foreground: #f1f5f9;
+      --card: #131d31;
+      --content: #0d1526;
+      --border: #2a3a54;
+      --primary: #60a5fa;
+      --primary-foreground: #09111f;
+      --muted-foreground: #94a3b8;
+      --success: #4ade80;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --code-foreground: #e2e8f0;
+      --link: #60a5fa;
+    }
+
+    /* Base & Offline Layout Fallbacks (overridden seamlessly when Tailwind CDN loads) */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    html {
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.5;
+      -webkit-text-size-adjust: 100%;
+      scrollbar-color: var(--border) transparent;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--foreground);
+      overflow-x: clip;
+    }
+    h1, h2, h3, p, pre, ul, ol {
+      margin: 0;
+    }
+    button {
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: 0;
+    }
+    a {
+      color: var(--link);
+    }
+    pre, code, .font-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    .hidden { display: none; }
+    .block { display: block; }
+    .inline-block { display: inline-block; }
+    .flex { display: flex; }
+    .inline-flex { display: inline-flex; }
+    .grid { display: grid; }
+    .flex-col { flex-direction: column; }
+    .flex-wrap { flex-wrap: wrap; }
+    .items-center { align-items: center; }
+    .items-start { align-items: flex-start; }
+    .items-baseline { align-items: baseline; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .justify-start { justify-content: flex-start; }
+    .justify-end { justify-content: flex-end; }
+    .shrink-0 { flex-shrink: 0; }
+    .min-w-0 { min-width: 0; }
+    .w-full { width: 100%; }
+    .max-w-7xl { max-width: 80rem; }
+    .max-w-3xl { max-width: 48rem; }
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .m-0 { margin: 0; }
+    .mt-0\.5 { margin-top: 0.125rem; }
+    .mt-1 { margin-top: 0.25rem; }
+    .mt-1\.5 { margin-top: 0.375rem; }
+    .p-0 { padding: 0; }
+    .p-2 { padding: 0.5rem; }
+    .p-2\.5 { padding: 0.625rem; }
+    .p-3 { padding: 0.75rem; }
+    .p-3\.5 { padding: 0.875rem; }
+    .p-4 { padding: 1rem; }
+    .px-1\.5 { padding-left: 0.375rem; padding-right: 0.375rem; }
+    .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+    .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
+    .px-4 { padding-left: 1rem; padding-right: 1rem; }
+    .px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+    .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+    .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+    .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    .py-5 { padding-top: 1.25rem; padding-bottom: 1.25rem; }
+    .pt-1 { padding-top: 0.25rem; }
+    .pt-1\.5 { padding-top: 0.375rem; }
+    .pt-2 { padding-top: 0.5rem; }
+    .pt-3 { padding-top: 0.75rem; }
+    .pb-2 { padding-bottom: 0.5rem; }
+    .pb-2\.5 { padding-bottom: 0.625rem; }
+    .pb-3 { padding-bottom: 0.75rem; }
+    .pb-4 { padding-bottom: 1rem; }
+    .pl-4 { padding-left: 1rem; }
+    .gap-1\.5 { gap: 0.375rem; }
+    .gap-2 { gap: 0.5rem; }
+    .gap-2\.5 { gap: 0.625rem; }
+    .gap-3 { gap: 0.75rem; }
+    .gap-4 { gap: 1rem; }
+    .gap-6 { gap: 1.5rem; }
+    .gap-x-2 { column-gap: 0.5rem; }
+    .gap-y-0\.5 { row-gap: 0.125rem; }
+    .space-y-0\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.125rem; }
+    .space-y-1 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.25rem; }
+    .space-y-1\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.375rem; }
+    .space-y-2 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; }
+    .space-y-2\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.625rem; }
+    .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; }
+    .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+    .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem; }
+    .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .col-span-full { grid-column: 1 / -1; }
+    .rounded { border-radius: 0.25rem; }
+    .rounded-sm { border-radius: 0.125rem; }
+    .rounded-md { border-radius: 0.375rem; }
+    .rounded-lg { border-radius: 0.5rem; }
+    .rounded-xl { border-radius: 0.75rem; }
+    .rounded-full { border-radius: 9999px; }
+    .border { border-width: 1px; border-style: solid; border-color: var(--border); }
+    .border-t { border-top-width: 1px; border-top-style: solid; border-top-color: var(--border); }
+    .border-b { border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: var(--border); }
+    .text-xs { font-size: 0.75rem; line-height: 1rem; }
+    .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    .text-xl { font-size: 1.25rem; line-height: 1.75rem; }
+    .font-normal { font-weight: 400; }
+    .font-medium { font-weight: 500; }
+    .font-semibold { font-weight: 600; }
+    .font-bold { font-weight: 700; }
+    .italic { font-style: italic; }
+    .uppercase { text-transform: uppercase; }
+    .tracking-tight { letter-spacing: -0.025em; }
+    .tracking-wide { letter-spacing: 0.025em; }
+    .leading-relaxed { line-height: 1.625; }
+    .text-left { text-align: left; }
+    .text-center { text-align: center; }
+    .no-underline { text-decoration: none; }
+    .whitespace-nowrap { white-space: nowrap; }
+    .whitespace-pre { white-space: pre; }
+    .break-words { overflow-wrap: break-word; }
+    .overflow-hidden { overflow: hidden; }
+    .overflow-x-auto { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .cursor-pointer { cursor: pointer; }
+    .list-disc { list-style-type: disc; }
+    .list-decimal { list-style-type: decimal; }
+    .w-2\.5 { width: 0.625rem; }
+    .h-2\.5 { height: 0.625rem; }
+    .h-full { height: 100%; }
+    .sticky { position: sticky; }
+    .top-4 { top: 1rem; }
+    .bg-\[var\(--background\)\] { background-color: var(--background); }
+    .bg-\[var\(--card\)\] { background-color: var(--card); }
+    .bg-\[var\(--content\)\] { background-color: var(--content); }
+    .bg-transparent { background-color: transparent; }
+    .text-\[var\(--foreground\)\] { color: var(--foreground); }
+    .text-\[var\(--muted-foreground\)\] { color: var(--muted-foreground); }
+    .text-\[var\(--code-foreground\)\] { color: var(--code-foreground); }
+    .text-\[var\(--link\)\] { color: var(--link); }
+    .border-\[var\(--border\)\] { border-color: var(--border); }
+    .border-\[var\(--primary\)\] { border-color: var(--primary); }
+
+    @media (min-width: 640px) {
+      .sm\:px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+      .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sm\:shrink-0 { flex-shrink: 0; }
+    }
+    @media (min-width: 768px) {
+      .md\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .md\:justify-end { justify-content: flex-end; }
+    }
+    @media (min-width: 1024px) {
+      .lg\:items-end { align-items: flex-end; }
+      .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .lg\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .lg\:grid-cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .lg\:grid-cols-12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+      .lg\:col-span-4 { grid-column: span 4 / span 4; }
+      .lg\:col-span-5 { grid-column: span 5 / span 5; }
+      .lg\:col-span-7 { grid-column: span 7 / span 7; }
+      .lg\:col-span-8 { grid-column: span 8 / span 8; }
+    }
+    @media (min-width: 1280px) {
+      .xl\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .xl\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .xl\:grid-cols-12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+      .xl\:col-span-4 { grid-column: span 4 / span 4; }
+      .xl\:col-span-8 { grid-column: span 8 / span 8; }
+    }
+  </style>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style id="explorer-components">
+    button:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+    .pill-active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .pill-idle {
+      background: var(--card);
+      color: var(--muted-foreground);
+      border-color: var(--border);
+    }
+    .pill-idle:hover {
+      color: var(--foreground);
+      border-color: var(--primary);
+    }
+    .badge-success {
+      background: color-mix(in srgb, var(--success) 14%, transparent);
+      color: var(--success);
+      border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+    }
+    .badge-warning {
+      background: color-mix(in srgb, var(--warning) 15%, transparent);
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+    }
+    .badge-error {
+      background: color-mix(in srgb, var(--error) 14%, transparent);
+      color: var(--error);
+      border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);
+    }
+    .badge-primary {
+      background: color-mix(in srgb, var(--primary) 14%, transparent);
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+    }
+    .badge-muted {
+      background: color-mix(in srgb, var(--muted-foreground) 12%, transparent);
+      color: var(--muted-foreground);
+      border: 1px solid var(--border);
+    }
+    .node-active {
+      background: var(--card);
+      border: 1.5px solid var(--primary);
+      opacity: 1;
+    }
+    .node-warn {
+      background: var(--card);
+      border: 1.5px solid var(--warning);
+      opacity: 1;
+    }
+    .node-off {
+      background: var(--content);
+      border: 1.5px dashed var(--border);
+      opacity: 0.48;
+    }
+    .node-blocked {
+      background: color-mix(in srgb, var(--error) 7%, var(--card));
+      border: 1.5px dashed var(--error);
+      opacity: 0.9;
+    }
+    .node-selected {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
+    }
+    .tab-active {
+      color: var(--foreground);
+      border-bottom: 2px solid var(--primary);
+    }
+    .tab-idle {
+      color: var(--muted-foreground);
+      border-bottom: 2px solid transparent;
+    }
+    .tab-idle:hover {
+      color: var(--foreground);
+    }
+    .code-pane {
+      background: var(--content);
+      border: 1px solid var(--border);
+      color: var(--code-foreground);
+    }
+    .header-action {
+      background: var(--card);
+      color: var(--muted-foreground);
+      border: 1px solid var(--border);
+    }
+    .header-action:hover {
+      color: var(--foreground);
+      border-color: var(--primary);
+    }
+    .theme-toggle-btn {
+      background: var(--card);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+    }
+    .theme-toggle-btn:hover {
+      border-color: var(--primary);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 sm:px-5 py-5 space-y-5">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[var(--border)]">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-xl font-semibold tracking-tight text-[var(--foreground)]">
+            AI Presentation Coach — Architecture &amp; Grading Explorer
+          </h1>
+          <span class="text-xs px-2 py-0.5 rounded-full badge-primary font-medium">3-Tier Research-Backed Architecture</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] mt-1 max-w-3xl">
+          Zero-friction input (video + optional PDF + optional 1-line objective), split Static Deck vs Dynamic Slide Usage, optional HITL Goal-Conditioned Checklists, interchangeable model contracts, and honest two-axis metric gating with zero composite grade.
+        </p>
+      </div>
+      <div class="flex flex-col items-start lg:items-end gap-2 text-xs">
+        <div class="flex items-center gap-2 flex-wrap">
+          <a href="./diagrams.md" class="px-2.5 py-1 rounded-md header-action transition inline-flex items-center gap-1.5 no-underline">
+            Static Diagrams
+          </a>
+          <a href="https://github.com/realelbowmacaroni/ai-presentation-coach" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md header-action transition inline-flex items-center gap-1.5 no-underline">
+            GitHub Repo
+          </a>
+          <button
+            id="theme-toggle"
+            type="button"
+            onclick="toggleTheme()"
+            aria-label="Switch color theme"
+            aria-pressed="false"
+            class="px-2.5 py-1 rounded-md theme-toggle-btn transition cursor-pointer inline-flex items-center gap-1.5 font-medium"
+          >
+            <span id="theme-toggle-icon" class="inline-flex items-center" aria-hidden="true"></span>
+            <span id="theme-toggle-label">Dark Mode</span>
+          </button>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2.5 py-1 rounded-md badge-success">Profile, Not Grade</span>
+          <span class="px-2.5 py-1 rounded-md badge-primary">Zero Manual Timestamps Req.</span>
+          <span class="px-2.5 py-1 rounded-md badge-warning">Post-Upload Core · Live Optional</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex items-center gap-6 border-b border-[var(--border)] text-sm font-medium overflow-x-auto" aria-label="Architecture Explorer Sections">
+      <button id="tab-btn-flow" type="button" class="pb-2.5 whitespace-nowrap cursor-pointer tab-active" onclick="setTab('flow')">
+        1. Input Modes &amp; 3-Tier Data Flow
+      </button>
+      <button id="tab-btn-models" type="button" class="pb-2.5 whitespace-nowrap cursor-pointer tab-idle" onclick="setTab('models')">
+        2. Swappable Model Slots (Unified &amp; Split)
+      </button>
+      <button id="tab-btn-grading" type="button" class="pb-2.5 whitespace-nowrap cursor-pointer tab-idle" onclick="setTab('grading')">
+        3. Research-Backed Grading &amp; Priorities
+      </button>
+      <button id="tab-btn-validation" type="button" class="pb-2.5 whitespace-nowrap cursor-pointer tab-idle" onclick="setTab('validation')">
+        4. Validation Loop (V1–V5) &amp; §4.3 Live Payload
+      </button>
+    </nav>
+
+    <!-- TAB 1: INPUT MODES & DATA FLOW -->
+    <section id="tab-flow" class="space-y-4">
+      <!-- Interactive Simulation Controls -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)] text-xs">
+          <span class="font-semibold text-[var(--foreground)]">Zero-Friction User Intake Simulator</span>
+          <span class="text-[var(--muted-foreground)]">Default user drops a video (+ optional PDF + optional 1-line objective). No required manual slide timestamps.</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Deployment Stack</div>
+            <div class="flex flex-wrap gap-1.5" id="ctrl-stack"></div>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Capture Mode</div>
+            <div class="flex flex-wrap gap-1.5" id="ctrl-capture"></div>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Talk Type (Auto from PDF / Override)</div>
+            <div class="flex flex-wrap gap-1.5" id="ctrl-talk"></div>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Privacy / Egress Mode</div>
+            <div class="flex flex-wrap gap-1.5" id="ctrl-privacy"></div>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-[var(--border)] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Optional Add-On: Dynamic Slide Sync (Track B)</div>
+            <div class="flex flex-wrap gap-1.5" id="ctrl-dynamicSlide"></div>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Optional Add-On: Goal / Rubric Checklist (HITL)</div>
+            <div class="flex flex-wrap gap-1.5" id="ctrl-goalChecklist"></div>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Setting Context (Optional)</div>
+            <div class="flex flex-wrap gap-1.5" id="ctrl-setting"></div>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Language (§3.8 / TODO-17)</div>
+            <div class="flex flex-wrap gap-1.5" id="ctrl-language"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scenario Banner -->
+      <div id="scenario-banner" class="rounded-xl p-3.5 text-xs flex flex-wrap items-center justify-between gap-3 border border-[var(--border)] bg-[var(--content)]"></div>
+
+      <!-- Main Visual Pipeline + Inspector -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        <div class="xl:col-span-8 space-y-3 min-w-0" id="pipeline-canvas"></div>
+        <aside class="xl:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 sticky top-4 min-w-0" id="stage-inspector"></aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: SWAPPABLE MODEL SLOTS -->
+    <section id="tab-models" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-0.5 min-w-0">
+          <h2 class="text-sm font-semibold">Interchangeable Model Contracts (Generalize Roles, Swap Implementations)</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Every ML/AI component is a swappable interface contract, not a vendor lock-in. Core MVP simplifies speech via a <strong>Unified Verbatim Timestamped ASR</strong> (merging Slot A+B when one validated engine does both) and splits slides into <strong>Static Deck (E1)</strong> vs <strong>Optional Dynamic Usage (E2)</strong>.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap text-xs">
+          <span class="px-2 py-0.5 rounded badge-success">Local / On-Prem</span>
+          <span class="px-2 py-0.5 rounded badge-warning">External Egress (Consent Req.)</span>
+          <span class="px-2 py-0.5 rounded badge-error">Known Failure / Blocked</span>
+        </div>
+      </div>
+
+      <div id="model-slots-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- TAB 3: RESEARCH-BACKED GRADING & GATING -->
+    <section id="tab-grading" class="hidden space-y-4">
+      <!-- Research Evidence Anchor Banner (4 Verified Pillars) -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
+        <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1 min-w-0">
+          <div class="font-semibold text-[var(--foreground)]">1. Live Coaching Trade-Off (Rhema, Logue, Chollet, VR)</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            <strong>Not zero research:</strong> <em>Rhema</em> (2015), <em>Logue</em> (2015), <em>Presentation Trainer</em> (2016), Chollet (2021) &amp; 2023–2025 VR/AR studies show 1 sparse live cue helps isolated micro-habits in <strong>solo practice</strong>, but disrupts flow vs delayed feedback. Contraindicated for live audiences (<span class="font-mono text-[var(--foreground)]">E4</span>).
+          </p>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1 min-w-0">
+          <div class="font-semibold text-[var(--foreground)]">2. Split Static Deck vs Dynamic Usage (Garner &amp; Alley, Mayer)</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            <strong>Garner &amp; Alley (2013)</strong> (<span class="font-mono text-[var(--foreground)]">N ≈ 110–111</span>, <span class="font-mono text-[var(--foreground)]">E1</span> learning): Assertion-Evidence beats bullet walls on comprehension, cognitive load &amp; 1-week recall. Backed by Mayer CTML (<span class="font-mono text-[var(--foreground)]">E3</span>), LecEval, SLATE, VLM-SlideEval (weak cross-slide coherence) &amp; PresentBench (2026) binary checklists.
+          </p>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1 min-w-0">
+          <div class="font-semibold text-[var(--foreground)]">3. HITL Checklists &amp; Synergy (Prometheus 2, AutoRubric, MARQ)</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            User-approved binary checklists beat zero-shot scoring (avoids verbosity/leniency/position bias) and map <strong>Wachsmuth (2017)</strong> claim–evidence structure. <strong>MARQ/DBATES</strong> (EMNLP 2021: 81.91% binary debate acc, 22.7% error cut) proves synergy exists in debates, but does not generalize → timeline overlay only, no synergy score.
+          </p>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1 min-w-0">
+          <div class="font-semibold text-[var(--foreground)]">4. Human Ceiling, Small Effects &amp; Bias</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            <strong>Wörtwein (2015)</strong> <span class="font-mono text-[var(--foreground)]">r = .745</span>. <strong>Ochoa &amp; Dominguez (2020)</strong> RCT (226 rand / 180 completers): <span class="font-mono text-[var(--foreground)]">d = 0.25</span> ("&lt;4% max grade", fillers barely changed). <strong>Chattoraj (2020)</strong> TED race/gender bias (check TED ToS, TODO-14).
+          </p>
+        </div>
+      </div>
+
+      <!-- Top Row: ETS ICC Chart + Rubric Switcher & Gating Simulator -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- ETS Reliability Chart -->
+        <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 min-w-0">
+          <div class="flex items-start justify-between gap-2 flex-wrap">
+            <div class="min-w-0">
+              <h2 class="text-sm font-semibold">Why "Profile, Not Grade": ETS Human Inter-Rater Reliability (Table 5 ICC)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">
+                Joe et al. (2015, RR-15-36; 17 speakers, 4 tasks, 5 raters: 2 expert, 3 non-expert). v1.1 fixed swapped Word Choice (.41) &amp; Persuasion (.23) and restored Nonverbal (.64) &amp; Structure (.47–.51).
+              </p>
+            </div>
+            <span class="text-xs px-2 py-0.5 rounded badge-warning">Statistic matters: Vocal ICC .75 vs κ .21</span>
+          </div>
+          <div id="icc-bars" class="space-y-2 pt-1"></div>
+          <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs text-[var(--muted-foreground)] leading-relaxed">
+            <strong class="text-[var(--foreground)]">Remaining §3.3 PSCR areas:</strong>
+            <span><strong>Supporting materials</strong> (not scored in ETS; paired with Audience Adaptation .51 → Observations + Hidden Shadow) and <strong>Topic selection</strong> (Not assessed — outside what a recording shows).</span>
+          </div>
+          <div class="flex flex-wrap gap-3 pt-2 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--success);"></span> Auto-Measured Low-Inference</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--warning);"></span> Optional Notes + Hidden Shadow 0–4</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--error);"></span> Low Prio — NEVER Grade</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--muted-foreground);"></span> Not Scored (Holistic Ceiling)</span>
+          </div>
+        </div>
+
+        <!-- Rubric Skeleton & Interactive Two-Axis Gating Simulator -->
+        <div class="lg:col-span-5 space-y-4 min-w-0">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h2 class="text-sm font-semibold">Rubric Skeleton (TODO-01 Blocker)</h2>
+              <div class="flex gap-1.5 text-xs flex-wrap">
+                <button id="rubric-btn-pscr" type="button" onclick="setRubric('pscr')" class="px-2.5 py-1 rounded-md border cursor-pointer pill-active">PSCR + PSCR+</button>
+                <button id="rubric-btn-fallback" type="button" onclick="setRubric('fallback')" class="px-2.5 py-1 rounded-md border cursor-pointer pill-idle">NCA + TIP Fallback</button>
+              </div>
+            </div>
+            <div id="rubric-card" class="text-xs space-y-2"></div>
+          </div>
+
+          <!-- Interactive Two-Axis Gating Simulator -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <div>
+              <h2 class="text-sm font-semibold">Interactive Two-Axis Gating Simulator (§3.2 &amp; §3.6)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Test how Evidence Tier × Measurement Status routes a metric &amp; constrains §3.7 wording.</p>
+            </div>
+            <div class="space-y-2.5 text-xs">
+              <div class="space-y-1">
+                <div class="font-semibold text-[var(--muted-foreground)]">Axis 1 — Research Evidence Tier</div>
+                <div class="flex flex-wrap gap-1.5" id="gate-sim-evidence"></div>
+              </div>
+              <div class="space-y-1">
+                <div class="font-semibold text-[var(--muted-foreground)]">Axis 2 — Detector Measurement Status</div>
+                <div class="flex flex-wrap gap-1.5" id="gate-sim-status"></div>
+              </div>
+              <div class="space-y-1">
+                <div class="font-semibold text-[var(--muted-foreground)]">M2 Policy Interpretation (§3.6 vs Core MVP / §4.3)</div>
+                <div class="flex flex-wrap gap-1.5" id="gate-sim-policy"></div>
+              </div>
+              <div id="gate-sim-output" class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-2"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Metric Catalogue Filterable Explorer (3-Tier Priority + Report Zone) -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="text-sm font-semibold">3-Tier Priority &amp; Report-Zone Metric Catalogue (§3.4 + Literature Audit)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Separates <strong>Core MVP</strong> (research-backed low-inference), <strong>Optional / Experimental Add-Ons</strong> (split static vs dynamic slides, HITL objective checklist), and <strong>Low Prio — Not Graded</strong> (demoted unbacked metrics).</p>
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap gap-1.5 text-xs justify-start md:justify-end" id="priority-filters"></div>
+            <div class="flex flex-wrap gap-1.5 text-xs justify-start md:justify-end" id="metric-filters"></div>
+          </div>
+        </div>
+        <div id="metric-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: VALIDATION LOOP (V1-V5) & LIVE §4.3 EVENT SCHEMA PREVIEW -->
+    <section id="tab-validation" class="hidden space-y-4">
+      <!-- Validation Checks V1-V5 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="text-sm font-semibold">Offline Validation Pipeline (V1–V5) &amp; Promotion Gates (§5 + Hardening Part 3)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Never validate circularly against tool-logged rules (Schneider et al. failure). Every agreement figure must name BOTH <span class="font-mono text-[var(--foreground)]">ICC(2,k)</span> (headline) and <strong>quadratic-weighted κ</strong> alongside.
+            </p>
+          </div>
+          <span class="text-xs px-2.5 py-1 rounded-md badge-primary font-medium">30 Talks · 3 Raters/Clip (≥1 Instructor, 3 Anchors)</span>
+        </div>
+        <div id="validation-checks-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+      </div>
+
+      <!-- Datasets + Instructor Session Loop -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 min-w-0">
+          <h2 class="text-sm font-semibold">Candidate Corpora &amp; Benchmark Sets (TODO-05 / TODO-09)</h2>
+          <div id="datasets-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        </div>
+        <div class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5 min-w-0">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-sm font-semibold">Instructor Session Loop</h2>
+            <span class="text-xs px-2 py-0.5 rounded badge-warning">Core Feedback Gate</span>
+          </div>
+          <ol class="text-xs text-[var(--muted-foreground)] list-decimal pl-4 space-y-1.5 leading-relaxed">
+            <li>Run <strong class="text-[var(--foreground)]">5 to 10 consented class recordings</strong> through the Core MVP / Part 5 prototype.</li>
+            <li>Instructor scores each talk with their <strong class="text-[var(--foreground)]">usual rubric first</strong> (blind to AI report), then reviews the report.</li>
+            <li>Ask §8.4 questions + <em>"Which section would you show a student, and which would you hide?"</em></li>
+            <li>Record answers to set <strong class="text-[var(--foreground)]">TODO-03</strong> (M2→M1 gate), <strong class="text-[var(--foreground)]">TODO-04</strong> (E4 drops/flags), and <strong class="text-[var(--foreground)]">TODO-07</strong> (context presets).</li>
+          </ol>
+          <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+            <strong class="text-[var(--foreground)]">Rater Bias Guard (ETS):</strong> Non-experts scored visual aids &amp; audience adaptation significantly higher than experts → mix rater types on purpose &amp; report by rater type.
+          </div>
+        </div>
+      </div>
+
+      <!-- Live §4.3 Event Schema vs Stripped UI Payload Preview -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--border)]">
+          <div class="min-w-0">
+            <h2 class="text-sm font-semibold">Live §4.3 Canonical Event Store vs Projected UI Payload (Synced with Tab 1)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Toggle configuration below to compare what persists in the Event Store for offline re-validation vs what crosses the §4.5/§3.6 data boundary to the Report UI (zero shadow/M3 leak, zero composite grade).
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-xs" id="v43-quick-toggles"></div>
+        </div>
+
+        <div id="v43-boundary-badges" class="flex flex-wrap gap-2 text-xs"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-[var(--foreground)]">A. Persisted Event Store (§4.3 Canonical Record)</span>
+              <span id="v43-db-badge" class="px-2 py-0.5 rounded badge-primary"></span>
+            </div>
+            <pre id="v43-store-json" class="code-pane rounded-xl p-3.5 text-xs font-mono overflow-x-auto leading-relaxed whitespace-pre"></pre>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-[var(--foreground)]">B. Projected Report UI Payload (After Gating &amp; Strip)</span>
+              <span class="px-2 py-0.5 rounded badge-success">Shadow &amp; M3 Stripped</span>
+            </div>
+            <pre id="v43-ui-json" class="code-pane rounded-xl p-3.5 text-xs font-mono overflow-x-auto leading-relaxed whitespace-pre"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // ---------- THEME HANDLING ----------
+    const THEME_STORAGE_KEY = 'apc-explorer-theme';
+    const darkMediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+    function getResolvedTheme() {
+      const explicit = document.documentElement.dataset.theme;
+      if (explicit === 'dark' || explicit === 'light') return explicit;
+      return (darkMediaQuery && darkMediaQuery.matches) ? 'dark' : 'light';
+    }
+
+    function updateThemeToggleUI() {
+      const current = getResolvedTheme();
+      const btn = document.getElementById('theme-toggle');
+      const icon = document.getElementById('theme-toggle-icon');
+      const label = document.getElementById('theme-toggle-label');
+      if (!btn || !icon || !label) return;
+      const next = current === 'dark' ? 'light' : 'dark';
+      btn.setAttribute('aria-pressed', current === 'dark' ? 'true' : 'false');
+      btn.setAttribute('aria-label', `Switch to ${next} theme`);
+      btn.setAttribute('title', `Currently ${current} mode — click for ${next} mode`);
+      icon.innerHTML = current === 'dark'
+        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      label.textContent = current === 'dark' ? 'Light Mode' : 'Dark Mode';
+    }
+
+    function toggleTheme() {
+      const next = getResolvedTheme() === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch (e) {}
+      updateThemeToggleUI();
+    }
+
+    if (darkMediaQuery) {
+      const onSystemThemeChange = () => {
+        if (!document.documentElement.dataset.theme) {
+          updateThemeToggleUI();
+        }
+      };
+      if (typeof darkMediaQuery.addEventListener === 'function') {
+        darkMediaQuery.addEventListener('change', onSystemThemeChange);
+      } else if (typeof darkMediaQuery.addListener === 'function') {
+        darkMediaQuery.addListener(onSystemThemeChange);
+      }
+    }
+
+    // ---------- STATE ----------
+    const state = {
+      tab: 'flow',
+      stack: 'core_mvp',             // 'core_mvp' | 'prototype' | 'full'
+      capture: 'upload',             // 'upload' | 'recorder' | 'solo_live'
+      talk: 'deck',                  // 'deck' | 'voice' | 'props'
+      privacy: 'standard',           // 'standard' | 'local'
+      dynamicSlide: 'on',            // 'on' | 'off'
+      goalChecklist: 'on',           // 'on' | 'off'
+      setting: 'class_presentation', // 'class_presentation' | 'pitch' | 'lab_research' | 'other'
+      language: 'en_validated',      // 'en_validated' | 'en_ph_untested'
+      selectedStage: 'capture',
+      rubric: 'pscr',
+      priorityFilter: 'all',         // 'all' | 'Core MVP' | 'Optional / Experimental' | 'Low Prio — Not Graded'
+      metricFilter: 'all',
+      gateSim: {
+        evidence: 'E4',              // 'E1' | 'E2' | 'E3' | 'E4' | 'none'
+        status: 'M2',                // 'M1' | 'M2' | 'M3'
+        policy: 'strict'             // 'strict' | 'prototype'
+      },
+      slotChoices: {
+        AB: 0, C: 0, D: 0, E1: 0, E2: 0, F: 0, G: 0
+      }
+    };
+
+    // ---------- CONTROL DEFINITIONS ----------
+    const CONTROLS = {
+      stack: [
+        { id: 'core_mvp', label: 'Core MVP (Simplified)' },
+        { id: 'prototype', label: 'Part 5 Prototype' },
+        { id: 'full', label: 'Full v1.0 Target' }
+      ],
+      capture: [
+        { id: 'upload', label: 'Pre-Recorded Upload' },
+        { id: 'recorder', label: 'In-App MediaRecorder' },
+        { id: 'solo_live', label: 'Solo-Practice Live Scaffolding (Optional/Future)' }
+      ],
+      talk: [
+        { id: 'deck', label: 'Deck-Based (PDF Auto)' },
+        { id: 'voice', label: 'Voice-Only (No PDF Auto)' },
+        { id: 'props', label: 'Props / Demo / Mixed' }
+      ],
+      privacy: [
+        { id: 'standard', label: 'Standard (Consent)' },
+        { id: 'local', label: 'Metrics-Only (Zero Egress)' }
+      ],
+      dynamicSlide: [
+        { id: 'on', label: 'Enabled (Auto Audio-PDF D2)' },
+        { id: 'off', label: 'Static Deck Only (PDF Alone)' }
+      ],
+      goalChecklist: [
+        { id: 'on', label: 'Enabled (HITL Binary + Timeline)' },
+        { id: 'off', label: 'Off (Delivery Profile Only)' }
+      ],
+      setting: [
+        { id: 'class_presentation', label: 'Class' },
+        { id: 'pitch', label: 'Pitch' },
+        { id: 'lab_research', label: 'Lab / Research' },
+        { id: 'other', label: 'Other' }
+      ],
+      language: [
+        { id: 'en_validated', label: 'English (Validated)' },
+        { id: 'en_ph_untested', label: 'Filipino English (Untested)' }
+      ]
+    };
+
+    // ---------- MODEL SLOTS DATA (GENERALIZED + SIMPLIFIED) ----------
+    const MODEL_SLOTS = [
+      {
+        id: 'AB',
+        name: 'Unified Verbatim Timestamped ASR (Merges Slot A + B)',
+        priority: 'Core MVP',
+        metrics: ['S1 Pace', 'S2 Pauses', 'S3 Fillers (TODO-05)', 'Transcript Base'],
+        contract: 'Audio → Verbatim word-level transcript + word timestamps + filled pauses ("um"/"uh")',
+        note: 'Core MVP simplification: ONE validated verbatim timestamped engine replaces running two separate ASR passes. Must pass local validation on 150–400 hand-labeled fillers (20–30 speakers incl. Filipino English) reporting BOTH precision and recall.',
+        options: [
+          { label: 'Unified Local Verbatim Timestamped ASR (e.g. CrisperWhisper 2.0 / WhisperD)', boundary: 'local', badge: 'badge-success', status: 'Core MVP Local', detail: 'One local pass powers S1, S2, S3 & transcript with zero external audio egress (compatible with Metrics-Only Mode). ~94–96% filler F1 on vendor benchmark (Nyra). CAUTION: CrisperWhisper v1 is CC-BY-NC; v2.0 license still unverified.' },
+          { label: 'Split Pipeline: Local ASR (faster-whisper) + Commercial Filler-Flag API (Scribe/MAI/AssemblyAI)', boundary: 'external', badge: 'badge-warning', status: 'Consent + Cost', detail: 'Use if local verbatim accuracy lags on Filipino English. ~91–96% F1 on vendor benchmark (Nyra); adds per-minute cost, requires audio-egress consent, unavailable in Metrics-Only Mode. Audit precision (some APIs hallucinate fillers).' },
+          { label: 'Stock Whisper / Prompted Whisper for Fillers (Anti-Pattern)', boundary: 'blocked', badge: 'badge-error', status: 'BLOCKED (M3)', detail: 'Stock Whisper keeps only 2–10% of fillers across 3 full-text studies; prompting hit 41% with hallucinations. Using it falsely tells speakers they are fluent.' }
+        ]
+      },
+      {
+        id: 'C',
+        name: 'Acoustic & Prosody DSP Engine',
+        priority: 'Core MVP',
+        metrics: ['S4 Pitch Variation (Core)', 'S5 Loudness (v1.0)'],
+        contract: 'Audio → Speaker-normalized F0 (semitones) + RMS / clipping flags',
+        note: 'Deterministic local DSP — fast, reproducible, zero external data egress. Pitch variation (S4) carries E2 research backing (Tanveer et al. TED prosody). S5 is optional / Full v1.0.',
+        options: [
+          { label: 'Praat/parselmouth + librosa (Spec Example)', boundary: 'local', badge: 'badge-success', status: 'Recommended', detail: 'Mature, free Python DSP libraries running locally.' },
+          { label: 'Alternative Local DSP (e.g. openSMILE / pyworld / torchaudio)', boundary: 'local', badge: 'badge-success', status: 'Swappable', detail: 'Drop-in replacement producing speaker-normalized semitone variance and RMS clipping/low-level timestamps.' }
+        ]
+      },
+      {
+        id: 'D',
+        name: 'Pose, Hand & Face Landmarker',
+        priority: 'Core MVP',
+        metrics: ['B1 Gesture Energy (Core)', 'B2 Triggers', 'B3 Facing (Opt)', 'B4 Shadow'],
+        contract: 'High-FPS Video Frames → Skeletal, wrist-motion & (optional) head-orientation keypoints',
+        note: 'Core MVP & Part 5 Prototype run Pose & Hands only (Face landmarker deferred alongside B3). Strictly NO face recognition, identity, demographic, or emotion inference.',
+        options: [
+          { label: 'MediaPipe Pose & Hands (+ Face in v1.0) (Spec Example)', boundary: 'local', badge: 'badge-success', status: 'Recommended', detail: 'Local, lightweight; wrist-motion energy correlates r = .74 with human perception. Test podium occlusion, side angles & classroom lighting (TODO-12).' },
+          { label: 'Alternative Local Keypoint Tracker (e.g. RTMPose / MMPose / DWPose)', boundary: 'local', badge: 'badge-success', status: 'Swappable', detail: 'Interchangeable if stronger occlusion robustness is needed on real classroom recordings.' }
+        ]
+      },
+      {
+        id: 'E1',
+        name: 'Static Slide Deck Analyzer — Track A (PDF Alone, Zero Video Sync)',
+        priority: 'Core MVP',
+        metrics: ['D1a Text Density', 'D1c Readability/Contrast', 'D1b Assertion-Evidence (Exp)'],
+        contract: 'Slide Deck PDF Only → Per-slide clutter, contrast/font readability & Assertion-Evidence headline checks',
+        note: 'Graded completely SEPARATELY from live presentation usage — requires ZERO video timestamps or alignment. Backed by Garner & Alley (2013, E1 learning), Mayer CTML (E3), LecEval (2025), SLATE (2025/2026) & PresentBench (2026) binary checklists.',
+        options: [
+          { label: 'Deterministic PDF & Layout Analyzer (e.g. PyMuPDF + WCAG/Clutter Heuristics)', boundary: 'local', badge: 'badge-success', status: 'Core MVP Local', detail: 'Zero AI cost, zero external egress. Computes D1a words/slide & wall-of-text flags + D1c contrast/readability checks deterministically.' },
+          { label: 'Deterministic + Pluggable VLM Slide Critic for D1b (Experimental)', boundary: 'external', badge: 'badge-warning', status: 'Optional Exp.', detail: 'Checks full-sentence takeaway headline + visual evidence (Garner & Alley Assertion-Evidence) via atomic binary items (PresentBench). Caveat (VLM-SlideEval, Microsoft 2025): VLMs handle per-slide layout well but struggle on cross-slide narrative coherence.' }
+        ]
+      },
+      {
+        id: 'E2',
+        name: 'Dynamic Slide Usage & Auto-Sync Engine — Track B (Optional Video + PDF)',
+        priority: 'Optional / Experimental',
+        metrics: ['D2 Slide-Reading Overlap', 'D2b Cumulative Reveal (Exp)', 'D4 Internal Sync Only'],
+        contract: 'Transcript + PDF (+ Video Frames) → Auto slide timeline + spoken-to-slide lexical overlap',
+        note: 'Optional add-on graded SEPARATELY from Static Deck Design. Zero required manual timestamps: automatic audio-to-PDF alignment is primary (manual timestamps are strictly an optional power-user correction). D4 drift is an internal sync helper only (not graded); D3 dwell time is demoted (low prio, descriptive only).',
+        options: [
+          { label: 'Automatic Audio-to-PDF Alignment (DTW / Embeddings) + Lexical Overlap', boundary: 'local', badge: 'badge-success', status: 'Zero-Friction Auto', detail: 'Works even when classroom slides are barely visible in video (TODO-16). Computes D2 Slide-Reading Overlap (Mayer Redundancy E3, learning caveat). Validated on SOPHIAS clicker logs.' },
+          { label: 'Visual Frame-to-Slide Matcher (OpenCV/PySceneDetect/pHash/CLIP) + Optional Clicker Log', boundary: 'local', badge: 'badge-primary', status: 'v1.0 / Upgrade', detail: 'Detects screen transitions & emerging progressive/cumulative reveal (Ito & Ichikawa, Experimental). Clicker/presenter logs remain a clean optional upgrade.' }
+        ]
+      },
+      {
+        id: 'F',
+        name: 'Multimodal Gesture Classifier (Optional On-Demand)',
+        priority: 'Optional / Experimental',
+        metrics: ['B2 Illustrative-Gesture Share'],
+        contract: '10s Candidate Movement Clip + Transcript Excerpt → Illustrator vs Other',
+        note: 'Deferred from Core MVP & Part 5 Prototype. Only triggered on segments flagged by Slot D. Illustrators are only 6.5% of movements → coarse band only after precision audit & pointing decision (TODO-13).',
+        options: [
+          { label: 'Pluggable Multimodal LLM (e.g. Gemini 1.5 Pro class)', boundary: 'external', badge: 'badge-warning', status: 'Precedent (~80%)', detail: 'Cascio Rizzo et al. (2025) reached .80 acc / .81 F1 on 10s video + transcript clips (human coders κ = .74; Web Appendix A P/R still unverified). Requires media consent.' },
+          { label: 'Dedicated Local Video Gesture Classifier (e.g. Hegde et al. 2026)', boundary: 'local', badge: 'badge-success', status: 'Local Option (~76%)', detail: 'Trained video model reached 75.8% on two-way split with zero external media egress.' },
+          { label: 'Pose-Only Classifier (Not Recommended)', boundary: 'blocked', badge: 'badge-error', status: 'Poor Accuracy', detail: 'Pose-only performs much worse than video + transcript; false positives swamp the rare 6.5% illustrator class.' }
+        ]
+      },
+      {
+        id: 'G',
+        name: 'Text Reasoning LLM & Optional HITL Objective Checklist',
+        priority: 'Optional / Experimental',
+        metrics: ['HITL Objective Checklist', 'Claim–Delivery Timeline', 'L1 Notes + Shadow'],
+        contract: 'Transcript + Metrics JSON + User-Approved Binary Checklist → Timestamped Evidence JSON',
+        note: 'Decision D6: Completely provider-agnostic. Text-only by default; disabled in Metrics-Only Mode. Grounded in Prometheus 2, AutoRubric, PresentBench (2026) & Wachsmuth (2017): HITL atomic binary checklists work on objective coverage, whereas ungrounded Likert/subjective scoring suffers verbosity, leniency, self-preference & position bias.',
+        options: [
+          { label: 'Pluggable Hosted Cheap-Tier LLM (Any Provider — Strict §4.5 JSON)', boundary: 'external', badge: 'badge-warning', status: 'Standard Mode', detail: 'Pin model, prompt version & params per run. Step 1: draft atomic binary checklist from user objective/rubric → User Edits & Approves (HITL). Step 2: emit timestamped "Observed / Not clearly observed" quotes + claim timestamps for timeline overlay (zero composite score; L2 never scored).' },
+          { label: 'Self-Hosted / On-Prem Open-Weights LLM (e.g. Prometheus 2 / Local Model)', boundary: 'local', badge: 'badge-success', status: 'Zero-Egress Alt', detail: 'Runs the identical §4.5 JSON & HITL binary checklist contract inside institutional infrastructure with zero third-party transcript egress.' }
+        ]
+      }
+    ];
+
+    // ---------- ETS ICC DATA (v1.1 CORRECTED) ----------
+    const ETS_ICCS = [
+      { name: 'Vocal Expression & Paralanguage', icc: 0.75, extra: 'unweighted κ = .21', tier: 'auto', treatment: 'Core MVP (S1–S4) + S5' },
+      { name: 'Visual Aids', icc: 0.65, extra: 'split Static vs Dynamic', tier: 'auto', treatment: 'Core Static (D1a/c) + Opt Dynamic (D2)' },
+      { name: 'Nonverbal Behavior (v1.1 restored)', icc: 0.64, extra: 'ETS Table 5', tier: 'auto', treatment: 'Core (B1) + Opt Exp (B2–B3)' },
+      { name: 'Holistic Overall Score (Ceiling)', icc: 0.63, extra: 'too uneven for 1 grade', tier: 'none', treatment: 'NO overall score (Profile Only)' },
+      { name: 'Audience Adaptation (v1.1 restored)', icc: 0.51, extra: 'non-experts more lenient', tier: 'shadow', treatment: 'Optional Notes + Hidden Shadow' },
+      { name: 'Organization (v1.1 restored)', icc: 0.50, extra: 'anchor for shadow ratings', tier: 'shadow', treatment: 'Optional Notes + Hidden Shadow' },
+      { name: 'Conclusion (v1.1 restored)', icc: 0.50, extra: 'ETS Table 5', tier: 'shadow', treatment: 'Optional Notes + Hidden Shadow' },
+      { name: 'Introduction (v1.1 restored)', icc: 0.47, extra: 'ETS Table 5', tier: 'shadow', treatment: 'Optional Notes + Hidden Shadow' },
+      { name: 'Word Choice (v1.1 unswapped)', icc: 0.41, extra: 'low reliability', tier: 'obs', treatment: 'Low Prio — NEVER Grade' },
+      { name: 'Persuasion / Reasoning (v1.1 unswapped)', icc: 0.23, extra: 'unweighted κ = .12', tier: 'obs', treatment: 'Low Prio — NEVER Grade' }
+    ];
+
+    // ---------- METRICS DATA (3-TIER PRIORITIZED + SPLIT SLIDES + HITL CHECKLIST) ----------
+    const METRICS = [
+      // CORE MVP
+      { id: 'S1', name: 'Speaking Pace & Variation', priority: 'Core MVP', slot: 'Slot A+B (Unified ASR)', evidence: 'E4', status: 'M2', v10: 'Measured', detail: 'Rolling WPM from word timestamps. Show distribution & flag config extremes only. Cite 120–180 WPM only as E4 norm (Miller et al. 1976); never set a target.' },
+      { id: 'S2', name: 'Pause Profile', priority: 'Core MVP', slot: 'Slot A+B (Unified ASR)', evidence: 'E4', status: 'M2', v10: 'Measured', detail: 'Inter-word gap counts & length distribution. Descriptive only — zero judgment.' },
+      { id: 'S3', name: 'Filler-Word Rate (Validated Verbatim)', priority: 'Core MVP', slot: 'Slot A+B (Verbatim ASR)', evidence: 'E4', status: 'M2', v10: 'Experimental', detail: 'BLOCKING TODO-05: Stock Whisper keeps 2–10% (M3 blocked). Core MVP uses a single validated verbatim timestamped engine tested on 150–400 local fillers (P & R).' },
+      { id: 'S4', name: 'Pitch Variation (F0)', priority: 'Core MVP', slot: 'Slot C (DSP)', evidence: 'E2', status: 'M2', v10: 'Measured', detail: 'Speaker-normalized semitones. Backed by Tanveer et al. (2019) TED prosody (AUC .83 vs .78). Raw values shown; TED percentiles are Low Prio (TODO-06/14).' },
+      { id: 'B1', name: 'Gesture Activity Timeline', priority: 'Core MVP', slot: 'Slot D (Pose & Hands)', evidence: 'E2 / E4', status: 'M2', v10: 'Measured', detail: 'Wrist-motion energy timeline (r = .74 with human perception; E4→E2 via Cascio Rizzo observational TED data). Descriptive timeline only, no target.' },
+      { id: 'D1a', name: 'Static Deck: Text Density & Clutter (Track A)', priority: 'Core MVP', slot: 'Slot E1 (PDF Only)', evidence: 'E3', status: 'M2', v10: 'Measured', detail: 'PDF alone — ZERO video sync needed! Deterministic word counts & wall-of-text flags grounded in Mayer Coherence/Redundancy & SLATE cognitive load diagnostics.' },
+      { id: 'D1c', name: 'Static Deck: Contrast & Readability (Track A)', priority: 'Core MVP', slot: 'Slot E1 (PDF Only)', evidence: 'E3', status: 'M2', v10: 'Measured', detail: 'PDF alone — ZERO video sync needed! Deterministic WCAG contrast, font size, and visual clutter checks separate from live delivery.' },
+
+      // OPTIONAL / EXPERIMENTAL ADD-ONS
+      { id: 'D1b', name: 'Static Deck: Assertion-Evidence Check (Track A)', priority: 'Optional / Experimental', slot: 'Slot E1 (PDF + VLM)', evidence: 'E1 (Learning)', status: 'M2', v10: 'Experimental', detail: 'Backed by Garner & Alley (2013, N≈110–111): full-sentence takeaway headline + visual evidence beats bullet walls on comprehension & 1-week recall (learning caveat). Atomic binary checks (PresentBench); note VLM-SlideEval caveat on cross-slide coherence.' },
+      { id: 'D2', name: 'Dynamic Usage: Slide-Reading Overlap (Track B)', priority: 'Optional / Experimental', slot: 'Slot E2 (Auto Audio-PDF)', evidence: 'E3', status: 'M2', v10: 'Measured', detail: 'Graded SEPARATELY from static deck quality! Backed by Mayer Redundancy (learning-vs-persuasion caveat). Powered by auto audio-to-PDF alignment — ZERO required manual timestamps.' },
+      { id: 'D2b', name: 'Dynamic Usage: Cumulative Visual Reveal (Track B)', priority: 'Optional / Experimental', slot: 'Slot E2 (Frame Diff)', evidence: 'E2 / Emerging', status: 'M2', v10: 'Experimental', detail: 'Emerging research (Ito & Ichikawa, JCAL): gradually revealing slide elements in sync with narration guided gaze & comprehension vs static slide dumping. Needs animation/frame-change detection.' },
+      { id: 'G1', name: 'HITL Goal-Conditioned Objective Checklist + Claim Timeline', priority: 'Optional / Experimental', slot: 'Slot G (Text LLM + HITL)', evidence: 'E2 (Checklists)', status: 'M2', v10: 'Observations', detail: 'User enters 1-line objective or pastes rubric → LLM drafts atomic binary checklist → USER EDITS & APPROVES (Prometheus 2 / AutoRubric / PresentBench / Wachsmuth). Returns timestamped "Observed / Not clearly observed" + Claim–Delivery Co-Occurrence Timeline (zero numeric score; tagged "AI-assisted, unvalidated").' },
+      { id: 'L1', name: 'Structure & Clarity Notes (+ Hidden Shadow)', priority: 'Optional / Experimental', slot: 'Slot G (Text LLM)', evidence: 'Unvalidated', status: 'M2', v10: 'Observations + Shadow', detail: 'Partial backing (ETS ICC .47–.50), but zero-shot LLM Likert scores deviate ~1 point & carry verbosity/leniency bias. Ungraded timestamped notes + hidden V3 shadow test anchored on Organization.' },
+      { id: 'S5', name: 'Loudness Variation & Audibility', priority: 'Optional / Experimental', slot: 'Slot C (DSP)', evidence: 'E4', status: 'M2', v10: 'Measured', detail: 'RMS energy with clipping & low-level extreme flags only (Full v1.0).' },
+      { id: 'B2', name: 'Illustrative-Gesture Share', priority: 'Optional / Experimental', slot: 'Slot D + Slot F', evidence: 'E1 (Construct)', status: 'M2', v10: 'Experimental', detail: 'Cascio Rizzo (2025) E1 construct, but illustrators are only 6.5% of movement (Web Appendix A P/R unverified). Coarse band only after precision audit & pointing decision (TODO-13).' },
+      { id: 'B3', name: 'Facing-the-Audience Proxy', priority: 'Optional / Experimental', slot: 'Slot D (Face Landmarks)', evidence: 'E2 / E4', status: 'M2', v10: 'Experimental', detail: 'Head orientation share facing camera (Full v1.0). Explicitly NOT true gaze tracking.' },
+      { id: 'LIVE', name: 'Solo-Practice Live Scaffolding (1-Cue Mode)', priority: 'Optional / Experimental', slot: '§4.3 Event Consumer', evidence: 'E2 Solo / E4 Live', status: 'M2', v10: 'Experimental', detail: 'Rhema, Logue, Chollet & 2023–2025 VR studies: 1 sparse cue + cooldown gap helps micro-habit awareness in SOLO rehearsal only, while reducing flow vs delayed feedback. Contraindicated for live audiences.' },
+
+      // LOW PRIO — NOT GRADED
+      { id: 'D3', name: 'Time per Slide (Dwell Time)', priority: 'Low Prio — Not Graded', slot: 'Slot E2 (Timeline Only)', evidence: 'E4 (No Study)', status: 'M2', v10: 'Experimental', detail: 'Confirmed NO empirical study links uniform seconds/slide to quality (title <30s vs data 3–5 min; 10/20/30 & 12–60s disagree 2x–10x). Descriptive relative timeline only — NEVER graded (TODO-20).' },
+      { id: 'D4', name: 'Speech-to-Slide Drift (DTW)', priority: 'Low Prio — Not Graded', slot: 'Slot E2 (Internal Sync)', evidence: 'None', status: 'M2', v10: 'Excluded', detail: 'Confirmed technical synchronization helper ONLY, NOT a speaker quality metric (good speakers skip slides, improvise, or take Q&A). Keep under-the-hood.' },
+      { id: 'L2', name: 'Persuasion & Word Choice Scoring', priority: 'Low Prio — Not Graded', slot: 'Never Scored', evidence: 'Low Reliability', status: 'Blocked', v10: 'Excluded', detail: 'Research actively argues against scoring (ETS Word Choice ICC .41, Persuasion .23 / κ .12; LLM subjective reliability collapses). NEVER grade; optional descriptive notes at most or omit.' },
+      { id: 'SYN', name: 'Automated Argument–Delivery Synergy Score', priority: 'Low Prio — Not Graded', slot: 'Phase 2 Research', evidence: 'E2 Debate Only', status: 'Blocked', v10: 'Excluded', detail: 'MARQ/DBATES (Hasan et al. EMNLP 2021: 81.91% binary debate acc) proves synergy exists in competitive debates, but does not generalize to custom coaching rubrics. Show Claim–Delivery Timeline instead of a synergy score.' },
+      { id: 'B4', name: 'Posture & Swaying', priority: 'Low Prio — Not Graded', slot: 'Slot D (Hidden)', evidence: 'E4', status: 'M2', v10: 'Shadow', detail: 'Logged in DB only (hidden) — prior tool thresholds were ad hoc.' },
+      { id: 'REF', name: 'TED Reference Percentiles', priority: 'Low Prio — Not Graded', slot: 'Reference Corpus', evidence: 'E2 (Biased)', status: 'M2', v10: 'Excluded', detail: 'Deferred (TODO-06/14): Chattoraj et al. (2020) documented race/gender bias in TED ratings; check TED Terms of Use first; never frame as "good speakers".' },
+      { id: 'EX', name: 'Holistic Grade, Topic, Props, LIWC, Demographics', priority: 'Low Prio — Not Graded', slot: 'Never Computed', evidence: 'Excluded', status: 'Blocked', v10: 'Excluded', detail: 'Explicitly listed under "What we did not assess". Zero composite grade, no LIWC opaque features, no face ID, no demographic/emotion inference, no cross-user leaderboards.' }
+    ];
+
+    // ---------- VALIDATION CHECKS & DATASETS ----------
+    const VALIDATION_CHECKS = [
+      { id: 'V1', title: 'Detector Accuracy', gate: 'M2 → M1 Gate', badge: 'badge-primary', desc: 'Compare each metric vs hand annotation on 10 pilot clips first (fillers, pauses, auto slide sync), then 20–30 clips. Proposed gate: within 10% of human value on 8/10 clips (TODO-03).' },
+      { id: 'V2', title: 'Rubric Agreement', gate: 'Human Ceiling', badge: 'badge-success', desc: '3 raters/clip (≥1 instructor, 3 anchors) score low-inference PSCR/fallback items. Compute human–human ICC(2,k) + quadratic-weighted κ; correlate features (target r ≈ .6).' },
+      { id: 'V3', title: 'Shadow & HITL Audit', gate: 'LLM ≥ Human ICC', badge: 'badge-warning', desc: 'Compare hidden LLM 0–4 scores (anchored on Organization) & HITL binary checklist accuracy vs human coders. Reveal shadow ratings ONLY if LLM ≥ human ICC (TODO-08).' },
+      { id: 'V4', title: 'Report Comprehension', gate: 'Anti-Overtrust', badge: 'badge-primary', desc: '5 to 8 students read their own report and explain Evidence Tiers, Split Static/Dynamic slides, "Experimental", and "AI-assisted, unvalidated" labels back in their own words.' },
+      { id: 'V5', title: 'Bias & Accent Audit', gate: 'Fairness Check', badge: 'badge-error', desc: 'Compare metric distributions across consented speaker groups (Chattoraj TED bias; LLM verbosity bias against raw ASR disfluencies) & test Filipino English / noisy rooms (TODO-17).' }
+    ];
+
+    const DATASETS = [
+      { name: 'Local Class Recordings', access: 'Internal (Consent)', badge: 'badge-primary', detail: '30 talks × 3 raters (at least 1 instructor, trained on 3 anchor clips). Gives ICC CI roughly ±.15 to ±.2 around .6 — enough to separate "moderate" from "poor".' },
+      { name: 'SOPHIAS Dataset (Becerra et al., 2026)', access: 'Controlled (DUA)', badge: 'badge-warning', detail: '50 classroom presentations with slides, clicker logs, and teacher + peer rubric scores. Primary testbed for V1, V2, and auto audio-to-PDF slide-sync validation.' },
+      { name: 'Tanveer TED Dataset (2019)', access: 'Public (Data + Code)', badge: 'badge-success', detail: '2,231 talks (~5.5M ratings), transcripts & prosody features (AUC .83 vs .78). Candidate reference distribution (Low Prio; check TED ToS first, TODO-14).' },
+      { name: 'Chollet Corpus (2016) + OpenOPAF (2024)', access: 'DUA / Open Source', badge: 'badge-primary', detail: 'Chollet: audio-visual + behavior annotations + expert ratings. OpenOPAF (JLA 11(3)): open-source feedback baseline for per-feature coding comparison.' },
+      { name: 'Local Filler Benchmark (TODO-05)', access: 'P0 Blocking', badge: 'badge-error', detail: '150–400 hand-labeled fillers from 20–30 speakers including Filipino English. Benchmarks unified local verbatim ASR vs commercial filler-flag APIs on BOTH precision and recall.' },
+      { name: 'PresentBench (2026) & VLM-SlideEval (2025)', access: 'Slide Benchmarks', badge: 'badge-success', detail: 'PresentBench (238 instances, avg 54.1 atomic binary checks) & VLM-SlideEval (Microsoft) guide Static Deck (Track A) validation while guarding against cross-slide VLM coherence gaps.' }
+    ];
+
+    // ---------- PIPELINE STAGE COMPUTATION ----------
+    function computeStages() {
+      const isLive = state.capture === 'solo_live';
+      const isMvp = state.stack === 'core_mvp';
+      const isProto = state.stack === 'prototype';
+      const isFull = state.stack === 'full';
+      const isLocal = state.privacy === 'local';
+      const isDeck = state.talk === 'deck';
+      const isVoice = state.talk === 'voice';
+      const isProps = state.talk === 'props';
+      const isFilEn = state.language === 'en_ph_untested';
+      const dynamicOn = isDeck && state.dynamicSlide === 'on';
+      const goalOn = state.goalChecklist === 'on' && !isLocal;
+
+      const bodyActive = !isProps;
+      const mmActive = !isLive && isFull && !isProps && !isLocal;
+      const llmActive = !isLive && !isLocal;
+
+      const settingLabel = (CONTROLS.setting.find(s => s.id === state.setting) || {}).label || state.setting;
+      const langLabel = isFilEn ? 'Filipino English (Untested — caveat banner)' : 'English (Validated)';
+
+      return [
+        {
+          id: 'capture',
+          step: '01',
+          title: 'Zero-Friction Intake & Auto-Inferred Routing',
+          status: isLive ? 'warn' : (state.capture === 'recorder' && isProto ? 'warn' : 'active'),
+          badgeText: isLive
+            ? 'OPTIONAL / FUTURE: Solo Practice Only'
+            : (state.capture === 'recorder'
+              ? (isProto ? 'Upload-Only in Part 5 (MediaRecorder is v1.0)' : 'MediaRecorder → Post-Upload')
+              : 'Zero-Friction Upload (Core)'),
+          summary: isLive
+            ? 'Optional / Future "Solo-Practice Scaffolding" Mode: strictly solo rehearsal (NEVER live audience), 1 minimal cue at a time + cooldown gap consuming §4.3 events. Backed by Rhema (2015), Logue (2015), Chollet (2021) & 2023–2025 VR studies showing micro-habit awareness vs psychological flow trade-off.'
+            : `Drop video${isDeck ? ' + optional PDF deck (auto-infers Deck-Based — ZERO manual timestamps required!)' : (isProps ? ' + 1-click Props / Demo / Mixed override (no visual grading)' : ' (no PDF → auto-infers Voice-Only)')}${state.goalChecklist === 'on' ? ' + optional 1-line Talk Objective / teacher rubric' : ''}. Context: ${settingLabel} · ${langLabel}.`,
+          details: [
+            'Zero-friction design: Talk Type (Deck vs No-Deck) is auto-inferred from whether a PDF is uploaded, with a 1-click override for Props/Demo/Mixed talks.',
+            'NO required manual slide-change timestamps anywhere in Core MVP or Full v1.0 (manual timestamps are strictly an optional power-user correction; Part 5 prototype used them as an early shortcut).',
+            isLive
+              ? 'Research caveat: Live feedback boosts isolated micro-habit awareness in solo practice, but significantly reduces speaker flow compared to delayed after-action feedback (which yields more stable overall training outcomes). Contraindicated in front of live audiences (E4).'
+              : (state.capture === 'recorder'
+                ? 'Active recording captures the clip locally and submits it to the exact same post-upload pipeline (zero live distraction during recording).'
+                : 'Pre-recorded upload works for real classroom, pitch, or solo recordings with zero added cognitive load.'),
+            isFilEn ? 'Filipino English ASR & filler accuracy is untested — accent caveat banner enabled until TODO-05 & TODO-17 pass.' : 'English is the currently validated language (§3.8). Non-PDF decks (PPTX/Keynote/Slides) & size limits are P2 (TODO-18).'
+          ]
+        },
+        {
+          id: 'privacy',
+          step: '02',
+          title: 'Consent, Privacy & Ephemeral Media Store',
+          status: 'active',
+          badgeText: isLocal ? 'Zero 3rd-Party Egress' : 'Consent Screen Required (TODO-02)',
+          summary: isLocal
+            ? 'Metrics-Only Mode active: raw media stays strictly on-prem and is auto-deleted after processing; external LLM, external Verbatim API & HITL LLM checklist are bypassed.'
+            : 'Explicit consent discloses text/selected-frame egress to the pluggable LLM provider and audio egress if a commercial Verbatim ASR API is chosen. Raw media is auto-deleted after processing by default.',
+          details: [
+            `Ephemeral media store: ${isFull ? 'Object store S3/GCS (auto-deleted after processing by default)' : 'Local folder (auto-deleted after processing by default)'}.`,
+            'Hard prohibitions enforced unconditionally: NO face recognition, NO demographic inference, NO emotion inference, NO cross-user leaderboards.',
+            'Derived canonical §4.3 JSON events & hidden shadow ratings persist for offline V1–V5 re-validation without re-recording.'
+          ]
+        },
+        {
+          id: 'preprocess',
+          step: '03',
+          title: 'Orchestration & Deterministic Preprocessing',
+          status: 'active',
+          badgeText: isMvp
+            ? 'Core MVP: Single Python App'
+            : (isProto ? 'Part 5: Single Python App + Thread' : 'Full v1.0: API + Async Queue'),
+          summary: isLive
+            ? 'Streaming chunker emits §4.3 micro-events (pace/volume/pause/gesture threshold triggers) to a minimal 1-cue solo UI with mandatory cooldown gap, while recording for full post-upload profile.'
+            : `${isFull ? 'Full v1.0 Target: Next.js frontend + FastAPI + Celery/cloud task queue running independent, re-runnable workers.' : 'Simplified Single Service: FastAPI + background worker (SQLite JSON + YAML config — no Next.js, no Celery required for MVP).'} Demuxer (e.g. ffmpeg) splits & normalizes audio and extracts frames.`,
+          details: [
+            'Principle 6 (Separate Analysis from Delivery): the exact same §4.3 event schema powers the post-upload report UI or an optional future solo-practice live consumer.',
+            'Configurable FPS extraction gives Slot D (Pose & Hands) higher frame granularity than any LLM sees.'
+          ]
+        },
+        {
+          id: 'workers',
+          step: '04',
+          title: 'Parallel Core Local Analyzers (3 Core Modules + Optional Track B)',
+          status: 'active',
+          badgeText: isDeck
+            ? (dynamicOn ? 'Speech + Body + Static (E1) + Dynamic (E2)' : 'Speech + Body + Static Deck Only (E1)')
+            : (isVoice ? 'Speech + Body (if video)' : 'Speech Only (No Visual Grading)'),
+          summary: `Core Local Analyzers: (1) ${isMvp ? 'Unified Verbatim Timestamped ASR (S1–S3) + DSP (S4)' : (isProto ? 'Speech (S1–S4; S5 deferred)' : 'Speech (S1–S5)')} • (2) ${isProps ? 'Body SKIPPED (Props/Mixed)' : (isVoice ? 'Body Pose/Hands (runs ONLY if video present)' : (isFull ? 'Body Pose/Hands/Face (B1, B3, B4 + B2 triggers)' : 'Body Pose & Hands (B1 only)'))} • (3) ${isDeck ? (dynamicOn ? 'Split Slides — Track A Static PDF (D1a/c) + Optional Track B Dynamic Auto-Sync (D2)' : 'Split Slides — Track A Static PDF ONLY (D1a/c; zero video sync)') : 'Slide Modules SKIPPED (No PDF)'}.`,
+          details: [
+            isMvp
+              ? 'Core MVP Speech Simplification: Unified Verbatim Timestamped ASR merges Slot A + Slot B into one local/validated pass (S1 pace, S2 pauses, S3 fillers) + Acoustic DSP (S4 pitch). Stock Whisper is strictly BLOCKED (M3) for fillers.'
+              : `Speech Worker: Slot A+B ASR (${isLocal ? 'must be local verbatim model' : 'local verbatim or filler-flag API'}; NEVER stock Whisper) + Slot C DSP (${isFull ? 'S4, S5' : 'S4 only'}).`,
+            isProps
+              ? 'Body Worker (Skipped): Props/demo and mixed talks get speech metrics + optional descriptive LLM notes with NO visual grading (Decision D3).'
+              : (isVoice
+                ? 'Body Worker (Conditional): Runs ONLY if video is present (skipped for audio-only uploads).'
+                : `Body Worker: ${isFull ? 'Pose, Hands & Face (B1, B3 facing proxy, B4 hidden posture, B2 triggers).' : 'Pose & Hands only → B1 gesture activity timeline (Face landmarker, B2–B4 deferred).'}`),
+            isDeck
+              ? `Split Slide Architecture: Track A (Static Deck Quality: D1a text density, D1c contrast/readability, optional D1b Assertion-Evidence) runs on PDF alone with ZERO video sync. ${dynamicOn ? 'Track B (Dynamic Slide Usage: D2 slide-reading overlap) runs SEPARATELY via auto audio-to-PDF alignment (no required manual timestamps; D4 is sync helper only; D3 is demoted to descriptive timeline).' : 'Track B (Dynamic Slide Usage) is toggled OFF — static PDF critique only.'}`
+              : 'No PDF uploaded → both Static Deck (Track A) and Dynamic Slide Usage (Track B) are cleanly skipped.'
+          ]
+        },
+        {
+          id: 'ai',
+          step: '05',
+          title: 'Pluggable AI Layer & Optional HITL Objective Checklist (Slots F & G)',
+          status: isLocal ? 'off' : (isLive ? 'warn' : (goalOn || mmActive ? 'active' : 'warn')),
+          badgeText: isLocal
+            ? 'BYPASSED (Metrics-Only)'
+            : (isLive
+              ? 'Runs Post-Session Only (Zero Live LLM)'
+              : (goalOn
+                ? (mmActive ? 'HITL Checklist + Timeline + B2' : '1 Text LLM + HITL Checklist + Timeline')
+                : (mmActive ? 'Text LLM + On-Demand B2' : 'Optional Text LLM (L1 Notes)'))),
+          summary: isLocal
+            ? 'Bypassed in Metrics-Only Privacy Mode — zero transcripts, audio, or frames leave local infrastructure (HITL LLM checklist & external multimodal B2 are disabled).'
+            : `${goalOn
+                ? 'Optional HITL Goal-Conditioned Module ON: (1) Drafts atomic binary checklist from user objective/rubric → User Edits & Approves → (2) Evaluates "Observed / Not clearly observed" w/ timestamps + maps key claims onto the Claim–Delivery Co-Occurrence Timeline (zero numeric/synergy score).'
+                : 'Optional HITL Checklist OFF: standard text-only LLM generates timestamped L1 structure notes + hidden V3 shadow ratings (L2 persuasion/word choice never scored).'
+              }${mmActive ? ' Plus on-demand Slot F (B2) on flagged 10s movement clips only.' : ''}`,
+          details: [
+            'Strict §4.5 LLM Contract: text-only by default, schema-validated JSON, every observation cites timestamps, no invented numbers/quotes, no targets or "good/bad" on E3/E4, model & prompt pinned per run.',
+            goalOn
+              ? 'HITL Binary Checklist research backing (Prometheus 2, AutoRubric, PresentBench 2026, Wachsmuth 2017): user-approved binary checks mitigate LLM verbosity, leniency, self-preference & position bias. Claim–Delivery Timeline visualizes pitch/pause/gesture co-occurrence without inventing an unvalidated MARQ synergy score.'
+              : 'Toggle "Goal / Rubric Checklist (HITL)" ON above to trace user-approved binary coverage checks and the Claim–Delivery Co-Occurrence Timeline.',
+            isLocal
+              ? 'Zero external egress enforced. Self-hosted open-weights LLM is an optional zero-egress alternative for Slot G.'
+              : (mmActive ? 'Slot F (B2) runs ONLY on 10s movement clips flagged by Slot D — never full video.' : 'Zero video frames sent to external AI unless optional Static VLM slide check (D1b) or B2 is explicitly enabled.')
+          ]
+        },
+        {
+          id: 'gate',
+          step: '06',
+          title: 'Event Store, Config & Two-Axis Gating Firewall',
+          status: 'active',
+          badgeText: isFull ? 'Postgres JSONB + Config' : 'SQLite JSON + YAML Config',
+          summary: `Persists canonical §4.3 events (pipeline_version + config_hash + validation record ref), enforces E1–E4 × M1–M3 gating, and strips hidden shadow ratings, M3 detectors, and internal sync helpers (D4) before UI projection.`,
+          details: [
+            'All thresholds and caveats live in externalized YAML/DB config (Decision D5: thresholds are testable hypotheses, never hardcoded constants).',
+            'Every metric starts at M2 until V1 passes (§3.6 Rule 4 stores validation results alongside pipeline_version).',
+            'UI Projection Firewall guarantees shadow_ratings[], M3 metrics (e.g. stock Whisper fillers), B4 posture, and internal D4 sync arrays never reach the user UI.'
+          ]
+        },
+        {
+          id: 'report',
+          step: '07',
+          title: 'Evidence-Labeled Practice Profile UI (Zero Composite Grade)',
+          status: 'active',
+          badgeText: isLive
+            ? '1-Cue Solo HUD → Full Post-Session Profile'
+            : (isLocal ? 'Core Profile + Static Deck + Exclusions' : (goalOn ? 'Profile + Split Slides + HITL Checklist' : '4-Zone Profile (Shadow Hidden)')),
+          summary: `Clickable video timeline + Core Delivery Profile${isDeck ? ' + SEPARATE Track A Static Deck Card' + (dynamicOn ? ' & Track B Dynamic Slide Usage Card' : '') : ''}${goalOn && !isLive ? ' + HITL Binary Checklist & Claim–Delivery Co-Occurrence Timeline ("AI-assisted, unvalidated")' : ''} + explicit "What We Did Not Assess" box.`,
+          details: [
+            '§3.7 Language Rules: report what happened → research context & caveat → speaker’s choice ("Whether it matters for your audience is your call"). Never claims the tool improves speaking or reduces fillers.',
+            isDeck ? 'Static Slide Deck Design (Track A) and Dynamic Slide Usage (Track B) are displayed in clearly separate cards so slide clutter is never conflated with spoken delivery.' : 'Non-deck talk: slide cards omitted cleanly.',
+            '"What We Did Not Assess" explicitly lists holistic overall grade, L2 persuasion/word choice scores, automated MARQ synergy scores, D3 dwell-time grades, D4 drift, topic selection, LIWC, demographics, emotion & leaderboards.'
+          ]
+        }
+      ];
+    }
+
+    // ---------- BUILD LIVE §4.3 CANONICAL & UI PAYLOADS ----------
+    function buildLivePayloads() {
+      const isLive = state.capture === 'solo_live';
+      const isMvp = state.stack === 'core_mvp';
+      const isProto = state.stack === 'prototype';
+      const isFull = state.stack === 'full';
+      const isLocal = state.privacy === 'local';
+      const isDeck = state.talk === 'deck';
+      const isVoice = state.talk === 'voice';
+      const isProps = state.talk === 'props';
+      const isFilEn = state.language === 'en_ph_untested';
+      const dynamicOn = isDeck && state.dynamicSlide === 'on';
+      const goalOn = state.goalChecklist === 'on' && !isLocal;
+
+      const events = [
+        {
+          id: 'S1-0007',
+          metric: 'S1',
+          priority: 'core_mvp',
+          t_start: 61.2,
+          t_end: 91.2,
+          value: { wpm: 171, window_s: 30, asr_mode: isMvp ? 'unified_verbatim_asr' : 'timestamped_asr' },
+          evidence_tier: 'E4',
+          measurement_status: 'M2',
+          display: 'measured',
+          caveat_key: 'wpm_no_target'
+        },
+        {
+          id: 'S3-0012',
+          metric: 'S3',
+          priority: 'core_mvp',
+          t_start: 104.5,
+          t_end: 105.1,
+          value: { filler: 'um', rate_per_min: 3.2, engine: isLocal ? 'local_verbatim_asr' : 'unified_verbatim_or_api' },
+          evidence_tier: 'E4',
+          measurement_status: 'M2',
+          display: 'experimental',
+          caveat_key: isFilEn ? 'filler_experimental_fil_en_untested' : 'filler_pending_todo05'
+        },
+        {
+          id: 'S4-0001',
+          metric: 'S4',
+          priority: 'core_mvp',
+          t_start: 0.0,
+          t_end: 300.0,
+          value: { pitch_sd_semitones: 3.1, reference_percentile: null },
+          evidence_tier: 'E2',
+          measurement_status: 'M2',
+          display: 'measured',
+          caveat_key: 'raw_values_ted_percentiles_low_prio'
+        }
+      ];
+
+      if (isFull) {
+        events.push({
+          id: 'S5-0003',
+          metric: 'S5',
+          priority: 'optional',
+          t_start: 142.0,
+          t_end: 148.0,
+          value: { flag: 'low_audibility', rms_db: -34.2 },
+          evidence_tier: 'E4',
+          measurement_status: 'M2',
+          display: 'measured',
+          caveat_key: 'loudness_extremes_only'
+        });
+      }
+
+      if (!isProps) {
+        events.push({
+          id: 'B1-0019',
+          metric: 'B1',
+          priority: 'core_mvp',
+          t_start: 70.0,
+          t_end: 80.0,
+          value: { wrist_motion_energy: 0.68, note: isVoice ? 'only_if_video_present' : 'pose_and_hands' },
+          evidence_tier: 'E2',
+          measurement_status: 'M2',
+          display: isProto ? 'experimental' : 'measured',
+          caveat_key: 'gesture_energy_no_target'
+        });
+        if (isFull) {
+          events.push({
+            id: 'B4-0004',
+            metric: 'B4',
+            priority: 'low_prio_hidden',
+            t_start: 110.0,
+            t_end: 130.0,
+            value: { sway_index: 0.42 },
+            evidence_tier: 'E4',
+            measurement_status: 'M2',
+            display: 'shadow_hidden',
+            caveat_key: 'ad_hoc_hidden'
+          });
+        }
+      }
+
+      if (isDeck) {
+        // Track A — Static Slide Deck (PDF alone, zero video sync)
+        events.push({
+          id: 'D1a-0004',
+          metric: 'D1a',
+          track: 'static_deck_pdf_only',
+          priority: 'core_mvp',
+          value: { slide: 4, word_count: 86, clutter_flag: true },
+          evidence_tier: 'E3',
+          measurement_status: 'M2',
+          display: 'measured',
+          caveat_key: 'mayer_coherence_learning_only'
+        });
+        events.push({
+          id: 'D1c-0004',
+          metric: 'D1c',
+          track: 'static_deck_pdf_only',
+          priority: 'core_mvp',
+          value: { slide: 4, min_contrast_ratio: 3.1, wcag_aa_pass: false },
+          evidence_tier: 'E3',
+          measurement_status: 'M2',
+          display: 'measured',
+          caveat_key: 'static_readability_deterministic'
+        });
+        if (!isLocal) {
+          events.push({
+            id: 'D1b-0004',
+            metric: 'D1b',
+            track: 'static_deck_pdf_only',
+            priority: 'optional_experimental',
+            value: { slide: 4, assertion_headline: false, visual_evidence_present: true },
+            evidence_tier: 'E1',
+            measurement_status: 'M2',
+            display: 'experimental',
+            caveat_key: 'garner_alley_learning_caveat_vlm_per_slide'
+          });
+        }
+        // Track B — Optional Dynamic Slide Usage (separate from static deck)
+        if (dynamicOn) {
+          events.push({
+            id: 'D2-0004',
+            metric: 'D2',
+            track: 'dynamic_slide_usage',
+            priority: 'optional_experimental',
+            t_start: 90.0,
+            t_end: 145.0,
+            value: { slide: 4, overlap_pct: 60, sync_source: isProto ? 'optional_typed_or_auto' : 'auto_audio_to_pdf_alignment' },
+            evidence_tier: 'E3',
+            measurement_status: 'M2',
+            display: isProto ? 'experimental' : 'measured',
+            caveat_key: 'mayer_redundancy_learning_vs_persuasion'
+          });
+          events.push({
+            id: 'D4-SYNC-INTERNAL',
+            metric: 'D4',
+            track: 'internal_sync_helper',
+            priority: 'low_prio_not_graded',
+            value: { dtw_alignment_cost: 0.19 },
+            evidence_tier: 'none',
+            measurement_status: 'M2',
+            display: 'internal_helper_never_grade',
+            caveat_key: 'sync_helper_not_speaker_grade'
+          });
+        }
+      }
+
+      // Blocked M3 example stored for engineering audit only, stripped before UI
+      events.push({
+        id: 'S3-LEGACY-DROP',
+        metric: 'S3_stock_whisper',
+        value: { kept_fillers_pct: '2-10%' },
+        evidence_tier: 'E4',
+        measurement_status: 'M3',
+        display: 'blocked_never_render',
+        caveat_key: 'm3_unreliable_blocked'
+      });
+
+      const goalChecklistBlock = goalOn ? {
+        label: 'AI-assisted, unvalidated',
+        hitl_approved_by_user: true,
+        composite_score: null,
+        objective: 'Explain MRI physics clearly without jargon walls',
+        items: [
+          { criterion: 'Defined the core mechanism in plain language', status: 'observed', t_citations: [34.0, 52.5] },
+          { criterion: 'Cited supporting clinical evidence for main claim', status: 'not_clearly_observed', t_citations: [] }
+        ]
+      } : null;
+
+      const claimTimeline = goalOn ? {
+        label: 'Visual Co-Occurrence Overlay (NOT a MARQ Synergy Score)',
+        synergy_score: null,
+        markers: [
+          { t_start: 68.0, t_end: 82.0, claim: 'Core contrast mechanism', concurrent_signals: { pitch_sd_semitones: 3.8, pause_before_s: 0.7, gesture_energy: 0.68 } }
+        ]
+      } : null;
+
+      const shadowRatings = isLocal ? [] : [
+        { dimension: 'organization', rating_0_4: 3, model: '<pluggable-provider/model-vX>', prompt_version: 'v1.1-org-anchor' }
+      ];
+
+      const observations = isLocal ? [] : [
+        {
+          id: 'L1-0001',
+          metric: 'L1',
+          label: 'AI-written, unvalidated',
+          t_citations: [12.4, 90.0, 278.5],
+          text: 'Opening stated the topic at 0:12; transition to slide 4 occurred at 1:30. Whether the pacing fits your audience is your call.'
+        }
+      ];
+
+      const storePayload = {
+        session_id: '7c4e9b20-1a3d-4f10-8a09-e102f8b41c2a',
+        pipeline_version: isMvp ? '0.9.0-core-mvp' : (isProto ? '0.5.0-proto' : '1.0.0'),
+        config_hash: 'sha256:9f31a8c4...d02e',
+        validation_record_ref: 'v1-pilot-pending (§3.6 Rule 4)',
+        capture_mode: isLive ? 'solo_practice_live_scaffolding_plus_post_upload' : (state.capture === 'upload' ? 'zero_friction_upload' : 'mediarecorder_post_upload'),
+        talk_type: `${state.talk} (${isProps ? 'user_override' : 'auto_inferred_from_pdf'})`,
+        context: state.setting,
+        language: isFilEn ? 'en-PH (untested)' : 'en (validated)',
+        privacy_mode: isLocal ? 'metrics_only_zero_egress' : 'standard_consented',
+        media_retention: 'deleted_after_processing',
+        live_scaffolding_contract: isLive ? { allowed_context: 'solo_rehearsal_only', max_concurrent_cues: 1, cooldown_s: 15, live_audience_allowed: false } : null,
+        events,
+        goal_checklist_hitl: goalChecklistBlock,
+        claim_delivery_timeline: claimTimeline,
+        observations,
+        shadow_ratings: shadowRatings
+      };
+
+      const isVisible = e => e.measurement_status !== 'M3' && e.display !== 'shadow_hidden' && e.display !== 'internal_helper_never_grade';
+      const uiDelivery = events.filter(e => isVisible(e) && !e.track);
+      const uiStaticDeck = events.filter(e => isVisible(e) && e.track === 'static_deck_pdf_only');
+      const uiDynamicDeck = events.filter(e => isVisible(e) && e.track === 'dynamic_slide_usage');
+      const strippedCount = events.filter(e => !isVisible(e)).length;
+
+      const notAssessed = [
+        'Overall / holistic grade (Profile only — no composite score)',
+        'L2 Persuasion & word choice scores (ETS ICC .23 / .41 — never graded)',
+        'Automated MARQ argument–delivery synergy score (Low Prio / Phase 2)',
+        'D3 Time per slide grade & D4 internal sync drift (Low Prio / not graded)',
+        'Topic selection, LIWC features, face ID, demographics, emotion & leaderboards'
+      ];
+      if (isProps) notAssessed.unshift('Visual delivery & prop handling (excluded for props/mixed)');
+      if (!isDeck) notAssessed.unshift('Static & Dynamic Slide Tracks (no PDF uploaded)');
+      if (isLocal) notAssessed.unshift('AI observations & HITL Goal Checklist (disabled in Metrics-Only Mode)');
+
+      const uiPayload = {
+        overall_score: null,
+        context_banner: `${state.talk} · ${state.setting} · ${isFilEn ? 'Filipino English caveat active' : 'English validated'}`,
+        live_solo_hud: isLive ? '1 sparse cue at a time (solo rehearsal only; cooldown 15s; never live audience)' : 'disabled (post-upload profile)',
+        sections: {
+          core_delivery_profile: uiDelivery.map(e => ({ id: e.id, metric: e.metric, zone: e.display, value: e.value, labels: [e.evidence_tier, e.measurement_status], caveat_key: e.caveat_key })),
+          track_a_static_slide_deck: isDeck ? uiStaticDeck.map(e => ({ id: e.id, metric: e.metric, zone: e.display, value: e.value, labels: [e.evidence_tier, e.measurement_status] })) : 'OMITTED (No PDF)',
+          track_b_dynamic_slide_usage: dynamicOn ? uiDynamicDeck.map(e => ({ id: e.id, metric: e.metric, zone: e.display, value: e.value, labels: [e.evidence_tier, e.measurement_status] })) : 'OMITTED (Static Only / No PDF)',
+          optional_hitl_goal_checklist: goalChecklistBlock || 'OMITTED (Off or Metrics-Only Mode)',
+          claim_delivery_timeline: claimTimeline || 'OMITTED (Off or Metrics-Only Mode)',
+          ai_observations: isLocal ? 'OMITTED (Metrics-Only Mode)' : observations,
+          what_we_did_not_assess: notAssessed
+        },
+        stripped_before_render: {
+          shadow_ratings_stripped: shadowRatings.length,
+          m3_hidden_or_sync_events_stripped: strippedCount,
+          raw_media_retained: false
+        }
+      };
+
+      const badges = [
+        { cls: 'badge-success', text: 'Raw Media: Auto-Deleted' },
+        { cls: 'badge-error', text: `Stripped: ${shadowRatings.length} Shadow Ratings + ${strippedCount} M3/Hidden/Sync Events` },
+        { cls: isLocal ? 'badge-success' : 'badge-warning', text: isLocal ? 'Zero 3rd-Party Egress' : 'Consented External LLM' },
+        { cls: goalOn ? 'badge-primary' : 'badge-muted', text: goalOn ? 'HITL Binary Checklist Active (Score: null)' : 'HITL Checklist Off' },
+        { cls: 'badge-primary', text: `Pinned: ${storePayload.pipeline_version}` }
+      ];
+
+      return { store: storePayload, ui: uiPayload, badges };
+    }
+
+    // ---------- RENDERERS ----------
+    function renderControls() {
+      Object.entries(CONTROLS).forEach(([key, items]) => {
+        const container = document.getElementById(`ctrl-${key}`);
+        if (!container) return;
+        container.innerHTML = items.map(item => `
+          <button
+            type="button"
+            onclick="setControl('${key}', '${item.id}')"
+            class="px-2.5 py-1 text-xs rounded-md border transition cursor-pointer text-left ${state[key] === item.id ? 'pill-active font-medium' : 'pill-idle'}"
+          >${item.label}</button>
+        `).join('');
+      });
+    }
+
+    function renderScenarioBanner() {
+      const el = document.getElementById('scenario-banner');
+      const isMvp = state.stack === 'core_mvp';
+      const isProto = state.stack === 'prototype';
+      const isFull = state.stack === 'full';
+      const isLive = state.capture === 'solo_live';
+      const isDeck = state.talk === 'deck';
+      const dynamicOn = isDeck && state.dynamicSlide === 'on';
+      const goalOn = state.goalChecklist === 'on' && state.privacy !== 'local';
+
+      const egress = state.privacy === 'local'
+        ? '<span class="badge-success px-2 py-0.5 rounded font-medium">0 External APIs</span>'
+        : `<span class="badge-warning px-2 py-0.5 rounded font-medium">External Egress: Text LLM${goalOn ? ' (HITL Checklist)' : ''}${isFull && state.talk !== 'props' && !isLive ? ' + Opt B2 Clips' : ''} + Opt Verbatim API</span>`;
+
+      const activeModules = [
+        isMvp ? 'Core Speech (Unified ASR S1–S3 + DSP S4)' : (isProto ? 'Speech (S1–S4)' : 'Speech (S1–S5)'),
+        state.talk === 'voice'
+          ? 'Body (Pose/Hands if video)'
+          : (state.talk !== 'props' ? `Body (${isFull ? 'Pose/Hands/Face' : 'Pose & Hands B1'})` : null),
+        isDeck ? (dynamicOn ? 'Static Deck (D1a/c) + Dynamic Usage (D2 Auto)' : 'Static Deck Only (D1a/c, PDF alone)') : null,
+        goalOn ? 'HITL Objective Checklist + Claim Timeline' : null
+      ].filter(Boolean).join(' • ');
+
+      const liveNote = isLive
+        ? '<span class="badge-warning px-2 py-0.5 rounded font-medium">Solo-Practice Live Scaffolding (1 Cue, Never Live Audience)</span>'
+        : '';
+
+      el.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span class="font-semibold text-[var(--foreground)]">Active Pipeline:</span>
+          <span class="text-[var(--muted-foreground)]">${activeModules}</span>
+          ${liveNote}
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">${egress}</div>
+      `;
+    }
+
+    function renderPipeline() {
+      const stages = computeStages();
+      const canvas = document.getElementById('pipeline-canvas');
+
+      canvas.innerHTML = stages.map((st, idx) => {
+        const cls = st.status === 'active' ? 'node-active'
+          : st.status === 'warn' ? 'node-warn'
+          : st.status === 'blocked' ? 'node-blocked'
+          : 'node-off';
+        const badgeCls = st.status === 'active' ? 'badge-success'
+          : st.status === 'warn' ? 'badge-warning'
+          : st.status === 'blocked' ? 'badge-error'
+          : 'badge-muted';
+        const selectedCls = state.selectedStage === st.id ? 'node-selected' : '';
+        const connector = idx < stages.length - 1
+          ? `<div class="flex justify-center py-0.5 text-[var(--muted-foreground)]">
+               <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2V13M8 13L4 9M8 13L12 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+             </div>`
+          : '';
+        return `
+          <div>
+            <div onclick="selectStage('${st.id}')" class="rounded-xl p-3.5 cursor-pointer transition ${cls} ${selectedCls}">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="text-xs font-mono px-1.5 py-0.5 rounded bg-[var(--content)] text-[var(--muted-foreground)] border border-[var(--border)] shrink-0">${st.step}</span>
+                  <h3 class="text-sm font-semibold text-[var(--foreground)]">${st.title}</h3>
+                </div>
+                <span class="text-xs px-2 py-0.5 rounded-full font-medium ${badgeCls}">${st.badgeText}</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1.5 leading-relaxed">${st.summary}</p>
+            </div>
+            ${connector}
+          </div>
+        `;
+      }).join('');
+
+      const active = stages.find(s => s.id === state.selectedStage) || stages[0];
+      const inspector = document.getElementById('stage-inspector');
+      inspector.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]">
+          <div class="min-w-0">
+            <div class="text-xs font-mono text-[var(--muted-foreground)]">STAGE ${active.step} INSPECTOR</div>
+            <h3 class="text-sm font-semibold text-[var(--foreground)] mt-0.5">${active.title}</h3>
+          </div>
+          <span class="text-xs px-2 py-0.5 rounded-full font-medium ${
+            active.status === 'active' ? 'badge-success' : active.status === 'warn' ? 'badge-warning' : active.status === 'blocked' ? 'badge-error' : 'badge-muted'
+          }">${active.badgeText}</span>
+        </div>
+        <p class="text-xs text-[var(--foreground)] leading-relaxed">${active.summary}</p>
+        <div class="space-y-2 pt-1">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Key Contracts &amp; Research Rules</div>
+          <ul class="space-y-2 text-xs text-[var(--muted-foreground)] list-disc pl-4">
+            ${active.details.map(d => `<li class="leading-relaxed">${d}</li>`).join('')}
+          </ul>
+        </div>
+        <div class="pt-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)] flex flex-wrap items-center justify-between gap-2">
+          <span>Synced with Tab 4 live §4.3 JSON preview.</span>
+          <button type="button" onclick="setTab('validation')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--link)] cursor-pointer hover:border-[var(--primary)]">View Payload →</button>
+        </div>
+      `;
+    }
+
+    function renderModelSlots() {
+      const grid = document.getElementById('model-slots-grid');
+      grid.innerHTML = MODEL_SLOTS.map(slot => {
+        const chosenIdx = state.slotChoices[slot.id] || 0;
+        const chosen = slot.options[chosenIdx];
+        const prioBadge = slot.priority === 'Core MVP' ? 'badge-success' : 'badge-primary';
+        return `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col justify-between space-y-3 min-w-0">
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-mono font-bold px-2 py-0.5 rounded badge-primary">SLOT ${slot.id}</span>
+                  <span class="text-xs px-2 py-0.5 rounded font-medium ${prioBadge}">${slot.priority}</span>
+                </div>
+                <span class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap font-medium ${chosen.badge}">${chosen.status}</span>
+              </div>
+              <h3 class="text-sm font-semibold text-[var(--foreground)]">${slot.name}</h3>
+              <div class="text-xs font-mono p-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-[var(--code-foreground)] break-words">
+                ${slot.contract}
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${slot.metrics.map(m => `<span class="text-xs px-2 py-0.5 rounded badge-muted">${m}</span>`).join('')}
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${slot.note}</p>
+            </div>
+
+            <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+              <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Swap Implementation Candidate:</div>
+              <div class="space-y-1.5">
+                ${slot.options.map((opt, idx) => `
+                  <button
+                    type="button"
+                    onclick="selectSlotOption('${slot.id}', ${idx})"
+                    class="w-full text-left px-2.5 py-2 rounded-lg border text-xs transition cursor-pointer flex items-center justify-between gap-2 ${
+                      idx === chosenIdx ? 'border-[var(--primary)] bg-[var(--content)] text-[var(--foreground)] font-medium' : 'border-[var(--border)] bg-transparent text-[var(--muted-foreground)] hover:border-[var(--primary)]'
+                    }"
+                  >
+                    <span class="min-w-0">${opt.label}</span>
+                    <span class="px-1.5 py-0.5 rounded text-xs whitespace-nowrap shrink-0 ${opt.badge}">${opt.boundary === 'local' ? 'Local' : opt.boundary === 'external' ? 'External' : 'Avoid'}</span>
+                  </button>
+                `).join('')}
+              </div>
+              <div class="text-xs p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] leading-relaxed">
+                ${chosen.detail}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderIccChart() {
+      const container = document.getElementById('icc-bars');
+      const colorMap = {
+        auto: 'var(--success)',
+        shadow: 'var(--warning)',
+        obs: 'var(--error)',
+        none: 'var(--muted-foreground)'
+      };
+      container.innerHTML = ETS_ICCS.map(item => `
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
+            <span class="font-medium text-[var(--foreground)]">${item.name} <span class="text-[var(--muted-foreground)] font-normal">(${item.extra})</span></span>
+            <span class="font-mono text-[var(--foreground)] sm:shrink-0">${item.icc.toFixed(2)} ICC · <span class="text-[var(--muted-foreground)] font-sans">${item.treatment}</span></span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--border)]">
+            <div class="h-full rounded-full" style="width: ${Math.round(item.icc * 100)}%; background: ${colorMap[item.tier]};"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderRubric() {
+      const btnPscr = document.getElementById('rubric-btn-pscr');
+      const btnFallback = document.getElementById('rubric-btn-fallback');
+      btnPscr.className = `px-2.5 py-1 rounded-md border cursor-pointer ${state.rubric === 'pscr' ? 'pill-active' : 'pill-idle'}`;
+      btnFallback.className = `px-2.5 py-1 rounded-md border cursor-pointer ${state.rubric === 'fallback' ? 'pill-active' : 'pill-idle'}`;
+
+      const card = document.getElementById('rubric-card');
+      if (state.rubric === 'pscr') {
+        card.innerHTML = `
+          <div class="flex items-center gap-2 flex-wrap"><span class="px-2 py-0.5 rounded badge-warning font-medium">Permission Required (TODO-01)</span><span class="text-[var(--muted-foreground)]">Schreiber, Paul &amp; Shibley (2012)</span></div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">11 items on a 0–4 scale. Original ICCs (.54–.93 informative / .37–.88 persuasive on 45 speeches) are a <strong>secondary citation via ETS review</strong> (2012 full text paywalled; per-item ICCs &amp; ICC model unverified). <strong>PSCR+</strong> (Blevins et al. 2025) adds 10 nonverbal items (4 raters, 4 speeches; Dryad data).</p>
+          <p class="text-[var(--foreground)] leading-relaxed"><strong>Licensing note:</strong> Archived Millersville PDF states <em>"for use only with written permission"</em> (© Lisa Schreiber). Must obtain written permission or paraphrase before adapting.</p>
+        `;
+      } else {
+        card.innerHTML = `
+          <div class="flex items-center gap-2 flex-wrap"><span class="px-2 py-0.5 rounded badge-success font-medium">Workable Fallback Skeleton</span><span class="text-[var(--muted-foreground)]">ERIC Free + TIP Nonverbal</span></div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed"><strong>NCA Competent Speaker Form</strong> (Morreale et al.): free on ERIC, 8 items, pooled reliability .92 (12 expert raters, 12 speeches — <em>confirm NCA terms first</em>). Paired with <strong>Tübingen Instrument (TIP)</strong>: 22 items (14–15 w/ ICC &gt; .60; nonverbal items 10–15; automated model r = .61).</p>
+          <p class="text-[var(--foreground)] leading-relaxed"><strong>Local Check Required:</strong> No validated rubric for Purposive Communication was found → run local reliability check before class use. Treat r ≈ .6 as a realistic delivery ceiling and anchor structure shadow ratings on <em>organization</em>.</p>
+        `;
+      }
+    }
+
+    function renderGateSimulator() {
+      const evOptions = [
+        { id: 'E1', label: 'E1 (Validated Study)' },
+        { id: 'E2', label: 'E2 (Large-Scale Corr.)' },
+        { id: 'E3', label: 'E3 (Adjacent Theory)' },
+        { id: 'E4', label: 'E4 (Heuristic / Contested)' },
+        { id: 'none', label: 'None / Unvalidated' }
+      ];
+      const stOptions = [
+        { id: 'M1', label: 'M1 (V1 Validated)' },
+        { id: 'M2', label: 'M2 (Unvalidated — Start)' },
+        { id: 'M3', label: 'M3 (Known Unreliable)' }
+      ];
+      const polOptions = [
+        { id: 'strict', label: 'Strict §3.6 Rules' },
+        { id: 'prototype', label: 'Core MVP / §4.3 Display' }
+      ];
+
+      document.getElementById('gate-sim-evidence').innerHTML = evOptions.map(o => `
+        <button type="button" onclick="setGateSim('evidence','${o.id}')" class="px-2 py-1 rounded-md border cursor-pointer ${state.gateSim.evidence === o.id ? 'pill-active font-medium' : 'pill-idle'}">${o.label}</button>
+      `).join('');
+      document.getElementById('gate-sim-status').innerHTML = stOptions.map(o => `
+        <button type="button" onclick="setGateSim('status','${o.id}')" class="px-2 py-1 rounded-md border cursor-pointer ${state.gateSim.status === o.id ? 'pill-active font-medium' : 'pill-idle'}">${o.label}</button>
+      `).join('');
+      document.getElementById('gate-sim-policy').innerHTML = polOptions.map(o => `
+        <button type="button" onclick="setGateSim('policy','${o.id}')" class="px-2 py-1 rounded-md border cursor-pointer ${state.gateSim.policy === o.id ? 'pill-active font-medium' : 'pill-idle'}">${o.label}</button>
+      `).join('');
+
+      const { evidence, status, policy } = state.gateSim;
+      let dest = '';
+      let destBadge = '';
+      let wording = '';
+      let example = '';
+      let nuance = '';
+
+      if (status === 'M3') {
+        dest = 'HARD BLOCKED — Never Rendered to User';
+        destBadge = 'badge-error';
+        wording = 'Blocked at gating layer (§3.6 Rule 2). Logged only for engineering diagnostics until fixed and re-validated.';
+        example = 'Example: Stock Whisper for S3 fillers (keeps only 2–10%) fails M3 and is never shown.';
+      } else if (evidence === 'none') {
+        dest = 'Internal Helper / Low Prio — Not Graded (or AI Observations Only)';
+        destBadge = 'badge-warning';
+        wording = 'Fails §3.6 Rule 1 for grading; internal sync helpers like D4 stay hidden, and AI observations / HITL checklists carry "AI-assisted, unvalidated" with zero numeric grade.';
+        example = 'Example: D4 speech-to-slide drift powers auto sync under the hood and is never graded as speaker quality.';
+      } else {
+        if (status === 'M1') {
+          dest = 'SECTION 1: MEASURED (Validated)';
+          destBadge = 'badge-success';
+          nuance = 'Passed V1 human pilot gate (proposed: within 10% of human annotation on 8/10 clips). Validation results stored with pipeline_version (§3.6 Rule 4).';
+        } else if (policy === 'strict') {
+          dest = 'SECTION 2: EXPERIMENTAL (Strict §3.6 Rule 3)';
+          destBadge = 'badge-warning';
+          nuance = 'Under strict §3.6, ALL v1.0 metrics start at M2 and appear under Experimental with explicit M2 label until V1 promotes them to M1 (validation record stored w/ pipeline_version, Rule 4).';
+        } else {
+          dest = 'SECTION 1: MEASURED (Tagged M2) or SECTION 2: EXPERIMENTAL';
+          destBadge = 'badge-primary';
+          nuance = 'Core MVP / Part 5 / §4.3 nuance: mature deterministic low-inference metrics (S1, S2, S4, D1a, D1c) display under Measured while tagged measurement_status: "M2"; unvalidated detectors (S3, D1b, B2) stay under Experimental.';
+        }
+
+        if (evidence === 'E3' || evidence === 'E4') {
+          wording = '§3.7 STRICT RULE: NO "good / bad / poor" labels and NO numeric targets ("aim for N WPM"). Report what happened → research context/caveat → "Whether it matters for your audience is your call."';
+          example = evidence === 'E3'
+            ? 'Compliant (E3): "You read ~60% of slide 4’s text aloud. Multimedia learning research (Mayer) links redundancy to lower retention, though evidence covers learning rather than persuasion."'
+            : 'Compliant (E4): "Rolling pace averaged 171 WPM (peak 198 WPM at 1:01). Textbook norms cite 120–180 WPM, though findings are mixed — no target is set."';
+        } else {
+          wording = '§3.7 RULE: Describe observation with timestamps first, attach E1/E2 research context & domain caveats (e.g. learning vs persuasion), and never output a single overall grade.';
+          example = evidence === 'E1'
+            ? 'Compliant (E1): "Slide 4 uses a topic label + 86-word bullet list. Garner & Alley (2013) found Assertion-Evidence headlines improved recall in technical learning talks (learning caveat)."'
+            : 'Compliant (E2): "Pitch varied by 3.1 semitones. Large-scale TED studies (Tanveer et al.) correlate prosodic variation with ratings."';
+        }
+      }
+
+      document.getElementById('gate-sim-output').innerHTML = `
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="font-semibold text-[var(--foreground)]">Gating Result:</span>
+          <span class="px-2 py-0.5 rounded-full font-medium ${destBadge}">${dest}</span>
+        </div>
+        ${nuance ? `<p class="text-[var(--muted-foreground)] leading-relaxed">${nuance}</p>` : ''}
+        <p class="text-[var(--foreground)] leading-relaxed">${wording}</p>
+        <div class="p-2 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] italic">${example}</div>
+        <div class="text-[var(--muted-foreground)] pt-1 border-t border-[var(--border)]">
+          <strong>§3.6 Rule 4 (Audit Trail):</strong> Detector validation results are always stored alongside the exact <span class="font-mono text-[var(--foreground)]">pipeline_version</span>.
+        </div>
+      `;
+    }
+
+    function renderMetrics() {
+      const prioFilters = [
+        { id: 'all', label: `All Priorities (${METRICS.length})` },
+        { id: 'Core MVP', label: 'Core MVP' },
+        { id: 'Optional / Experimental', label: 'Optional / Experimental' },
+        { id: 'Low Prio — Not Graded', label: 'Low Prio — Not Graded' }
+      ];
+      document.getElementById('priority-filters').innerHTML = prioFilters.map(f => `
+        <button type="button" onclick="setPriorityFilter('${f.id}')" class="px-2.5 py-1 rounded-md border cursor-pointer ${state.priorityFilter === f.id ? 'pill-active font-medium' : 'pill-idle'}">${f.label}</button>
+      `).join('');
+
+      const zoneFilters = [
+        { id: 'all', label: 'All Zones' },
+        { id: 'Measured', label: 'Measured' },
+        { id: 'Experimental', label: 'Experimental' },
+        { id: 'Observations', label: 'AI Notes / HITL' },
+        { id: 'Shadow', label: 'Hidden Shadow' },
+        { id: 'Excluded', label: 'Not Graded / Excluded' }
+      ];
+      document.getElementById('metric-filters').innerHTML = zoneFilters.map(f => `
+        <button type="button" onclick="setMetricFilter('${f.id}')" class="px-2.5 py-1 rounded-md border cursor-pointer ${state.metricFilter === f.id ? 'pill-active font-medium' : 'pill-idle'}">${f.label}</button>
+      `).join('');
+
+      const list = METRICS.filter(m => {
+        const prioOk = state.priorityFilter === 'all' || m.priority === state.priorityFilter;
+        const zoneOk = state.metricFilter === 'all' || m.v10.includes(state.metricFilter);
+        return prioOk && zoneOk;
+      });
+
+      document.getElementById('metric-grid').innerHTML = list.length ? list.map(m => {
+        const prioBadge = m.priority === 'Core MVP' ? 'badge-success'
+          : m.priority === 'Optional / Experimental' ? 'badge-primary'
+          : 'badge-error';
+        const zoneBadge = m.v10 === 'Measured' ? 'badge-success'
+          : m.v10.includes('Experimental') ? 'badge-warning'
+          : m.v10.includes('Shadow') && !m.v10.includes('Observations') ? 'badge-muted'
+          : m.v10 === 'Excluded' ? 'badge-error'
+          : 'badge-primary';
+        return `
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-2 flex flex-col justify-between min-w-0">
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">${m.id}</span>
+                  <span class="text-xs px-2 py-0.5 rounded-full font-medium ${prioBadge}">${m.priority}</span>
+                </div>
+                <span class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap font-medium ${zoneBadge}">${m.v10}</span>
+              </div>
+              <div class="text-xs font-semibold text-[var(--foreground)]">${m.name}</div>
+              <div class="flex flex-wrap gap-1.5 text-xs">
+                <span class="px-1.5 py-0.5 rounded badge-primary">Evidence: ${m.evidence}</span>
+                <span class="px-1.5 py-0.5 rounded badge-muted">Status: ${m.status}</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${m.detail}</p>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)] pt-1.5 border-t border-[var(--border)]">
+              <span>Slot: <strong class="text-[var(--foreground)]">${m.slot}</strong></span>
+            </div>
+          </div>
+        `;
+      }).join('') : '<div class="col-span-full text-xs text-[var(--muted-foreground)] p-4 text-center rounded-xl bg-[var(--content)] border border-[var(--border)]">No metrics match that Priority + Report Zone combination.</div>';
+    }
+
+    function renderValidationTab() {
+      document.getElementById('validation-checks-grid').innerHTML = VALIDATION_CHECKS.map(v => `
+        <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1.5 flex flex-col justify-between min-w-0">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <span class="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">${v.id}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full font-medium ${v.badge}">${v.gate}</span>
+            </div>
+            <h3 class="text-xs font-semibold text-[var(--foreground)]">${v.title}</h3>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${v.desc}</p>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('datasets-grid').innerHTML = DATASETS.map(d => `
+        <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1 min-w-0">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-xs font-semibold text-[var(--foreground)]">${d.name}</span>
+            <span class="text-xs px-2 py-0.5 rounded font-medium ${d.badge}">${d.access}</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${d.detail}</p>
+        </div>
+      `).join('');
+
+      renderLivePayloadSection();
+    }
+
+    function renderLivePayloadSection() {
+      const quickToggles = [
+        { key: 'stack', values: [['core_mvp', 'Core MVP'], ['prototype', 'Proto'], ['full', 'v1.0']] },
+        { key: 'talk', values: [['deck', 'Deck'], ['voice', 'Voice'], ['props', 'Props']] },
+        { key: 'dynamicSlide', values: [['on', 'Track B On'], ['off', 'Static Only']] },
+        { key: 'goalChecklist', values: [['on', 'HITL On'], ['off', 'HITL Off']] },
+        { key: 'privacy', values: [['standard', 'Standard'], ['local', 'Metrics-Only']] }
+      ];
+
+      document.getElementById('v43-quick-toggles').innerHTML = quickToggles.map(grp => `
+        <div class="inline-flex rounded-md overflow-hidden border border-[var(--border)]">
+          ${grp.values.map(([id, lbl]) => `
+            <button type="button" onclick="setControl('${grp.key}','${id}')" class="px-2 py-1 text-xs cursor-pointer ${state[grp.key] === id ? 'pill-active font-medium' : 'bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${lbl}</button>
+          `).join('')}
+        </div>
+      `).join('');
+
+      const { store, ui, badges } = buildLivePayloads();
+      document.getElementById('v43-db-badge').textContent = state.stack === 'full' ? 'Postgres JSONB' : 'SQLite JSON Column';
+      document.getElementById('v43-boundary-badges').innerHTML = badges.map(b => `
+        <span class="px-2.5 py-0.5 rounded-full font-medium ${b.cls}">${b.text}</span>
+      `).join('');
+      document.getElementById('v43-store-json').textContent = JSON.stringify(store, null, 2);
+      document.getElementById('v43-ui-json').textContent = JSON.stringify(ui, null, 2);
+    }
+
+    // ---------- HANDLERS ----------
+    function setTab(tab) {
+      state.tab = tab;
+      ['flow', 'models', 'grading', 'validation'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.className = `pb-2.5 whitespace-nowrap cursor-pointer ${t === tab ? 'tab-active' : 'tab-idle'}`;
+      });
+      if (tab === 'validation') renderLivePayloadSection();
+    }
+
+    function setControl(key, val) {
+      state[key] = val;
+      renderControls();
+      renderScenarioBanner();
+      renderPipeline();
+      renderLivePayloadSection();
+    }
+
+    function selectStage(id) {
+      state.selectedStage = id;
+      renderPipeline();
+    }
+
+    function selectSlotOption(slotId, idx) {
+      state.slotChoices[slotId] = idx;
+      renderModelSlots();
+    }
+
+    function setRubric(r) {
+      state.rubric = r;
+      renderRubric();
+    }
+
+    function setGateSim(field, val) {
+      state.gateSim[field] = val;
+      renderGateSimulator();
+    }
+
+    function setPriorityFilter(p) {
+      state.priorityFilter = p;
+      renderMetrics();
+    }
+
+    function setMetricFilter(f) {
+      state.metricFilter = f;
+      renderMetrics();
+    }
+
+    // ---------- INIT ----------
+    updateThemeToggleUI();
+    renderControls();
+    renderScenarioBanner();
+    renderPipeline();
+    renderModelSlots();
+    renderIccChart();
+    renderRubric();
+    renderGateSimulator();
+    renderMetrics();
+    renderValidationTab();
+  </script>
+</body>
+</html>

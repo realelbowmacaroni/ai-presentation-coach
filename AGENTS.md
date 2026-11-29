@@ -1,0 +1,60 @@
+# Repository Rules — AI Presentation Coach
+
+All rules in this file are mandatory for every human contributor and agent working in this repository.
+
+## 1. Product Identity & Hard Research Guardrails
+
+- **Profile, Never a Composite Grade:** Never compute, store, or display a single overall presentation grade or composite score (`overall_score` must always remain `null` in UI payloads).
+- **Research-First Two-Axis Gating (§3.2 & §3.6):**
+  - Every metric carries **Axis 1 (Research Evidence Tier: `E1`–`E4`)** and **Axis 2 (Local Measurement Status: `M1`–`M3`)**.
+  - Every detector starts at `M2` until local human-grounded validation (`V1`) passes and is stored alongside `pipeline_version` (§3.6 Rule 4).
+  - **`M3` Hard Block:** Known unreliable detectors (e.g., stock Whisper or prompted Whisper for `S3` filler words — keeps only 2–10%) are strictly blocked and must never reach the UI.
+- **UI Projection & Privacy Firewall:**
+  - Before any payload reaches a UI or downstream consumer, strictly strip `shadow_ratings[]`, all `measurement_status == "M3"` events, hidden `B4` posture rows, and internal `D4` sync-helper arrays.
+  - Always attach the context-aware `"What We Did Not Assess"` manifest.
+- **Mandatory Wording (§3.7):**
+  - Never display `"good"`, `"bad"`, or `"poor"` labels or numeric targets (`"aim for N WPM"`) on `E3`/`E4` metrics.
+  - Pattern: report what happened → state research context & caveat → leave decision to the speaker (*"Whether it matters for your audience is your call."*).
+  - Tag all LLM prose and HITL checklist outputs `"AI-written, unvalidated"` or `"AI-assisted, unvalidated"`.
+  - Never claim the tool improves speaking or reduces fillers.
+- **Hard Privacy & Ethics Prohibitions (§4.6):**
+  - Default auto-delete raw uploaded/recorded video & audio after local feature extraction; retain only canonical §4.3 timestamped JSON events and isolated shadow ratings.
+  - Support a **Metrics-Only (Zero 3rd-Party Egress)** mode that bypasses all external APIs and LLMs.
+  - Strictly banned: face recognition, identity tracking, demographic inference, emotion inference, opaque LIWC scores, cross-user leaderboards, and committing raw recordings or `.env` files to Git.
+- **Externalized Threshold Config (Decision D5):** Never hardcode behavioral thresholds or copy caveats in application logic — keep them in `app/config/thresholds.yaml` tracked by `config_hash`.
+- **Interchangeable Model Slots (Decision D6):** Every ML/AI dependency must sit behind a strict slot interface contract (`Slot 0`, `Slot A+B`, `Slot C`, `Slot D`, `Slot E1`, `Slot E2`, `Slot F`, `Slot G`). Never lock core pipeline orchestration to a single vendor or library.
+
+## 2. Public Repository Zero-Footprint Policy (STRICTLY MANDATORY)
+
+This is a **public repository**. Never write, commit, or push ANY personal or machine digital footprint into tracked files, docs, comments, logs, or git commit metadata:
+
+- **Strictly forbidden in all tracked files & commit history:**
+  - Local filesystem paths (absolute OS user-home paths, drive-letter paths, or cloud-sync folder paths).
+  - Local usernames, PC/host/machine names, or OS environment fingerprints.
+  - Internal agent/IDE/tool directories or internal session/conversation UUIDs.
+  - Personal or institutional email addresses, credentials, API keys, or tokens.
+  - Any reference or link that does not belong directly inside this GitHub repository or public peer-reviewed/web sources.
+- **Commit identity:** Use the repository's public GitHub noreply identity (`realelbowmacaroni <233537997+realelbowmacaroni@users.noreply.github.com>`) in repo-local git config.
+- **Status file hygiene:** Keep `docs/status.md` strictly repo-relative (branch names only — never local worktree paths, machine names, or internal session IDs).
+- **Pre-push audit:** Always scan staged files and git history for forbidden paths, emails, usernames, or session IDs before pushing.
+
+## 3. Repository Layout & Documentation Source of Truth
+
+- Root directories are kept clean:
+  - `docs/` — Audited architecture diagrams, static snapshot of the interactive explorer, specs, P0 blocker tracker, and `docs/status.md`.
+  - `app/` — Placeholder pending architecture sign-off (planned layout: `backend/`, `frontend/`, `config/`, `eval/`).
+- **Markdown Single Source of Truth:** Treat the Markdown documentation (`README.md`, `docs/architecture/diagrams.md`, `docs/specs/`) with GitHub-rendered Mermaid diagrams as the **single source of truth**.
+- **Interactive Explorer Policy:** Keep `docs/architecture/interactive-explorer.html` (and `docs/index.html`) strictly as a **minimal-maintenance static snapshot**. Agents MUST NOT spend tokens updating, refactoring, or syncing `docs/architecture/interactive-explorer.html` unless the owner explicitly asks.
+
+## 4. UI & Accessibility Standards
+
+- Never force `color-scheme: light` in dark mode; style all controls with native light/dark CSS tokens.
+- Never show placeholder initials or raw IDs where a real profile image belongs.
+
+## 5. Engineering, Git & Verification Protocol
+
+- Never use `git stash` (use a `WIP:` commit if parking mid-task).
+- Never read, print, or diff `.env` files.
+- Run checks sequentially and verify raw passing output counts before committing or merging.
+- After initial bootstrap, do not push directly to `main` without explicit owner approval; work on feature/session branches and merge only after independent verification.
+- Keep `docs/status.md` updated with real shell-computed timestamps (`Get-Date -Format "yyyy-MM-ddTHH:mm:ssK"` on PowerShell / `date -Iseconds` on bash).
