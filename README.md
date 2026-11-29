@@ -91,6 +91,15 @@ flowchart LR
 
 ---
 
+## Contributing (Humans & AI Agents)
+
+1. **Follow the collab-lock protocol** in [docs/collaboration/LOCKS.md](docs/collaboration/LOCKS.md): claim an unassigned `lock` issue (assign yourself + comment `"claimed"` + re-check) **before** touching any files, and stay inside that issue's owned paths.
+2. **Branch `self-<task>` from `dev` and open a PR into `dev`** with `Closes #<n>`. Never push directly to `dev` or `main`.
+3. **Never force-push** (`--force`, `-f`, `--force-with-lease`) or delete `main`/`dev`, and never rewrite commits already pushed to a shared branch. GitHub blocks this for everyone, admins included.
+4. Read [AGENTS.md](AGENTS.md) first — its research, privacy, and zero-footprint rules are mandatory.
+
+---
+
 ## Repository Layout
 
 ```text
