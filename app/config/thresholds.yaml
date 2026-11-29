@@ -79,7 +79,22 @@ caveats:
 
 # Consent screen copy is filled by task 1.D1.
 copy:
-  consent: {}
+  consent:
+    version: "consent-v1"
+    title: "Consent and storage"
+    acknowledge: "I have consent from the person recorded."
+    egress: "Optional: your transcript and metric summaries can go to an AI text model you supply a key for, and audio can go to an outside filler-detection service. Both are off in Metrics only."
+    metrics_only_label: "Metrics only (no outside services)"
+    metrics_only_detail: "One click turns off all third-party sending. The report shows measurements only."
+    auto_delete: "By default, raw video and audio are deleted after local feature extraction. Only timestamped measurement events and your report are kept."
+    bans:
+      - "No face recognition."
+      - "No identity tracking."
+      - "No demographic inference."
+      - "No emotion inference."
+      - "No opaque word-score ratings (LIWC-style)."
+      - "No leaderboards comparing users."
+    no_claims: "This is a descriptive profile, not a grade. No overall score is given."
   # "What We Did Not Assess" lines. {metric} and {reason} are filled in per run.
   not_assessed:
     overall_grade: "No overall grade or single score is given. A talk is not reduced to one number."
