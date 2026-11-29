@@ -1,0 +1,227 @@
+"""Slot G BYOK adapter tests. HTTP and the local CLI are mocked; nothing is networked."""
+
+from __future__ import annotations
+
+import json
+import logging
+
+import pytest
+
+from coach.analyzers import llm_byok
+from coach.analyzers.llm_byok import (
+    ByokLLM,
+    LLMError,
+    LLMOutputError,
+    LLMTransportError,
+    MetricsOnlyError,
+    build_prompt,
+)
+from coach.schemas import AI_TAG, LLMOutput
+from coach.slots import LLMRequest, SlideSpan, SlotGLLM
+
+KEY = "sk-test-secret-123"
+TRANSCRIPT = "[0.0] hello everyone welcome to the talk\n[5.0] today i will explain how the effect raises"
+REQ = LLMRequest(
+    transcript=TRANSCRIPT,
+    metrics={"S1": {"summary": "range of rates"}},
+    criteria=("states a purpose",),
+    slide_timeline=(SlideSpan(index=1, t_start=0.0, t_end=10.0),),
+    duration_s=20.0,
+)
+
+
+def good_obs(**kw):
+    o = {
+        "area": "introduction",
+        "text": "The talk opens with a greeting before stating the topic.",
+        "t_start": 0.0,
+        "t_end": 4.0,
+        "quote": "welcome to the talk",
+    }
+    o.update(kw)
+    return o
+
+
+def good_raw(**kw):
+    raw = {
+        "observations": [good_obs()],
+        "shadow_ratings": [{"area": "introduction", "score": 3}],
+        "checklist": [{"criterion": "states a purpose", "met": True, "claim_timestamps": [5.0]}],
+    }
+    raw.update(kw)
+    return raw
+
+
+class Recorder:
+    def __init__(self, provider, text):
+        self.provider, self.text, self.calls = provider, text, []
+
+    def __call__(self, url, headers, body, timeout):
+        self.calls.append((url, headers, body, timeout))
+        t = self.text
+        if self.provider == "anthropic":
+            return {"content": [{"type": "text", "text": t}]}
+        if self.provider == "gemini":
+            return {"candidates": [{"content": {"parts": [{"text": t}]}}]}
+        return {"choices": [{"message": {"content": t}}]}
+
+
+def make(provider="anthropic", text=None, **kw):
+    rec = Recorder(provider, json.dumps(good_raw()) if text is None else text)
+    return ByokLLM(provider, "m-1", KEY, prompt_version="obs-0.1", transport=rec, **kw), rec
+
+
+def test_satisfies_slot_protocol():
+    llm, _ = make()
+    assert isinstance(llm, SlotGLLM)
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "openai", "gemini", "openrouter"])
+def test_each_provider_round_trip(provider):
+    llm, rec = make(provider)
+    res = llm.run(REQ)
+    LLMOutput.model_validate(res.payload)
+    assert res.model == "m-1" and res.prompt_version == "obs-0.1"
+    assert res.params["provider"] == provider and len(res.params["prompt_sha256"]) == 64
+    url, headers, body, _ = rec.calls[0]
+    assert url.startswith("https://")
+    assert KEY in json.dumps(headers) and KEY not in url and KEY not in json.dumps(body)
+
+
+@pytest.mark.parametrize("bad", ["not json at all", "[1, 2]", "{broken"])
+def test_invalid_json_rejected(bad):
+    llm, _ = make(text=bad)
+    with pytest.raises(LLMOutputError):
+        llm.run(REQ)
+
+
+def test_json_wrapped_in_prose_is_extracted():
+    llm, _ = make(text="Here you go:\n" + json.dumps(good_raw()))
+    assert llm.run(REQ).payload["observations"]
+
+
+def test_ai_tag_always_present():
+    llm, _ = make(text=json.dumps(good_raw(ai_tag="human written")))
+    assert llm.run(REQ).payload["ai_tag"] == AI_TAG
+    llm2, _ = make(text=json.dumps({"observations": [], "shadow_ratings": []}))
+    assert llm2.run(REQ).payload["ai_tag"] == AI_TAG
+
+
+@pytest.mark.parametrize("key", ["overall_score", "score", "grade", "rating"])
+def test_no_numeric_grade_accepted(key):
+    llm, _ = make(text=json.dumps(good_raw(**{key: 8})))
+    with pytest.raises(LLMOutputError):
+        llm.run(REQ)
+
+
+def test_numeric_grade_inside_observation_is_dropped():
+    raw = good_raw(observations=[good_obs(score=7), good_obs(text="Scored 8/10 for pacing.")])
+    llm, _ = make(text=json.dumps(raw))
+    res = llm.run(REQ)
+    assert res.payload["observations"] == []
+    assert res.params["dropped"] == ["malformed", "banned_wording"]
+
+
+def test_not_called_in_metrics_only():
+    llm, rec = make(metrics_only=True)
+    with pytest.raises(MetricsOnlyError):
+        llm.run(REQ)
+    assert rec.calls == []
+
+    ran = []
+    cli = ByokLLM("claude_cli", "m", metrics_only=True, cli_runner=lambda *a: ran.append(a) or "{}")
+    with pytest.raises(MetricsOnlyError):
+        cli.run(REQ)
+    assert ran == []
+
+
+@pytest.mark.parametrize(
+    ("obs", "reason"),
+    [
+        (good_obs(quote="a sentence never spoken"), "quote_not_in_transcript"),
+        (good_obs(t_end=99.0), "time_outside_talk"),
+        (good_obs(text="This is a weak opening."), "banned_wording"),
+        (good_obs(text="That pace is too fast here."), "banned_wording"),
+        (good_obs(text="An ideal length for the intro."), "banned_wording"),
+        (good_obs(text="An optimal start."), "banned_wording"),
+        (good_obs(text="Aim for 150 wpm."), "banned_wording"),
+        (good_obs(t_start=5.0, t_end=1.0), "malformed"),
+        (good_obs(area="posture"), "malformed"),
+        ({k: v for k, v in good_obs().items() if k != "quote"}, "malformed"),
+    ],
+)
+def test_validator_drops_bad_observations(obs, reason):
+    llm, _ = make(text=json.dumps(good_raw(observations=[obs, good_obs()])))
+    res = llm.run(REQ)
+    assert len(res.payload["observations"]) == 1
+    assert res.params["dropped"] == [reason]
+
+
+def test_quote_check_ignores_time_markers_and_case():
+    obs = good_obs(quote="Welcome to the TALK today i will", t_end=6.0)
+    llm, _ = make(text=json.dumps(good_raw(observations=[obs])))
+    assert len(llm.run(REQ).payload["observations"]) == 1
+
+
+def test_shadow_ratings_only_for_allowed_dimensions():
+    raw = good_raw(
+        shadow_ratings=[
+            {"area": "organization", "score": 2},
+            {"area": "word_choice", "score": 3},
+            {"area": "persuasion", "score": 1},
+            {"area": "conclusion", "score": 9},
+        ]
+    )
+    llm, _ = make(text=json.dumps(raw))
+    res = llm.run(REQ)
+    assert res.payload["shadow_ratings"] == [{"area": "organization", "score": 2}]
+
+
+def test_unknown_checklist_criterion_dropped():
+    raw = good_raw(checklist=[{"criterion": "made up", "met": True, "claim_timestamps": []}])
+    llm, _ = make(text=json.dumps(raw))
+    assert llm.run(REQ).payload["checklist"] == []
+
+
+def test_prompt_warns_about_recognition_errors():
+    p = build_prompt(REQ).lower()
+    assert "machine-generated" in p and "recognition errors" in p
+    assert "never treat them as the speaker's word choice" in p
+
+
+def test_key_and_prompt_never_logged_or_in_errors(caplog):
+    caplog.set_level(logging.DEBUG)
+    llm, _ = make(text="nope")
+    with pytest.raises(LLMOutputError) as e:
+        llm.run(REQ)
+    assert KEY not in str(e.value) and KEY not in repr(llm)
+    assert caplog.records == []
+
+    def boom(url, headers, body, timeout):
+        raise LLMTransportError("provider returned HTTP 401")
+
+    bad = ByokLLM("openai", "m", KEY, transport=boom)
+    with pytest.raises(LLMTransportError) as e2:
+        bad.run(REQ)
+    assert KEY not in str(e2.value) and "hello everyone" not in str(e2.value)
+
+
+def test_missing_key_and_unknown_provider():
+    with pytest.raises(LLMError):
+        ByokLLM("openai", "m", None, transport=Recorder("openai", "{}")).run(REQ)
+    with pytest.raises(LLMError):
+        ByokLLM("nope", "m")
+
+
+def test_claude_cli_provider_and_config_alias():
+    llm = ByokLLM("claude_cli", "m", cli_runner=lambda p, m, t: json.dumps(good_raw()))
+    assert llm.run(REQ).payload["observations"]
+    cfg = {"llm": {"provider": "anthropic_api", "model": "m", "prompt_version": "v", "timeout_s": 9}}
+    built = ByokLLM.from_config(cfg, KEY)
+    assert built.provider == "anthropic" and built.params["timeout_s"] == 9
+
+
+def test_default_transport_not_used_when_mocked(monkeypatch):
+    monkeypatch.setattr(llm_byok.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network"))
+    llm, _ = make()
+    llm.run(REQ)
