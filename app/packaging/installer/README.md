@@ -1,6 +1,6 @@
 # Installer and portable zip (issue #49)
 
-`coach.iss` is the Inno Setup 6 script. `build_installer.py` builds the installer
+`coach.iss` is the Inno Setup script (works with 6 and 7). `build_installer.py` builds the installer
 and the portable `.zip` from the same bundle folder (made by
 `app/packaging/bundle/bundle.py`). Standard library only, Python 3.12.
 
@@ -8,9 +8,9 @@ and the portable `.zip` from the same bundle folder (made by
 
 - A built bundle at `dist/coach-bundle/` (see `app/packaging/bundle/README.md`).
   Build the launcher exe first so `AI Presentation Coach.exe` is in it.
-- Inno Setup 6 installed by the repository owner (not needed for `--zip-only`).
-  `iscc` is found on PATH, or in `Inno Setup 6` under `%ProgramFiles(x86)%`,
-  `%ProgramFiles%` or `%LOCALAPPDATA%\Programs`.
+- Inno Setup 6 or 7 installed by the repository owner (not needed for `--zip-only`).
+  `iscc` is found on PATH, or in `Inno Setup 7` (preferred) or `Inno Setup 6` under `%ProgramFiles(x86)%`,
+  `%ProgramFiles%` or `%LOCALAPPDATA%\Programs` (Inno Setup 7 installs per-user there).
 
 ## Commands
 
