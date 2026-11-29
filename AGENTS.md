@@ -41,9 +41,9 @@ This is a **public repository**. Never write, commit, or push ANY personal or ma
 ## 3. Repository Layout & Documentation Source of Truth
 
 - Root directories are kept clean:
-  - `docs/` — Modular architecture diagrams (`architecture/system-flow.md`, `architecture/grading-and-data.md`), plagiarism-safe citations (`research/references.md`), MVP blockers & smoke-test video batch (`specs/blockers.md`, `specs/test-videos.md`), static snapshot of the interactive explorer (`architecture/interactive-explorer.html`), and `docs/status.md`.
-  - `app/` — Placeholder pending architecture sign-off (planned layout: `backend/`, `frontend/`, `config/`, `eval/`).
-- **Markdown Single Source of Truth:** Treat the Markdown documentation (`README.md`, `docs/architecture/system-flow.md`, `docs/architecture/grading-and-data.md`, `docs/research/references.md`, `docs/specs/`) with GitHub-rendered Mermaid diagrams as the **single source of truth**.
+  - `docs/` — Modular architecture diagrams (`architecture/system-flow.md`, `architecture/grading-and-data.md`), plagiarism-safe citations (`research/references.md`), MVP blockers & smoke-test video batch (`specs/blockers.md`, `specs/test-videos.md`), collab-lock workflow (`collaboration/LOCKS.md`), static snapshot of the interactive explorer (`architecture/interactive-explorer.html`), and `docs/status.md`.
+  - `app/` — Placeholder pending architecture sign-off (planned layout: `backend/`, `frontend/`, `config/`, `eval/`, `packaging/`).
+- **Markdown Single Source of Truth:** Treat the Markdown documentation (`README.md`, `docs/architecture/system-flow.md`, `docs/architecture/grading-and-data.md`, `docs/research/references.md`, `docs/specs/`, `docs/collaboration/LOCKS.md`) with GitHub-rendered Mermaid diagrams as the **single source of truth**.
 - **Interactive Explorer Policy:** Keep `docs/architecture/interactive-explorer.html` (and `docs/index.html`) strictly as a **minimal-maintenance static snapshot**. Agents MUST NOT spend tokens updating, refactoring, or syncing `docs/architecture/interactive-explorer.html` unless the owner explicitly asks.
 
 ## 4. UI & Accessibility Standards
@@ -51,10 +51,12 @@ This is a **public repository**. Never write, commit, or push ANY personal or ma
 - Never force `color-scheme: light` in dark mode; style all controls with native light/dark CSS tokens.
 - Never show placeholder initials or raw IDs where a real profile image belongs.
 
-## 5. Engineering, Git & Verification Protocol
+## 5. Engineering, Git, Collab-Lock & Release Protocol
 
+- **GitHub Issues Collab-Lock (`docs/collaboration/LOCKS.md`):** Before touching files for any task, check open `lock` issues on `realelbowmacaroni/ai-presentation-coach`, claim an unassigned issue (`--add-assignee @me` + `"claimed"` comment + re-check), and respect issue file ownership boundaries.
+- **Branch & Release Pipeline:** `self-<task>` branches off `dev` → PR into `dev` (with `Closes #<n>`) → PR from `dev` into protected `main` → **GitHub Release** (BYOK `.exe` installer + app setup). Never push directly to `main`.
+- **Handoffs:** Never commit or push session handoff files to GitHub.
 - Never use `git stash` (use a `WIP:` commit if parking mid-task).
-- Never read, print, or diff `.env` files.
+- Never read, print, or diff `.env` files or commit API keys/BYOK secrets.
 - Run checks sequentially and verify raw passing output counts before committing or merging.
-- After initial bootstrap, do not push directly to `main` without explicit owner approval; work on feature/session branches and merge only after independent verification.
 - Keep `docs/status.md` updated with real shell-computed timestamps (`Get-Date -Format "yyyy-MM-ddTHH:mm:ssK"` on PowerShell / `date -Iseconds` on bash).
