@@ -1,0 +1,140 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { hasAnyKey, httpSettingsApi, maskedHint } from "./client";
+import type { SettingsApi, SettingsView } from "./client";
+import styles from "./settings.module.css";
+
+export interface SettingsPanelProps {
+  api?: SettingsApi;
+}
+
+export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelProps) {
+  const [view, setView] = useState<SettingsView | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    api
+      .load()
+      .then((v) => live && setView(v))
+      .catch(() => live && setError("Settings could not be loaded."));
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
+  async function push(update: Parameters<SettingsApi["save"]>[0], done: string) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      setView(await api.save(update));
+      setNotice(done);
+    } catch {
+      setError("Your change could not be saved.");
+    } finally {
+      setDraft(""); // the typed key is never kept after a save attempt
+      setBusy(false);
+    }
+  }
+
+  function base(v: SettingsView) {
+    return { keep_media_default: v.keep_media_default, metrics_only: v.metrics_only };
+  }
+
+  function onSave(ev: FormEvent) {
+    ev.preventDefault();
+    const key = draft.trim();
+    if (!view || !key) return;
+    void push({ ...base(view), api_key: key }, "Key saved.");
+  }
+
+  if (!view) {
+    return error ? (
+      <p role="alert" className={styles.alert}>
+        {error}
+      </p>
+    ) : (
+      <p className="muted">Loading settings...</p>
+    );
+  }
+
+    const noKey = !hasAnyKey(view);
+
+  return (
+    <div className={styles.panel}>
+      {error && (
+        <p role="alert" className={styles.alert}>
+          {error}
+        </p>
+      )}
+      {notice && <p role="status">{notice}</p>}
+
+      {(noKey || view.metrics_only) && (
+        <p data-testid="metrics-only-banner" className="note">
+          <strong>Metrics-Only.</strong>{" "}
+          {noKey
+            ? "No key is set, so nothing is sent to any outside service. The report shows measurements only."
+            : "Metrics-Only is on, so nothing is sent to any outside service even though a key is stored."}
+        </p>
+      )}
+
+      <form className={styles.form} onSubmit={onSave}>
+        <p data-testid="stored-key">
+          {view.api_key_set ? (
+            <>
+              Stored key: <code>{maskedHint(view.api_key_masked)}</code>
+            </>
+          ) : (
+            <span className="muted">No key stored.</span>
+          )}
+        </p>
+
+        <label>
+          {view.api_key_set ? "Replace key" : "API key"}{" "}
+          <input
+            type="password"
+            name="api_key"
+            autoComplete="off"
+            spellCheck={false}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+        </label>
+
+        <div className={styles.actions}>
+          <button type="submit" className="primary" disabled={busy || !draft.trim()}>
+            {view.api_key_set ? "Replace key" : "Save key"}
+          </button>
+          {view.api_key_set && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void push({ ...base(view), api_key: "" }, "Key cleared.")}
+            >
+              Clear key
+            </button>
+          )}
+        </div>
+        <p className="muted">The key is sent once to your local backend and is never shown again.</p>
+      </form>
+
+      <label className={styles.row}>
+        <input
+          type="checkbox"
+          checked={view.metrics_only}
+          disabled={busy}
+          onChange={(e) =>
+            void push({ ...base(view), metrics_only: e.target.checked }, "Setting saved.")
+          }
+        />
+        <span>Metrics-Only (never send anything to an outside service)</span>
+      </label>
+    </div>
+  );
+}
