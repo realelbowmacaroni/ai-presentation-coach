@@ -1,0 +1,20 @@
+from fastapi.testclient import TestClient
+
+from coach.api.app import ProviderKeyStore, create_app
+from coach.settings.keys import KeyStore
+
+
+def test_app_registers_report_and_settings(tmp_path):
+    store = ProviderKeyStore(KeyStore(tmp_path, use_keyring=False), "anthropic")
+    c = TestClient(create_app(upload_dir=tmp_path / "up", static_dir=tmp_path / "none", key_store=store))
+    assert c.get("/api/report/missing").status_code == 404
+    body = {"keep_media_default": False, "metrics_only": False, "api_key": "sk-test-abcdef123456"}
+    got = c.put("/api/settings", json=body).json()
+    assert got["api_key_set"] is True and got["api_key_masked"].endswith("3456")
+    assert KeyStore(tmp_path, use_keyring=False).get_secret("anthropic") == body["api_key"]
+
+
+def test_analyzer_registry_resolves():
+    from coach.analyzers import EVENT_BUILDERS, REGISTRY, load
+
+    assert all(callable(load(n)) for n in (*REGISTRY, *EVENT_BUILDERS))

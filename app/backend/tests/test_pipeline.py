@@ -82,7 +82,7 @@ def test_metrics_only_never_calls_slot_g(upload):
     out = run_pipeline("r1", inputs(upload, metrics_only=True), full_slots(llm=spy), CFG)
     assert spy.calls == 0
     assert out["observations"] == [] and out["ai_tag"] is None
-    assert any("metrics_only_llm_off" in line for line in out["what_we_did_not_assess"])
+    assert any("Metrics-Only" in line for line in out["what_we_did_not_assess"])
     run_pipeline("r1", inputs(upload), full_slots(llm=spy), CFG)
     assert spy.calls == 1
 
@@ -116,7 +116,7 @@ def test_framing_gate_skip_lists_b1(upload):
 
     out = run_pipeline("r1", inputs(upload), full_slots(pose=PiP()), CFG)
     assert "B1" not in {e["metric"] for e in out["events"]}
-    assert any("framing_skip_b1" in line for line in out["what_we_did_not_assess"])
+    assert any("hands were not reliably" in line for line in out["what_we_did_not_assess"])
 
 
 def test_stock_whisper_never_yields_s3(upload):
@@ -127,13 +127,13 @@ def test_stock_whisper_never_yields_s3(upload):
 
     out = run_pipeline("r1", inputs(upload), full_slots(transcriber=Stock()), CFG)
     assert "S3" not in {e["metric"] for e in out["events"]}
-    assert any("s3_unavailable" in line for line in out["what_we_did_not_assess"])
+    assert any("verbatim speech engine" in line for line in out["what_we_did_not_assess"])
 
 
 def test_voice_only_skips_slide_metrics(upload):
     out = run_pipeline("r1", inputs(upload, talk_type="voice_only"), full_slots(), CFG)
     assert not {"D1", "D2"} & {e["metric"] for e in out["events"]}
-    assert any("voice_only_slides" in line for line in out["what_we_did_not_assess"])
+    assert any("voice-only talk" in line for line in out["what_we_did_not_assess"])
 
 
 def test_run_matches_api_runner_signature(upload, monkeypatch):

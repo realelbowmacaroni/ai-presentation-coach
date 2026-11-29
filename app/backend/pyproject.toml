@@ -30,7 +30,21 @@ speech = [
     "faster-whisper>=1.1",
     "transformers>=4.45",
     "accelerate>=0.30",
+    "huggingface-hub>=0.24",
     "praat-parselmouth>=0.4.4",
+]
+# Narrower sets for installs that need only one engine.
+asr = [
+    "faster-whisper>=1.1",
+    "transformers>=4.45",
+    "accelerate>=0.30",
+    "numpy>=1.26",
+    "huggingface-hub>=0.24",
+    "soundfile>=0.12",
+]
+audio = [
+    "praat-parselmouth>=0.4.4",
+    "numpy>=1.26",
 ]
 vision = [
     "numpy>=1.26",
@@ -39,6 +53,10 @@ vision = [
 ]
 pdf = [
     "pymupdf>=1.24",
+]
+# OS keyring for BYOK keys (falls back to a local file when absent).
+keyring = [
+    "keyring>=24",
 ]
 
 [tool.setuptools.packages.find]

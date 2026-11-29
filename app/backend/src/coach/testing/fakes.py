@@ -42,7 +42,7 @@ class FakeTranscriber:
     def transcribe(self, audio: AudioClip) -> Transcript:
         words = tuple(Word(w, float(i), i + 0.5) for i, w in enumerate(FAKE_WORDS))
         return Transcript(
-            engine="fake-verbatim",
+            engine="fake-crisperwhisper (verbatim)",
             verbatim=True,
             words=words,
             filler_words=tuple(w for w in words if w.text in FILLERS),
