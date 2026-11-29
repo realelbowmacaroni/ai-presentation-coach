@@ -151,3 +151,45 @@ def test_pip_install_uses_no_compile(tmp_path):
     cmds = bundle.pip_commands(pins, tmp_path / "w", tmp_path / "sp", tmp_path / "be")
     installs = [c for c in cmds if "install" in c]
     assert installs and all("--no-compile" in c and "--target" in c for c in installs)
+
+
+def _fake_ffmpeg_zip(tmp_path, ff):
+    import zipfile
+
+    z = tmp_path / "ff.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr(ff["exe_member"], b"fake-ffmpeg")
+        zf.writestr(ff["ffprobe_member"], b"fake-ffprobe")
+        zf.writestr(ff["license_member"], "license")
+    return z
+
+
+def test_pins_have_ffprobe_member_next_to_ffmpeg():
+    ff = bundle.load_pins()["ffmpeg"]
+    top = ff["exe_member"].rsplit("/bin/", 1)[0]
+    assert ff["ffprobe_member"] == top + "/bin/ffprobe.exe"
+
+
+def test_extract_ffmpeg_writes_both_binaries_with_hashes(tmp_path):
+    ff = bundle.load_pins()["ffmpeg"]
+    z = _fake_ffmpeg_zip(tmp_path, ff)
+    hashes = bundle.extract_ffmpeg(z, tmp_path / "bin", ff)
+    assert (tmp_path / "bin" / "ffmpeg.exe").read_bytes() == b"fake-ffmpeg"
+    assert (tmp_path / "bin" / "ffprobe.exe").read_bytes() == b"fake-ffprobe"
+    assert (tmp_path / "bin" / "ffmpeg-LICENSE.txt").is_file()
+    assert hashes["ffprobe.exe"] == hashlib.sha256(b"fake-ffprobe").hexdigest()
+    assert hashes["ffmpeg.exe"] == hashlib.sha256(b"fake-ffmpeg").hexdigest()
+
+
+def test_extract_ffmpeg_missing_ffprobe_member_raises(tmp_path):
+    ff = dict(bundle.load_pins()["ffmpeg"])
+    z = _fake_ffmpeg_zip(tmp_path, ff)
+    ff["ffprobe_member"] = "nope/bin/ffprobe.exe"
+    with pytest.raises(KeyError):
+        bundle.extract_ffmpeg(z, tmp_path / "bin", ff)
+
+
+def test_dry_run_mentions_ffprobe(tmp_path, capsys):
+    bundle.main(["--dry-run", "--out", str(tmp_path / "o"), "--cache-dir", str(tmp_path / "c")])
+    text = capsys.readouterr().out
+    assert "ffprobe.exe" in text
