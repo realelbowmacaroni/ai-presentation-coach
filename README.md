@@ -84,6 +84,7 @@ flowchart LR
 | [docs/research/references.md](docs/research/references.md) | Peer-reviewed citations, reliability ceilings, and full study details behind every design choice. |
 | [docs/specs/blockers.md](docs/specs/blockers.md) | Active MVP engineering/privacy blockers and deferred Thesis/Capstone governance gates. |
 | [docs/specs/test-videos.md](docs/specs/test-videos.md) | Real-speaker smoke-test video links covering stages, cutouts, PiP webcams, screen-only talks, and companion PDFs. |
+| [docs/collaboration/LOCKS.md](docs/collaboration/LOCKS.md) | GitHub Issues collab-lock protocol and `self-* → dev → main → Release` workflow. |
 | [docs/architecture/interactive-explorer.html](docs/architecture/interactive-explorer.html) | Minimal-maintenance static HTML snapshot *(the Markdown docs above are the single source of truth)*. |
 | [app/README.md](app/README.md) | Planned application workspace layout (`Status: Pending Architecture Sign-Off`). |
 | [AGENTS.md](AGENTS.md) · [docs/status.md](docs/status.md) | Mandatory repository guardrails and current project status log. |
@@ -103,6 +104,8 @@ ai-presentation-coach/
 │   │   ├── grading-and-data.md                # Diagrams 4–6: gating, metrics, testing & firewall
 │   │   ├── diagrams.md                        # Compatibility index for HTML snapshot links
 │   │   └── interactive-explorer.html          # Static HTML snapshot (minimal maintenance)
+│   ├── collaboration/
+│   │   └── LOCKS.md                           # GitHub Issues collab-lock & PR/release workflow
 │   ├── research/
 │   │   └── references.md                      # Peer-reviewed citations & empirical caveats
 │   └── specs/
