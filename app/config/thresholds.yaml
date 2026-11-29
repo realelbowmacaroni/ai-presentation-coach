@@ -1,0 +1,75 @@
+# All thresholds, setting presets and caveat copy live in this file only
+# (Decision D5). Application code reads them; it never hardcodes them.
+# No target values anywhere. The config_hash of this file is stored per run.
+pipeline_version: "0.1.0"
+
+asr:
+  model: large-v3-turbo        # word timestamps for S1, S2
+  device: auto                 # auto | cuda | cpu
+  compute_type: auto           # float16 on cuda, int8 on cpu
+  language: en
+
+fillers:
+  # Slot F must be a verbatim model that keeps um/uh tokens. Stock or prompted
+  # Whisper is M3 (known unreliable) and has no fallback entry here.
+  engine: nyrahealth/CrisperWhisper
+  lexicon: [um, uh, erm, er, ah, hmm, mm, uhm, umm, uhh]
+
+framing_gate:
+  min_wrist_visibility: 0.5      # share of sampled frames with both wrists visible
+  min_person_detected: 0.8       # share of sampled frames with a person detected
+  min_sample_frames: 25
+
+S1:
+  window_s: 30
+  hop_s: 10
+  extreme_low_wpm: 90            # flag extremes only; not a target
+  extreme_high_wpm: 210
+
+S2:
+  min_pause_s: 0.25
+  buckets_s: [0.25, 0.5, 1.0, 2.0, 4.0]
+
+S4:
+  pitch_floor_hz: 75
+  pitch_ceiling_hz: 500
+
+B1:
+  sample_fps: 5
+  bin_s: 5
+
+D2:
+  min_word_len: 4
+
+llm:
+  provider: claude_cli           # claude_cli | anthropic_api | none
+  model: claude-sonnet-5-5
+  prompt_version: "obs-0.1"
+  timeout_s: 240
+
+storage:
+  keep_media_default: false      # media is deleted after processing unless the user opts in
+
+presets:
+  Class:
+    description: "A class presentation."
+  Pitch:
+    description: "A pitch to an external audience."
+  Lab-Research:
+    description: "A lab or research talk."
+  Other:
+    description: "Any other setting."
+
+caveats:
+  wpm_no_target: "No speaking rate is 'right'. Studies disagree on whether pace affects how talks are rated, so this shows your own range and changes, not a target."
+  pause_descriptive: "Pauses are shown as they happened. There is no research-backed rule for how many pauses there are or how long they last."
+  pitch_prosody: "Pitch variation was one of the voice features that helped predict TED talk ratings (correlational evidence). Whether more variation suits this talk is your call."
+  slide_density: "Research on learning (Mayer's multimedia principles) suggests that dense slides compete with speech for attention. That research measured learning, not persuasion. Whether it matters for your audience is your call."
+  filler_experimental: "Experimental. Filler counts depend heavily on the speech engine; this one has not yet been checked against hand-labelled recordings. Research does not show a clear effect of fillers on how talks are rated. Whether to work on them is your call."
+  gesture_descriptive: "Experimental. Shows when your hands moved, not whether gestures were effective. Detection can fail with podiums, low light or side angles."
+  slide_reading: "Experimental. Research on learning (Mayer's redundancy principle) suggests reading slide text aloud word for word can hurt learning. It measured learning, not persuasion, and some overlap is normal. Whether it matters for your audience is your call."
+  ai_label: "AI-written, unvalidated."
+
+# Consent screen copy is filled by task 1.D1.
+copy:
+  consent: {}
