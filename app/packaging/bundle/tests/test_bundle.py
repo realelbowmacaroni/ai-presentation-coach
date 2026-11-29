@@ -1,0 +1,115 @@
+import hashlib
+import importlib.util
+import json
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+BUNDLE = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("bundle_script", BUNDLE / "bundle.py")
+bundle = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bundle)
+
+
+def test_verify_pass_and_fail(tmp_path):
+    f = tmp_path / "a.bin"
+    f.write_bytes(b"hello")
+    digest = hashlib.sha256(b"hello").hexdigest()
+    assert bundle.verify_file(f, digest) == digest
+    with pytest.raises(bundle.BundleError):
+        bundle.verify_file(f, "0" * 64)
+    assert not f.exists()  # deleted on mismatch
+
+
+def test_md5_fallback(tmp_path):
+    f = tmp_path / "a.bin"
+    f.write_bytes(b"hello")
+    assert bundle.verify_file(f, None, hashlib.md5(b"hello").hexdigest())
+    with pytest.raises(bundle.BundleError):
+        bundle.verify_file(f, None, "0" * 32)
+    g = tmp_path / "b.bin"
+    g.write_bytes(b"x")
+    with pytest.raises(bundle.BundleError):
+        bundle.verify_file(g, None, None)
+
+
+def test_pins_complete():
+    pins = bundle.load_pins()
+    for key in ("python", "ffmpeg"):
+        pin = pins[key]
+        assert pin["url"].startswith("https://") and pin["version"]
+        if pin["sha256"] is None:
+            assert pin["sha256_reason"] and pin["md5"]
+        else:
+            assert len(pin["sha256"]) == 64
+    assert "/download/latest/" not in pins["ffmpeg"]["url"]
+
+
+def test_patch_pth():
+    src = "python312.zip\r\n.\r\n\r\n# Uncomment to run site.main() automatically\r\n#import site\r\n"
+    out = bundle.patch_pth(src)
+    lines = out.splitlines()
+    assert "Lib\\site-packages" in lines
+    assert lines.count("import site") == 1
+    assert "#import site" not in lines
+    assert bundle.patch_pth(out).splitlines().count("Lib\\site-packages") == 1
+
+
+def test_dry_run_no_network_no_writes(monkeypatch, tmp_path, capsys):
+    def boom(*a, **k):
+        raise AssertionError("network used")
+
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    out = tmp_path / "out"
+    rc = bundle.main(["--dry-run", "--out", str(out), "--cache-dir", str(tmp_path / "c")])
+    text = capsys.readouterr().out
+    assert rc == 0
+    for n in range(1, 11):
+        assert f"\n{n}. " in "\n" + text
+    pins = bundle.load_pins()
+    assert pins["python"]["url"] in text and pins["ffmpeg"]["url"] in text
+    assert "pip" in text and "install_models.py" in text
+    assert not out.exists() and not (tmp_path / "c").exists()
+
+
+def test_offline_missing_cache_fails(tmp_path):
+    pin = bundle.load_pins()["python"]
+    with pytest.raises(bundle.BundleError):
+        bundle.fetch(pin, tmp_path, offline=True)
+
+
+def test_write_manifest(tmp_path):
+    path = bundle.write_manifest(tmp_path, {"x": 1}, {"ffmpeg_exe": "ab"}, 2048, [])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["models_bundled"] is False and data["total_size_bytes"] == 2048
+    assert data["sha256"]["ffmpeg_exe"] == "ab" and "install_models.py" in data["models_note"]
+
+
+def test_copy_launcher_present(tmp_path):
+    src = tmp_path / "launcher"
+    (src / "build").mkdir(parents=True)
+    (src / "coach_launcher.py").write_text("x", encoding="utf-8")
+    (src / "build" / bundle.LAUNCHER_EXE).write_bytes(b"exe")
+    out = tmp_path / "out"
+    out.mkdir()
+    assert bundle.copy_launcher(out, src) == {"script": True, "exe": True}
+    assert (out / "launcher" / "coach_launcher.py").is_file()
+    assert (out / bundle.LAUNCHER_EXE).read_bytes() == b"exe"
+
+
+def test_copy_launcher_missing_warns(tmp_path, capsys):
+    out = tmp_path / "out"
+    out.mkdir()
+    assert bundle.copy_launcher(out, tmp_path / "nope") == {"script": False, "exe": False}
+    assert "WARNING" in capsys.readouterr().out
+    assert not (out / "launcher").exists()
+
+
+def test_copy_launcher_script_only(tmp_path):
+    src = tmp_path / "launcher"
+    src.mkdir()
+    (src / "coach_launcher.py").write_text("x", encoding="utf-8")
+    out = tmp_path / "out"
+    out.mkdir()
+    assert bundle.copy_launcher(out, src) == {"script": True, "exe": False}

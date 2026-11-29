@@ -1,0 +1,5 @@
+# Build output and download cache never go in git
+dist/
+cache/
+*.zip
+*.whl
