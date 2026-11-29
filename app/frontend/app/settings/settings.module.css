@@ -1,0 +1,42 @@
+.panel {
+  display: grid;
+  gap: 1rem;
+}
+
+.form {
+  display: grid;
+  gap: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.8rem 1rem;
+}
+
+.form input[type="password"] {
+  width: 100%;
+  max-width: 24rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.row input {
+  margin-top: 0.3rem;
+}
+
+.alert {
+  border-left: 4px solid var(--badge-experimental-line);
+  background: var(--badge-experimental-bg);
+  color: var(--badge-experimental-fg);
+  padding: 0.6rem 0.9rem;
+  margin: 0;
+}
