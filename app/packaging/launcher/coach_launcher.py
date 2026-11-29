@@ -1,0 +1,296 @@
+"""Launcher for the bundled AI Presentation Coach server.
+
+Starts the FastAPI app on 127.0.0.1 (free port), waits until it answers, opens
+the default browser, and stops the server when the launcher exits. Pure stdlib.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shlex
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+HOST = "127.0.0.1"  # loopback only; never 0.0.0.0
+READY_PATH = "/api/settings"  # cheap, side-effect-free GET that exists today
+DEFAULT_READY_TIMEOUT_S = 60.0  # packaging config: cold start of a bundled Python
+POLL_INTERVAL_S = 0.25
+STOP_GRACE_S = 5.0
+STDERR_TAIL_LINES = 15
+
+# Run inside the child interpreter. argv: port, static_dir ("" = app default).
+SERVER_CODE = (
+    "import sys, uvicorn\n"
+    "from pathlib import Path\n"
+    "from coach.api.app import create_app\n"
+    "port, static = int(sys.argv[1]), sys.argv[2]\n"
+    "app = create_app(static_dir=Path(static) if static else None)\n"
+    f"uvicorn.run(app, host={HOST!r}, port=port, log_level='warning')\n"
+)
+
+
+class LauncherError(Exception):
+    """A startup failure with a message that is safe to show to the user."""
+
+
+def find_free_port(host: str = HOST) -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind((host, 0))
+        return int(s.getsockname()[1])
+
+
+def port_is_free(port: int, host: str = HOST) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind((host, port))
+        except OSError:
+            return False
+        return True
+
+
+def install_root(script: Path) -> Path:
+    """Install folder: the script folder, or its parent if python/ lives there."""
+    here = script.resolve().parent
+    for candidate in (here, here.parent):
+        if (candidate / "python").is_dir():
+            return candidate
+    return here
+
+
+def resolve_python(root: Path, fallback: str | None = None) -> Path:
+    """Embedded interpreter under <root>/python, else the current interpreter."""
+    for name in ("python.exe", "python"):
+        candidate = root / "python" / name
+        if candidate.is_file():
+            return candidate
+    return Path(fallback or sys.executable)
+
+
+def resolve_static_dir(root: Path) -> Path | None:
+    """Bundled frontend at <root>/frontend/out; dev checkout at app/frontend/out."""
+    dev = Path(__file__).resolve().parents[2] / "frontend" / "out"
+    for candidate in (root / "frontend" / "out", dev):
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def build_command(python: Path, port: int, static_dir: Path | None) -> list[str]:
+    return [str(python), "-c", SERVER_CODE, str(port), str(static_dir or "")]
+
+
+def ready_url(port: int) -> str:
+    return f"http://{HOST}:{port}{READY_PATH}"
+
+
+def ui_url(port: int) -> str:
+    return f"http://{HOST}:{port}/"
+
+
+def tail(path: Path, lines: int = STDERR_TAIL_LINES) -> str:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return "\n".join(text.strip().splitlines()[-lines:])
+
+
+def probe(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=2) as resp:
+            return 200 <= resp.status < 300
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
+def wait_until_ready(
+    proc,
+    url: str,
+    timeout: float,
+    log_path: Path,
+    probe_fn=probe,
+    sleep=time.sleep,
+    clock=time.monotonic,
+) -> None:
+    deadline = clock() + timeout
+    while True:
+        code = proc.poll()
+        if code is not None:
+            detail = tail(log_path)
+            hint = ""
+            if "10048" in detail or "address already in use" in detail.lower():
+                hint = " The port is already in use by another program."
+            raise LauncherError(
+                f"The server stopped during startup (exit code {code}).{hint}\n"
+                + (f"Last server output:\n{detail}" if detail else "The server printed no output.")
+            )
+        if probe_fn(url):
+            return
+        if clock() >= deadline:
+            detail = tail(log_path)
+            raise LauncherError(
+                f"The server did not become ready within {timeout:g} seconds ({url})."
+                + (f"\nLast server output:\n{detail}" if detail else "")
+            )
+        sleep(POLL_INTERVAL_S)
+
+
+def stop_process(proc, grace: float = STOP_GRACE_S) -> None:
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+
+def _job_kill_on_close(proc) -> object | None:
+    """Windows: tie the child to a job so it dies if the launcher is killed."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateJobObjectW.restype = wintypes.HANDLE
+        k32.OpenProcess.restype = wintypes.HANDLE
+        job = k32.CreateJobObjectW(None, None)
+
+        class Basic(ctypes.Structure):
+            _fields_ = [
+                ("PerProcessUserTimeLimit", ctypes.c_int64),
+                ("PerJobUserTimeLimit", ctypes.c_int64),
+                ("LimitFlags", wintypes.DWORD),
+                ("MinimumWorkingSetSize", ctypes.c_size_t),
+                ("MaximumWorkingSetSize", ctypes.c_size_t),
+                ("ActiveProcessLimit", wintypes.DWORD),
+                ("Affinity", ctypes.c_size_t),
+                ("PriorityClass", wintypes.DWORD),
+                ("SchedulingClass", wintypes.DWORD),
+            ]
+
+        class IoCounters(ctypes.Structure):
+            _fields_ = [(n, ctypes.c_uint64) for n in ("a", "b", "c", "d", "e", "f")]
+
+        class Extended(ctypes.Structure):
+            _fields_ = [
+                ("Basic", Basic),
+                ("Io", IoCounters),
+                ("ProcessMemoryLimit", ctypes.c_size_t),
+                ("JobMemoryLimit", ctypes.c_size_t),
+                ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                ("PeakJobMemoryUsed", ctypes.c_size_t),
+            ]
+
+        info = Extended()
+        info.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not k32.SetInformationJobObject(
+            wintypes.HANDLE(job), 9, ctypes.byref(info), ctypes.sizeof(info)
+        ):
+            return None
+        handle = k32.OpenProcess(0x1F0FFF, False, proc.pid)
+        if not handle or not k32.AssignProcessToJobObject(
+            wintypes.HANDLE(job), wintypes.HANDLE(handle)
+        ):
+            return None
+        return job  # keep a reference; the OS closes it on exit and kills the child
+    except Exception:  # noqa: BLE001 - best effort only
+        return None
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Start AI Presentation Coach and open the UI.")
+    p.add_argument("--port", type=int, default=0, help="Port to use (default: a free port).")
+    p.add_argument("--root", type=Path, default=None, help="Install folder (default: auto-detect).")
+    p.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_READY_TIMEOUT_S,
+        help="Seconds to wait for the server to answer.",
+    )
+    p.add_argument("--no-browser", action="store_true", help="Do not open the browser.")
+    p.add_argument("--dry-run", action="store_true", help="Print what would run and exit 0.")
+    p.add_argument("--pause-on-error", action="store_true", help="Wait for Enter after an error.")
+    return p.parse_args(argv)
+
+
+def run(args: argparse.Namespace, out=print) -> int:
+    root = args.root or install_root(Path(__file__))
+    python = resolve_python(root)
+    static_dir = resolve_static_dir(root)
+    port = args.port or find_free_port()
+    cmd = build_command(python, port, static_dir)
+
+    if args.dry_run:
+        out(f"python:  {python}")
+        out(f"command: {shlex.join(cmd[:2])} <server code> {port} {static_dir or ''}")
+        out(f"host:    {HOST}")
+        out(f"port:    {port}")
+        out(f"ready:   {ready_url(port)}")
+        out(f"url:     {ui_url(port)}")
+        return 0
+
+    if args.port and not port_is_free(port):
+        raise LauncherError(
+            f"Port {port} is already in use. Close the other program or choose another port."
+        )
+
+    log_fd, log_name = tempfile.mkstemp(prefix="coach-server-", suffix=".log")
+    log_path = Path(log_name)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        with os.fdopen(log_fd, "wb") as log:
+            try:
+                proc = subprocess.Popen(
+                    cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=flags
+                )
+            except OSError as exc:
+                raise LauncherError(f"Could not start the server ({python}): {exc}") from exc
+        job = _job_kill_on_close(proc)  # noqa: F841 - held until return
+        try:
+            wait_until_ready(proc, ready_url(port), args.timeout, log_path)
+            out(f"AI Presentation Coach is ready at {ui_url(port)}")
+            if not args.no_browser:
+                webbrowser.open(ui_url(port))
+            out("Close this window (or press Ctrl+C) to stop the server.")
+            while proc.poll() is None:
+                time.sleep(0.5)
+            raise LauncherError(
+                f"The server exited unexpectedly (code {proc.returncode}).\n{tail(log_path)}"
+            )
+        except KeyboardInterrupt:
+            out("Stopping server...")
+            return 0
+        finally:
+            stop_process(proc)
+    finally:
+        try:
+            log_path.unlink()
+        except OSError:
+            pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        return run(args)
+    except LauncherError as exc:
+        print(f"AI Presentation Coach could not start.\n{exc}", file=sys.stderr)
+        if args.pause_on_error and sys.stdin and sys.stdin.isatty():
+            input("Press Enter to close...")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
