@@ -1,0 +1,22 @@
+.form {
+  display: grid;
+  gap: 1rem;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.row input {
+  margin-top: 0.3rem;
+}
+
+.alert {
+  border-left: 4px solid var(--badge-experimental-line);
+  background: var(--badge-experimental-bg);
+  color: var(--badge-experimental-fg);
+  padding: 0.6rem 0.9rem;
+  margin: 0;
+}
