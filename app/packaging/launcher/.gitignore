@@ -1,0 +1,7 @@
+# Build outputs (never commit the built launcher)
+build/
+*.exe
+*.obj
+*.pdb
+__pycache__/
+.pytest_cache/
