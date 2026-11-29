@@ -1,0 +1,71 @@
+.form {
+  display: grid;
+  gap: 1rem;
+}
+
+.drop {
+  display: block;
+  border: 2px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+  background: var(--surface);
+}
+
+.drop:focus-within,
+.dragging {
+  border-color: var(--accent);
+}
+
+.drop input[type="file"] {
+  display: block;
+  margin-top: 0.5rem;
+  max-width: 100%;
+}
+
+.group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.6rem 1rem 0.8rem;
+  margin: 0;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.25rem 0.8rem;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--note-bg);
+}
+
+.option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.alert {
+  border-left: 4px solid var(--badge-experimental-line);
+  background: var(--badge-experimental-bg);
+  color: var(--badge-experimental-fg);
+  padding: 0.6rem 0.9rem;
+  margin: 0;
+}
+
+.progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
