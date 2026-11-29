@@ -54,7 +54,10 @@ This is a **public repository**. Never write, commit, or push ANY personal or ma
 ## 5. Engineering, Git, Collab-Lock & Release Protocol
 
 - **GitHub Issues Collab-Lock (`docs/collaboration/LOCKS.md`):** Before touching files for any task, check open `lock` issues on `realelbowmacaroni/ai-presentation-coach`, claim an unassigned issue (`--add-assignee @me` + `"claimed"` comment + re-check), and respect issue file ownership boundaries.
-- **Branch & Release Pipeline:** `self-<task>` branches off `dev` → PR into `dev` (with `Closes #<n>`) → PR from `dev` into protected `main` → **GitHub Release** (BYOK `.exe` installer + app setup). Never push directly to `main`.
+- **Branch & Release Pipeline:** `self-<task>` branches off `dev` → PR into `dev` (with `Closes #<n>`) → PR from `dev` into protected `main` → **GitHub Release** (BYOK `.exe` installer + app setup). Never push directly to `main` or `dev`; every change reaches them through a PR.
+- **Never force-push or rewrite pushed history** (`git push --force`, `--force-with-lease`, rebasing or amending already-pushed commits) on any shared branch: `main`, `dev`, or another contributor's `self-*` branch. GitHub enforces this on `main` and `dev` for everyone, admins included (ruleset `protect-main-and-dev`).
+- **Bite-sized tasks only:** claim a child `lock` issue, never a `tracker` issue. Touch only the files listed under that issue's "Owned files"; shared files (`pyproject.toml`, `schemas.py`, `slots.py`, the analyzer registry, `api/app.py`, `package.json`) belong to the contract owners and the integrator issue. Wait for every issue under "Depends on" to close (`blocked` label) before starting.
+- **Branch protection (owner-approved 2026-11-29):** `main` needs a PR with 1 approval, stale approvals dismissed, conversations resolved; `dev` needs a PR (0 approvals), conversations resolved; both block force-push and deletion. The owner keeps admin merge for `dev` → `main`.
 - **Handoffs:** Never commit or push session handoff files to GitHub.
 - Never use `git stash` (use a `WIP:` commit if parking mid-task).
 - Never read, print, or diff `.env` files or commit API keys/BYOK secrets.

@@ -91,6 +91,15 @@ flowchart LR
 
 ---
 
+## Contributing
+
+1. Follow [docs/collaboration/LOCKS.md](docs/collaboration/LOCKS.md): claim one bite-sized `lock` issue (never a `tracker`), and only start when nothing under its "Depends on" is still open.
+2. Touch only that issue's "Owned files". Ask the integrator issue for shared-file changes.
+3. Branch `self-<id>-<task>` from `dev` and open a PR into `dev` with `Closes #<n>`. Never push directly to `dev` or `main`.
+4. Never force-push or rewrite pushed history. GitHub blocks it on `main` and `dev` for everyone.
+
+---
+
 ## Repository Layout
 
 ```text
