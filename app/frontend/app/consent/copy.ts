@@ -5,6 +5,8 @@
  */
 
 export interface ConsentCopy {
+  /** Version id of this wording, recorded with the consent. */
+  version: string;
   title: string;
   acknowledge: string;
   egress: string;
@@ -16,6 +18,7 @@ export interface ConsentCopy {
 }
 
 export const FALLBACK_COPY: ConsentCopy = {
+  version: "prototype-1",
   title: "Consent and storage",
   acknowledge: "I have consent from the person recorded.",
   egress:
@@ -58,8 +61,9 @@ export async function loadCopy(fetcher: typeof fetch = fetch): Promise<ConsentCo
   }
 }
 
+/** POST /api/consent body. The backend rejects unknown fields. */
 export interface ConsentChoice {
-  acknowledged: true;
+  version: string;
   metrics_only: boolean;
 }
 

@@ -21,7 +21,7 @@ describe("ConsentForm", () => {
     fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
     fireEvent.click(continueBtn());
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(save).toHaveBeenCalledWith({ acknowledged: true, metrics_only: true });
+    expect(save).toHaveBeenCalledWith({ version: FALLBACK_COPY.version, metrics_only: true });
   });
 
   it("defaults Metrics-Only to off", async () => {
@@ -30,7 +30,7 @@ describe("ConsentForm", () => {
     fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
     fireEvent.click(continueBtn());
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expect(save).toHaveBeenCalledWith({ acknowledged: true, metrics_only: false });
+    expect(save).toHaveBeenCalledWith({ version: FALLBACK_COPY.version, metrics_only: false });
   });
 
   it("renders the supplied copy, discloses egress and auto-delete, and never claims improvement", () => {
