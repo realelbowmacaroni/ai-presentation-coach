@@ -1,0 +1,59 @@
+.report {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 1rem;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.video {
+  width: 100%;
+  max-height: 24rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.aiTag {
+  display: inline-block;
+  font-weight: 600;
+  border: 1px dashed var(--badge-experimental-line);
+  color: var(--badge-experimental-fg);
+  background: var(--badge-experimental-bg);
+  padding: 0.1rem 0.6rem;
+  border-radius: 4px;
+}
+
+.obs {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.obs blockquote {
+  margin: 0.4rem 0 0;
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+
+.ts {
+  padding: 0 0.4rem;
+  font-size: 0.85rem;
+}
+
+.notAssessed {
+  border-left: 4px solid var(--accent);
+}
