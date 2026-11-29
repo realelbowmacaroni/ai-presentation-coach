@@ -91,12 +91,12 @@ flowchart LR
 
 ---
 
-## Contributing
+## Contributing (Humans & AI Agents)
 
-1. Follow [docs/collaboration/LOCKS.md](docs/collaboration/LOCKS.md): claim one bite-sized `lock` issue (never a `tracker`), and only start when nothing under its "Depends on" is still open.
-2. Touch only that issue's "Owned files". Ask the integrator issue for shared-file changes.
-3. Branch `self-<id>-<task>` from `dev` and open a PR into `dev` with `Closes #<n>`. Never push directly to `dev` or `main`.
-4. Never force-push or rewrite pushed history. GitHub blocks it on `main` and `dev` for everyone.
+1. **Follow the collab-lock protocol** in [docs/collaboration/LOCKS.md](docs/collaboration/LOCKS.md): claim an unassigned `lock` issue (assign yourself + comment `"claimed"` + re-check) **before** touching any files, and stay inside that issue's owned paths. Claim bite-sized child tasks only (never a `tracker`), and only once nothing under its "Depends on" is still open; ask the integrator issue for shared-file changes.
+2. **Branch `self-<task>` from `dev` and open a PR into `dev`** with `Closes #<n>`. Never push directly to `dev` or `main`.
+3. **Never force-push** (`--force`, `-f`, `--force-with-lease`) or delete `main`/`dev`, and never rewrite commits already pushed to a shared branch. GitHub blocks this for everyone, admins included.
+4. Read [AGENTS.md](AGENTS.md) first — its research, privacy, and zero-footprint rules are mandatory.
 
 ---
 

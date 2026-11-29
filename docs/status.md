@@ -43,13 +43,14 @@ Trackers (never claim): `#2` Backend core · `#3` Models & analyzers · `#4` Web
 - [ ] Written permission for PSCR / PSCR+ (`TODO-01` future)
 
 ## Branch Protection (Owner-Approved 2026-11-29)
-- `main`: PR required, 1 approval, stale approvals dismissed, conversations resolved, force-push and deletion off, `enforce_admins: false` (owner keeps admin merge for `dev` → `main`).
-- `dev`: PR required, 0 approvals, stale approvals dismissed, conversations resolved, force-push and deletion off, `enforce_admins: false`.
-- Ruleset `protect-main-and-dev` (active, no bypass actors) blocks force-push (`non_fast_forward`) and deletion on `main` and `dev` for everyone, admins included.
-- TODO: add required status checks once `app/` has CI (`[1.C1]`).
+- Ruleset `protect-main-and-dev` (no bypass actors): blocks force-push (`non_fast_forward`) and deletion on `main` and `dev` for everyone, admins included.
+- `main`: PR required, 1 approval, `dismiss_stale_reviews: true`, `required_conversation_resolution: true`, `enforce_admins: false` (owner may admin-merge `dev → main` without a second reviewer).
+- `dev`: PR required, 0 approvals, `dismiss_stale_reviews: true`, `required_conversation_resolution: true`, `enforce_admins: false`.
+- TODO: add required CI status checks to `dev` and `main` once `app/` has tests (`[1.C1]` adds CI).
 
 ## Audit Trail
 - 2026-11-29T16:43:27+08:00 — Completed initial documentation bootstrap on `main` (`c38a133`, `656cdc6`).
 - 2026-11-29T17:43:15+08:00 — Merged PR #1 (`97257eb`) into `main`, created `dev`, and enabled GitHub branch protection on `main`.
 - 2026-11-29T17:46:30+08:00 — Set up GitHub Issues collab-lock system (`docs/collaboration/LOCKS.md`, labels, open `lock` Issues `#2`–`#6`), updated `AGENTS.md`/`README.md`/`docs/status.md`, verified zero-footprint & link audits, promoted through `self-collab-lock-setup -> dev -> main`, and handed off cleanly.
+- 2026-11-29T18:01:52+08:00 — Hardened branch protection (ruleset `protect-main-and-dev` blocking force-push/delete on `main` + `dev` for everyone; `dev` now PR-only; conversation resolution required on both) and documented no-force-push + collab-lock rules in `AGENTS.md`, `README.md`, and `docs/collaboration/LOCKS.md`.
 - 2026-11-29T18:02:57+08:00 — Split phase issues #2–#6 into 43 bite-sized child issues (#9–#50, #52) with labels `tracker`/`contracts`/`blocked`/`owner-only`; converted #2–#6 to trackers; confirmed ruleset `protect-main-and-dev` plus `main`/`dev` classic protection; documented no-force-push and the task-size rules in `AGENTS.md`, `LOCKS.md` and `README.md`; widened the graphify git-ignore rules.
