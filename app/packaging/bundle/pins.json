@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "note": "All download pins live here. Bump a pin by editing this file only (see README.md).",
+  "python": {
+    "version": "3.12.10",
+    "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
+    "sha256": null,
+    "sha256_reason": "python.org publishes only an MD5 checksum (plus Sigstore and GPG signatures) for this file. The build verifies the MD5 and records the computed SHA-256 in BUNDLE_MANIFEST.json so it can be pinned after owner review.",
+    "md5": "fe8ef205f2e9c3ba44d0cf9954e1abd3",
+    "source_page": "https://www.python.org/downloads/release/python-31210/",
+    "pth_name": "python312._pth",
+    "site_packages": "Lib/site-packages"
+  },
+  "ffmpeg": {
+    "version": "n8.1.3-27-g8dca1586f4 (BtbN/FFmpeg-Builds autobuild-2026-10-31-12-59, win64 lgpl static)",
+    "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n8.1.3-27-g8dca1586f4-win64-lgpl-8.1.zip",
+    "sha256": "d4c2a42673917b4a97104a3e9f082729a9730796b98664e37c0b7eba6c6c613d",
+    "sha256_reason": null,
+    "source_page": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/checksums.sha256",
+    "exe_member": "ffmpeg-n8.1.3-27-g8dca1586f4-win64-lgpl-8.1/bin/ffmpeg.exe",
+    "license_member": "ffmpeg-n8.1.3-27-g8dca1586f4-win64-lgpl-8.1/LICENSE.txt"
+  },
+  "backend": {
+    "extras": ["pdf", "keyring", "speech", "vision"],
+    "pip_platform": "win_amd64",
+    "pip_python_version": "3.12",
+    "pip_abi": "cp312",
+    "lock_file": "requirements.lock",
+    "note": "PyTorch is not pinned by the backend and is not installed by this script."
+  }
+}
