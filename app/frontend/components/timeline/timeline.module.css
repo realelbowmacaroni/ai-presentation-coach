@@ -1,0 +1,71 @@
+.timeline {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.lane,
+.axis {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.track {
+  position: relative;
+  height: 2.4rem;
+  background: var(--caveat-bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.event {
+  position: absolute;
+  bottom: 0;
+  min-width: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  opacity: 0.75;
+}
+
+.event:hover,
+.event:focus-visible {
+  opacity: 1;
+}
+
+.experimental {
+  background: var(--badge-experimental-line);
+}
+
+.cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--fg);
+  pointer-events: none;
+}
+
+.ticks {
+  position: relative;
+  height: 1rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.ticks span:first-child {
+  transform: none;
+}
