@@ -39,10 +39,14 @@ active-worktree: none
 - [ ] Full 150–400 filler / 20–30 speaker benchmark incl. Filipino English (`TODO-05` full / `TODO-17`)
 - [ ] Written permission for PSCR / PSCR+ (`TODO-01` future)
 
-## Decided Without the Owner
-- Set `main` branch protection with `required_approving_review_count: 1`, `dismiss_stale_reviews: true`, `allow_force_pushes: false`, `allow_deletions: false`, and `enforce_admins: false` (so collaborators must go through reviewed PRs while the repository owner can complete authorized admin merges cleanly).
+## Branch Protection (Owner-Approved 2026-11-29)
+- Ruleset `protect-main-and-dev` (no bypass actors): blocks force-push (`non_fast_forward`) and deletion on `main` and `dev` for everyone, admins included.
+- `main`: PR required, 1 approval, `dismiss_stale_reviews: true`, `required_conversation_resolution: true`, `enforce_admins: false` (owner may admin-merge `dev → main` without a second reviewer).
+- `dev`: PR required, 0 approvals, `dismiss_stale_reviews: true`, `required_conversation_resolution: true`, `enforce_admins: false`.
+- TODO: add required CI status checks to `dev` and `main` once `app/` has tests.
 
 ## Audit Trail
 - 2026-11-29T16:43:27+08:00 — Completed initial documentation bootstrap on `main` (`c38a133`, `656cdc6`).
 - 2026-11-29T17:43:15+08:00 — Merged PR #1 (`97257eb`) into `main`, created `dev`, and enabled GitHub branch protection on `main`.
 - 2026-11-29T17:46:30+08:00 — Set up GitHub Issues collab-lock system (`docs/collaboration/LOCKS.md`, labels, open `lock` Issues `#2`–`#6`), updated `AGENTS.md`/`README.md`/`docs/status.md`, verified zero-footprint & link audits, promoted through `self-collab-lock-setup -> dev -> main`, and handed off cleanly.
+- 2026-11-29T18:01:52+08:00 — Hardened branch protection (ruleset `protect-main-and-dev` blocking force-push/delete on `main` + `dev` for everyone; `dev` now PR-only; conversation resolution required on both) and documented no-force-push + collab-lock rules in `AGENTS.md`, `README.md`, and `docs/collaboration/LOCKS.md`.
