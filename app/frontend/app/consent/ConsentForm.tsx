@@ -21,7 +21,7 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
   async function onSubmit(ev: FormEvent) {
     ev.preventDefault();
     if (!acknowledged) return;
-    const choice: ConsentChoice = { acknowledged: true, metrics_only: metricsOnly };
+    const choice: ConsentChoice = { version: copy.version, metrics_only: metricsOnly };
     setBusy(true);
     setError(null);
     try {
