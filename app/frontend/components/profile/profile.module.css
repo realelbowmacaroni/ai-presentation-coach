@@ -1,0 +1,39 @@
+.group {
+  display: grid;
+  gap: 1.2rem;
+}
+
+.card {
+  margin: 0.6rem 0;
+}
+
+.card p {
+  margin: 0.4rem 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.badges {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.badges abbr {
+  cursor: help;
+  text-decoration: none;
+}
+
+.value {
+  font-weight: 600;
+}
