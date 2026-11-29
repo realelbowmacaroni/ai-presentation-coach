@@ -194,7 +194,11 @@ def plan(args: argparse.Namespace, pins: dict) -> list[str]:
             f"6. Download+verify ffmpeg {pins['ffmpeg']['version']}: {pins['ffmpeg']['url']}"
             f"\n     pin: sha256={pins['ffmpeg']['sha256']}"
         ),
-        f"7. Extract {pins['ffmpeg']['exe_member']} -> {out / 'bin' / 'ffmpeg.exe'}",
+        (
+            f"7. Extract {pins['ffmpeg']['exe_member']} -> {out / 'bin' / 'ffmpeg.exe'}"
+            "\n     and "
+            f"{pins['ffmpeg']['ffprobe_member']} -> {out / 'bin' / 'ffprobe.exe'}"
+        ),
         (
             f"8. Copy model installer (models are NOT bundled): {MODELS_SRC / 'install_models.py'} "
             f"-> {out / 'tools'}, {MODELS_YAML} -> {out / 'config'}; "
@@ -230,6 +234,20 @@ def copy_launcher(out: Path, launcher_dir: Path = LAUNCHER_DIR) -> dict:
     else:
         print(f"WARNING: built launcher exe not found ({exe}); skipping.")
     return result
+
+
+def extract_ffmpeg(zip_path: Path, bin_dir: Path, ff: dict) -> dict:
+    """Extract ffmpeg.exe and ffprobe.exe (and the license) into bin_dir; return their SHA-256."""
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    hashes = {}
+    with zipfile.ZipFile(zip_path) as zf:
+        for key, name in (("exe_member", "ffmpeg.exe"), ("ffprobe_member", "ffprobe.exe")):
+            with zf.open(ff[key]) as src, (bin_dir / name).open("wb") as dst:
+                shutil.copyfileobj(src, dst, CHUNK)
+            hashes[name] = file_digest(bin_dir / name, "sha256")
+        if ff.get("license_member") in zf.namelist():
+            (bin_dir / "ffmpeg-LICENSE.txt").write_bytes(zf.read(ff["license_member"]))
+    return hashes
 
 
 def copy_thresholds(out: Path, src: Path = THRESHOLDS_YAML) -> str:
@@ -301,13 +319,7 @@ def build(args: argparse.Namespace, pins: dict) -> int:
 
     shutil.copytree(args.frontend, out / "frontend" / "out")
 
-    (out / "bin").mkdir()
-    ff = pins["ffmpeg"]
-    with zipfile.ZipFile(ff_zip) as zf:
-        with zf.open(ff["exe_member"]) as src, (out / "bin" / "ffmpeg.exe").open("wb") as dst:
-            shutil.copyfileobj(src, dst, CHUNK)
-        if ff.get("license_member") in zf.namelist():
-            (out / "bin" / "ffmpeg-LICENSE.txt").write_bytes(zf.read(ff["license_member"]))
+    ff_hashes = extract_ffmpeg(ff_zip, out / "bin", pins["ffmpeg"])
 
     (out / "tools").mkdir()
     (out / "config").mkdir()
@@ -325,12 +337,14 @@ def build(args: argparse.Namespace, pins: dict) -> int:
     hashes = {
         "python_zip": py_sha,
         "ffmpeg_zip": ff_sha,
-        "ffmpeg_exe": file_digest(out / "bin" / "ffmpeg.exe", "sha256"),
+        "ffmpeg_exe": ff_hashes["ffmpeg.exe"],
+        "ffprobe_exe": ff_hashes["ffprobe.exe"],
     }
     total = dir_size(out)
     write_manifest(out, pins, hashes, total, pip_list, launcher, config_files)
     print(f"Bundle ready: {out}\nTotal size: {human(total)} ({total} bytes)")
     print(f"ffmpeg.exe SHA-256: {hashes['ffmpeg_exe']}")
+    print(f"ffprobe.exe SHA-256: {hashes['ffprobe_exe']}")
     return 0
 
 

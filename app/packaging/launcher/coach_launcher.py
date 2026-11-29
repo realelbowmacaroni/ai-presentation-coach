@@ -87,6 +87,18 @@ def build_command(python: Path, port: int, static_dir: Path | None) -> list[str]
     return [str(python), "-c", SERVER_CODE, str(port), str(static_dir or "")]
 
 
+def build_env(root: Path, base: dict[str, str] | None = None) -> dict[str, str] | None:
+    """Child environment with <root>/bin first on PATH, or None when there is no bin folder."""
+    bin_dir = root / "bin"
+    if not bin_dir.is_dir():
+        return None
+    env = dict(os.environ if base is None else base)
+    key = next((k for k in env if k.upper() == "PATH"), "PATH")
+    current = env.get(key, "")
+    env[key] = str(bin_dir) + (os.pathsep + current if current else "")
+    return env
+
+
 def ready_url(port: int) -> str:
     return f"http://{HOST}:{port}{READY_PATH}"
 
@@ -231,10 +243,12 @@ def run(args: argparse.Namespace, out=print) -> int:
     static_dir = resolve_static_dir(root)
     port = args.port or find_free_port()
     cmd = build_command(python, port, static_dir)
+    env = build_env(root)
 
     if args.dry_run:
         out(f"python:  {python}")
         out(f"command: {shlex.join(cmd[:2])} <server code> {port} {static_dir or ''}")
+        out(f"path+:    {root / 'bin' if env is not None else '(none; no bin folder)'}")
         out(f"host:    {HOST}")
         out(f"port:    {port}")
         out(f"ready:   {ready_url(port)}")
@@ -253,7 +267,12 @@ def run(args: argparse.Namespace, out=print) -> int:
         with os.fdopen(log_fd, "wb") as log:
             try:
                 proc = subprocess.Popen(
-                    cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=flags
+                    cmd,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=log,
+                    creationflags=flags,
+                    env=env,
                 )
             except OSError as exc:
                 raise LauncherError(f"Could not start the server ({python}): {exc}") from exc

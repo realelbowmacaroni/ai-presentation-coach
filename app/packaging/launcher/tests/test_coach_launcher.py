@@ -154,3 +154,28 @@ def test_ready_line_visible_before_exit_when_stdout_is_a_file(tmp_path):
         finally:
             proc.kill()
             proc.wait()
+
+
+def test_build_env_prepends_bin(tmp_path):
+    (tmp_path / "bin").mkdir()
+    env = cl.build_env(tmp_path, {"PATH": "X", "OTHER": "1"})
+    assert env["PATH"] == str(tmp_path / "bin") + cl.os.pathsep + "X"
+    assert env["OTHER"] == "1"
+
+
+def test_build_env_none_without_bin(tmp_path):
+    assert cl.build_env(tmp_path, {"PATH": "X"}) is None
+
+
+def test_build_env_handles_empty_and_mixed_case_path(tmp_path):
+    (tmp_path / "bin").mkdir()
+    assert cl.build_env(tmp_path, {})["PATH"] == str(tmp_path / "bin")
+    env = cl.build_env(tmp_path, {"Path": "X"})
+    assert env["Path"].startswith(str(tmp_path / "bin")) and "PATH" not in env
+
+
+def test_dry_run_shows_bin_path(tmp_path):
+    (tmp_path / "bin").mkdir()
+    lines = []
+    cl.run(cl.parse_args(["--dry-run", "--root", str(tmp_path), "--port", "1"]), out=lines.append)
+    assert str(tmp_path / "bin") in "\n".join(lines)

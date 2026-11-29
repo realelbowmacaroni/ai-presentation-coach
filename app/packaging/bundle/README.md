@@ -28,6 +28,7 @@ coach-bundle/
     Lib/site-packages/    coach + locked runtime deps
   frontend/out/           static export of app/frontend
   bin/ffmpeg.exe          pinned ffmpeg (LGPL static build) + ffmpeg-LICENSE.txt
+  bin/ffprobe.exe         ffprobe from the same zip (the backend needs both)
   tools/install_models.py AI model installer (copied from app/packaging/models)
   config/models.yaml      model manifest (copied from app/config)
   launcher/coach_launcher.py  desktop launcher source (from app/packaging/launcher)
@@ -69,7 +70,7 @@ A mismatch deletes the file and fails the build.
 ### Bump a pin
 
 1. Edit `version`, `url`, the checksum and `source_page` in `pins.json`. Use a
-   fixed release URL, never `latest`. For ffmpeg also update `exe_member` and
+   fixed release URL, never `latest`. For ffmpeg also update `exe_member`, `ffprobe_member` and
    `license_member` (the folder name inside the zip).
 2. Copy the checksum from the publisher's page, never from your own download.
 3. Run `--dry-run`, then the tests: `pytest app/packaging/bundle/tests`.
