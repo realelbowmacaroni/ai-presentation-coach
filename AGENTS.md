@@ -41,9 +41,9 @@ This is a **public repository**. Never write, commit, or push ANY personal or ma
 ## 3. Repository Layout & Documentation Source of Truth
 
 - Root directories are kept clean:
-  - `docs/` — Audited architecture diagrams, static snapshot of the interactive explorer, specs, P0 blocker tracker, and `docs/status.md`.
+  - `docs/` — Modular architecture diagrams (`architecture/system-flow.md`, `architecture/grading-and-data.md`), plagiarism-safe citations (`research/references.md`), MVP blockers & smoke-test video batch (`specs/blockers.md`, `specs/test-videos.md`), static snapshot of the interactive explorer (`architecture/interactive-explorer.html`), and `docs/status.md`.
   - `app/` — Placeholder pending architecture sign-off (planned layout: `backend/`, `frontend/`, `config/`, `eval/`).
-- **Markdown Single Source of Truth:** Treat the Markdown documentation (`README.md`, `docs/architecture/diagrams.md`, `docs/specs/`) with GitHub-rendered Mermaid diagrams as the **single source of truth**.
+- **Markdown Single Source of Truth:** Treat the Markdown documentation (`README.md`, `docs/architecture/system-flow.md`, `docs/architecture/grading-and-data.md`, `docs/research/references.md`, `docs/specs/`) with GitHub-rendered Mermaid diagrams as the **single source of truth**.
 - **Interactive Explorer Policy:** Keep `docs/architecture/interactive-explorer.html` (and `docs/index.html`) strictly as a **minimal-maintenance static snapshot**. Agents MUST NOT spend tokens updating, refactoring, or syncing `docs/architecture/interactive-explorer.html` unless the owner explicitly asks.
 
 ## 4. UI & Accessibility Standards
