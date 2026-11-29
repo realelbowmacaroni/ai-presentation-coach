@@ -1,0 +1,43 @@
+"""Report router: stored session -> UI Projection Firewall -> report payload.
+
+The session source is ``app.state.jobs`` (any object with ``get(session_id)``
+returning something with ``status`` and ``result``). The raw result never
+leaves this module unprojected.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+
+from coach.gating.firewall import FirewallError, project_for_ui
+
+router = APIRouter()
+
+
+def build_report(request: Request, session_id: str) -> dict[str, Any]:
+    jobs = getattr(request.app.state, "jobs", None)
+    state = jobs.get(session_id) if jobs is not None else None
+    if state is None:
+        raise HTTPException(404, "No such session.")
+    if state.status != "done" or state.result is None:
+        raise HTTPException(409, "Report is not ready.")
+    try:
+        projected = project_for_ui(state.result)
+    except FirewallError:
+        raise HTTPException(500, "Report could not be projected safely.") from None
+    return projected.model_dump(
+        mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}}
+    )
+
+
+@router.get("/report/{run_id}")
+def get_report(request: Request, run_id: str) -> dict[str, Any]:
+    return build_report(request, run_id)
+
+
+@router.get("/session/{session_id}/json")
+def get_session_json(request: Request, session_id: str) -> dict[str, Any]:
+    """Path used by the frontend client; same projected payload."""
+    return build_report(request, session_id)

@@ -1,0 +1,71 @@
+from types import SimpleNamespace
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from coach.api import report, settings
+
+EV = {
+    "metric": "S1",
+    "t_start": 0.0,
+    "t_end": 1.0,
+    "evidence_tier": "E2",
+    "measurement_status": "M2",
+    "pipeline_version": "0",
+    "config_hash": "h",
+}
+
+
+def record(**kw):
+    events = [
+        {**EV, "id": "e1"},
+        {**EV, "id": "e2", "metric": "S3", "measurement_status": "M3"},
+        {**EV, "id": "e3", "shadow_ratings": [{"area": "introduction", "score": 3}]},
+    ]
+    d = {
+        "session_id": "s1",
+        "pipeline_version": "0",
+        "config_hash": "h",
+        "talk_type": "voice_only",
+        "context": "class",
+        "overall_score": None,
+        "events": events,
+        "shadow_ratings": [{"area": "conclusion", "score": 2}],
+    }
+    d.update(kw)
+    return d
+
+
+def client(result, status="done"):
+    app = FastAPI()
+    sessions = {"s1": SimpleNamespace(status=status, result=result)}
+    app.state.jobs = SimpleNamespace(get=sessions.get)
+    app.include_router(report.router, prefix="/api")
+    return TestClient(app)
+
+
+def test_report_has_null_overall_score_and_manifest():
+    r = client(record(overall_score=None)).get("/api/report/s1")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["overall_score"] is None
+    assert body["what_we_did_not_assess"]
+
+
+def test_report_strips_shadow_and_m3():
+    body = client(record()).get("/api/report/s1").json()
+    assert "shadow_ratings" not in str(body)
+    assert [e["id"] for e in body["events"]] == ["e1", "e3"]
+    assert all(e["measurement_status"] != "M3" for e in body["events"])
+    assert client(record()).get("/api/session/s1/json").json() == body
+
+
+def test_report_not_ready_missing_and_bad_shape():
+    assert client(None, status="running").get("/api/report/s1").status_code == 409
+    assert client(record()).get("/api/report/zzz").status_code == 404
+    assert client({"junk": 1}).get("/api/report/s1").status_code == 500
+
+
+def test_settings_router_is_separate_from_report():
+    assert not any(r.path.startswith("/settings") for r in report.router.routes)
+    assert settings.router.routes
