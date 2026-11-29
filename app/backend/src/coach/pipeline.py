@@ -1,0 +1,388 @@
+"""Pipeline orchestrator: Slot 0 -> analyzers (via slot Protocols) -> gating ->
+store -> firewall projection.
+
+``run_pipeline`` is slot-agnostic, so tests drive it with ``coach.testing.fakes``.
+``run`` is the entry point called by the API (``coach.api.intake``): it builds the
+real slots and calls ``run_pipeline``.
+
+Rules honoured here: every detector starts at M2 (axes), Metrics-Only never calls
+Slot G, one failing analyzer is recorded in the manifest and never aborts the run,
+and raw media is deleted at the end unless the user opted to keep it.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from coach.analyzers import gesture, pitch, speech_timing
+from coach.config import compute_hash, load_config
+from coach.gating import axes
+from coach.gating import manifest as mf
+from coach.gating.firewall import project_for_ui
+from coach.schemas import AI_TAG, Event, Observation, SessionRecord, ShadowRating
+from coach.slots import (
+    LandmarkTrack,
+    LLMRequest,
+    SlideDeck,
+    Slot0Demuxer,
+    SlotABTranscriber,
+    SlotCProsody,
+    SlotDPose,
+    SlotE1Slides,
+    SlotE2Sync,
+    SlotGLLM,
+    Transcript,
+)
+from coach.storage import retention
+from coach.storage.store import EventStore
+
+log = logging.getLogger(__name__)
+
+ProgressFn = Callable[[str, float], None]
+SETTING_TO_PRESET = {"class": "Class", "pitch": "Pitch", "lab": "Lab-Research", "other": "Other"}
+
+
+@dataclass
+class Slots:
+    """Slot implementations. ``None`` means no adapter is available for that slot."""
+
+    demuxer: Slot0Demuxer
+    transcriber: SlotABTranscriber | None = None
+    prosody: SlotCProsody | None = None
+    pose: SlotDPose | None = None
+    slides: SlotE1Slides | None = None
+    sync: SlotE2Sync | None = None
+    llm: SlotGLLM | None = None
+
+
+@dataclass
+class PipelineInputs:
+    media_path: str
+    pdf_path: str | None = None
+    talk_type: str = "deck"
+    setting: str = "class"
+    keep_media: bool = False
+    metrics_only: bool = False
+    upload_dir: str | Path | None = None  # raw media inside this dir is auto-deleted
+
+
+def _noop(stage: str, frac: float) -> None:
+    return None
+
+
+# ------------------------------------------------------------ small event builders
+
+
+def _event(
+    cfg: dict[str, Any],
+    h: str,
+    metric: str,
+    n: int,
+    t0: float,
+    t1: float,
+    value: dict[str, Any],
+    tier: str,
+    caveat: str,
+    display: str,
+) -> Event:
+    return Event(
+        id=f"{metric}-{n:04d}",
+        metric=metric,
+        t_start=t0,
+        t_end=t1,
+        value=value,
+        evidence_tier=tier,
+        measurement_status="M2",
+        display=display,
+        caveat_key=caveat,
+        pipeline_version=str(cfg["pipeline_version"]),
+        config_hash=h,
+    )
+
+
+def filler_events(tr: Transcript, duration_s: float, cfg: dict[str, Any], h: str) -> list[Event]:
+    """S3 from a verbatim transcript (Slot A+B). Caller guarantees ``tr.verbatim``."""
+    ev = [
+        _event(cfg, h, "S3", i, w.t0, w.t1, {"kind": "filler", "word": w.text}, "E4",
+               "filler_experimental", "experimental")
+        for i, w in enumerate(tr.filler_words)
+    ]
+    summary = {
+        "kind": "summary",
+        "count": len(tr.filler_words),
+        "engine": tr.engine,
+        "per_min": round(len(tr.filler_words) * 60.0 / duration_s, 1) if duration_s > 0 else None,
+    }
+    ev.append(
+        _event(cfg, h, "S3", len(ev), 0.0, duration_s, summary, "E4",
+               "filler_experimental", "experimental")
+    )
+    return ev
+
+
+def slide_events(deck: SlideDeck, duration_s: float, cfg: dict[str, Any], h: str) -> list[Event]:
+    """D1 (static Track A): words per slide, no timing."""
+    return [
+        _event(cfg, h, "D1", i, 0.0, duration_s, {"slide": s.index, "words": s.word_count},
+               "E3", "slide_density", "measured")
+        for i, s in enumerate(deck.slides)
+    ]
+
+
+def overlap_events(spans: Iterable[Any], cfg: dict[str, Any], h: str) -> list[Event]:
+    """D2 (Track B): spoken-overlap share per slide span."""
+    return [
+        _event(cfg, h, "D2", i, sp.t_start, sp.t_end,
+               {"slide": sp.index, "overlap_share": sp.reading_overlap},
+               "E3", "slide_reading", "experimental")
+        for i, sp in enumerate(s for s in spans if s.reading_overlap is not None)
+    ]
+
+
+# ------------------------------------------------------------------ orchestrator
+
+
+def run_pipeline(
+    run_id: str,
+    inputs: PipelineInputs,
+    slots: Slots,
+    config: dict[str, Any],
+    *,
+    store: EventStore | None = None,
+    progress: ProgressFn = _noop,
+    v1_records: Iterable[axes.V1Record] = (),
+) -> dict[str, Any]:
+    """Run the whole pipeline and return the firewall-projected report dict."""
+    cfg_hash = compute_hash(config)
+    version = str(config["pipeline_version"])
+    exclusions: list[mf.Exclusion] = []
+    events: list[Event] = []
+    shadows: list[ShadowRating] = []
+    observations: list[Observation] = []
+    media = [p for p in (inputs.media_path, inputs.pdf_path) if p]
+
+    def attempt(metric: str, fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001 - one analyzer must never abort the run
+            log.warning("analyzer %s failed: %s", metric, type(exc).__name__)
+            exclusions.append(mf.Exclusion(mf.ANALYZER_FAILED, metric, type(exc).__name__))
+            return None
+
+    def unavailable(metric: str) -> None:
+        exclusions.append(mf.Exclusion(mf.ANALYZER_FAILED, metric, "no adapter available"))
+
+    try:
+        # -------- Slot 0 (fatal: nothing can run without media)
+        progress("demux", 0.02)
+        demux = slots.demuxer.demux(inputs.media_path)
+        dur = float(demux.duration_s)
+
+        # -------- Slot A+B transcript, then S1 / S2 / S3
+        progress("transcribe", 0.1)
+        transcript: Transcript | None = None
+        if slots.transcriber is None:
+            for m in ("S1", "S2", "S3"):
+                unavailable(m)
+        else:
+            transcript = attempt("S1/S2/S3", lambda: slots.transcriber.transcribe(demux.audio))
+        verbatim = bool(transcript and transcript.verbatim)
+        if transcript is not None:
+            progress("pace_pauses", 0.3)
+            for metric, build in (
+                ("S1", speech_timing.pace_events),
+                ("S2", speech_timing.pause_events),
+            ):
+                events += attempt(metric, lambda b=build: b(transcript.words, dur, config, cfg_hash)) or []
+            if verbatim:
+                events += attempt("S3", lambda: filler_events(transcript, dur, config, cfg_hash)) or []
+
+        # -------- Slot C pitch
+        progress("pitch", 0.45)
+        if slots.prosody is None:
+            unavailable("S4")
+        else:
+            events += (
+                attempt(
+                    "S4",
+                    lambda: pitch.pitch_events(
+                        slots.prosody.analyze(demux.audio), dur, config, cfg_hash
+                    ),
+                )
+                or []
+            )
+
+        # -------- Slot D framing gate + B1
+        progress("gesture", 0.6)
+        framing_ok, skip_reason = True, None
+        has_video = bool(demux.frames)
+        if has_video and slots.pose is None:
+            unavailable("B1")
+        elif has_video:
+            track: LandmarkTrack | None = attempt("B1", lambda: slots.pose.track(demux.frames))
+            if track is not None:
+                framing_ok, skip_reason = track.framing_ok, track.skip_reason
+                if framing_ok:
+                    params = gesture.B1Params.from_config(config)
+                    events += (
+                        attempt("B1", lambda: gesture.build_events(track, params, version, cfg_hash))
+                        or []
+                    )
+
+        # -------- Slots E1 / E2 slides
+        progress("slides", 0.75)
+        voice_only = inputs.talk_type == "voice_only"
+        has_pdf = bool(inputs.pdf_path)
+        if not voice_only and has_pdf:
+            deck: SlideDeck | None = None
+            if slots.slides is None:
+                unavailable("D1")
+            else:
+                deck = attempt("D1", lambda: slots.slides.analyze(str(inputs.pdf_path)))
+            if deck is not None:
+                events += attempt("D1", lambda: slide_events(deck, dur, config, cfg_hash)) or []
+                if slots.sync is None:
+                    unavailable("D2")
+                elif transcript is not None:
+                    sync = attempt("D2", lambda: slots.sync.sync(deck, transcript))
+                    if sync is not None:
+                        events += overlap_events(sync.spans, config, cfg_hash)
+
+        # -------- gating (Axis 1 x Axis 2)
+        progress("gating", 0.85)
+        records = list(v1_records)
+        gated: list[Event] = []
+        for e in events:
+            d = axes.classify(e, config, records)
+            update: dict[str, Any] = {"measurement_status": d.status, "v1_passed": d.status == "M1"}
+            if d.bucket == axes.EXPERIMENTAL:
+                update["display"] = "experimental"
+            if d.caveat_key and not e.caveat_key:
+                update["caveat_key"] = d.caveat_key
+            gated.append(e.model_copy(update=update))
+        events = gated
+
+        # -------- Slot G (never touched in Metrics-Only)
+        metrics_only = inputs.metrics_only
+        if metrics_only:
+            pass
+        elif slots.llm is None:
+            unavailable("G")
+        elif transcript is not None:
+            progress("llm", 0.9)
+            request = LLMRequest(
+                transcript=transcript.text, metrics=_metrics_for_llm(events), duration_s=dur
+            )
+            result = attempt("G", lambda: slots.llm.run(request))
+            if result is not None:
+                observations, shadows = _parse_llm(result.payload)
+
+        # -------- store
+        progress("store", 0.95)
+        context = SETTING_TO_PRESET.get(inputs.setting.lower(), inputs.setting)
+        record = SessionRecord(
+            session_id=run_id,
+            pipeline_version=version,
+            config_hash=cfg_hash,
+            talk_type=inputs.talk_type,
+            context=context,
+            events=events,
+            shadow_ratings=shadows,
+        )
+        if store is not None:
+            store.save_session(record)
+
+        # -------- manifest + firewall
+        blocked = sorted({e.metric for e in events if e.measurement_status == "M3"})
+        manifest = mf.build_manifest(
+            config,
+            has_video=has_video,
+            has_pdf=has_pdf,
+            voice_only=voice_only,
+            framing_ok=framing_ok,
+            framing_skip_reason=skip_reason,
+            metrics_only=metrics_only,
+            s3_available=verbatim,
+            blocked_metrics=blocked,
+            exclusions=exclusions,
+        )
+        payload = record.model_dump(mode="json")
+        payload["observations"] = [o.model_dump(mode="json") for o in observations]
+        if observations:
+            payload["ai_tag"] = AI_TAG
+        report = project_for_ui(payload, manifest=manifest)
+        progress("done", 1.0)
+        return report.model_dump(mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}})
+    finally:
+        # Raw media is deleted after extraction, also when extraction failed.
+        if not inputs.keep_media and inputs.upload_dir is not None:
+            try:
+                retention.purge_after_extraction(media, inputs.upload_dir)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("raw media purge failed: %s", type(exc).__name__)
+
+
+def _metrics_for_llm(events: list[Event]) -> dict[str, Any]:
+    """Gated metrics only: no M3, no shadow rows, summaries where one exists."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for e in events:
+        if e.measurement_status == "M3" or e.display == "shadow":
+            continue
+        out.setdefault(e.metric, []).append(e.value)
+    return {m: [v for v in vals if v.get("kind") == "summary"] or vals for m, vals in out.items()}
+
+
+def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowRating]]:
+    obs: list[Observation] = []
+    for o in payload.get("observations") or []:
+        with contextlib.suppress(ValueError):
+            obs.append(Observation.model_validate(o))
+    shadow: list[ShadowRating] = []
+    for s in payload.get("shadow_ratings") or []:
+        with contextlib.suppress(ValueError):
+            shadow.append(ShadowRating.model_validate(s))
+    return obs, shadow
+
+
+# ------------------------------------------------------------- API entry point
+
+
+def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
+    """Real slot adapters. A missing or unbuildable adapter is left ``None`` and
+    shows up in the manifest."""
+    from coach.analyzers.slot0_media import FFmpegDemuxer
+
+    slots = Slots(demuxer=FFmpegDemuxer(require_video=False))
+    with contextlib.suppress(Exception):
+        slots.prosody = pitch.ParselmouthProsody(config)
+    if not metrics_only:
+        with contextlib.suppress(Exception):
+            from coach.analyzers.llm_byok import ByokLLM
+            from coach.settings.keys import PROVIDERS, KeyStore
+
+            provider = (config.get("llm") or {}).get("provider", "claude_cli")
+            provider = {"anthropic_api": "anthropic"}.get(provider, provider)
+            key = KeyStore().get_secret(provider) if provider in PROVIDERS else None
+            slots.llm = ByokLLM.from_config(config, key)
+    return slots
+
+
+def run(request: Any, progress: ProgressFn = _noop) -> dict[str, Any]:
+    """API entry point: ``run(JobRequest, progress) -> dict`` (see ``coach.api.intake``)."""
+    config, _ = load_config()
+    inputs = PipelineInputs(
+        media_path=str(request.video_path),
+        pdf_path=str(request.pdf_path) if request.pdf_path else None,
+        talk_type=request.talk_type,
+        setting=request.setting,
+        keep_media=request.keep_media,
+        metrics_only=request.metrics_only,
+        upload_dir=Path(request.video_path).parent,
+    )
+    slots = default_slots(config, request.metrics_only)
+    return run_pipeline(request.session_id, inputs, slots, config, progress=progress)
