@@ -1,0 +1,92 @@
+"use client";
+
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { postConsent } from "./copy";
+import type { ConsentChoice, ConsentCopy } from "./copy";
+import styles from "./consent.module.css";
+
+export interface ConsentFormProps {
+  copy: ConsentCopy;
+  save?: (choice: ConsentChoice) => Promise<void>;
+  onDone?: (choice: ConsentChoice) => void;
+}
+
+export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone }: ConsentFormProps) {
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [metricsOnly, setMetricsOnly] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(ev: FormEvent) {
+    ev.preventDefault();
+    if (!acknowledged) return;
+    const choice: ConsentChoice = { acknowledged: true, metrics_only: metricsOnly };
+    setBusy(true);
+    setError(null);
+    try {
+      await save(choice);
+      onDone?.(choice);
+    } catch {
+      setError("Your choice could not be saved. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className={styles.form} onSubmit={onSubmit}>
+      <p className="note">{copy.noClaims}</p>
+      {error && (
+        <p role="alert" className={styles.alert}>
+          {error}
+        </p>
+      )}
+
+      <section className="card" aria-labelledby="egress-h">
+        <h2 id="egress-h">What leaves this computer</h2>
+        <p>{copy.egress}</p>
+        <label className={styles.row}>
+          <input
+            type="checkbox"
+            name="metrics_only"
+            checked={metricsOnly}
+            onChange={(e) => setMetricsOnly(e.target.checked)}
+          />
+          <span>{copy.metricsOnlyLabel}</span>
+        </label>
+        <p className="muted">{copy.metricsOnlyDetail}</p>
+      </section>
+
+      <section className="card" aria-labelledby="delete-h">
+        <h2 id="delete-h">Storage</h2>
+        <p>{copy.autoDelete}</p>
+      </section>
+
+      <section className="card" aria-labelledby="bans-h">
+        <h2 id="bans-h">What this tool does not do</h2>
+        <ul>
+          {copy.bans.map((b) => (
+            <li key={b}>{b}</li>
+          ))}
+        </ul>
+      </section>
+
+      <label className={styles.row}>
+        <input
+          type="checkbox"
+          name="acknowledge"
+          checked={acknowledged}
+          onChange={(e) => setAcknowledged(e.target.checked)}
+        />
+        <span>{copy.acknowledge}</span>
+      </label>
+
+      <div>
+        <button type="submit" className="primary" disabled={!acknowledged || busy}>
+          Continue
+        </button>
+      </div>
+    </form>
+  );
+}

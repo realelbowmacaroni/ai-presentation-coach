@@ -1,0 +1,63 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import ConsentForm from "./ConsentForm";
+import { FALLBACK_COPY, loadCopy } from "./copy";
+
+const continueBtn = () => screen.getByRole("button", { name: "Continue" });
+
+describe("ConsentForm", () => {
+  it("keeps Continue disabled until acknowledged", () => {
+    render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn()} />);
+    expect(continueBtn()).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
+    expect(continueBtn()).toBeEnabled();
+  });
+
+  it("sends Metrics-Only when the toggle is on", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const onDone = vi.fn();
+    render(<ConsentForm copy={FALLBACK_COPY} save={save} onDone={onDone} />);
+    fireEvent.click(screen.getByLabelText(FALLBACK_COPY.metricsOnlyLabel));
+    fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
+    fireEvent.click(continueBtn());
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledWith({ acknowledged: true, metrics_only: true });
+  });
+
+  it("defaults Metrics-Only to off", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<ConsentForm copy={FALLBACK_COPY} save={save} />);
+    fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
+    fireEvent.click(continueBtn());
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledWith({ acknowledged: true, metrics_only: false });
+  });
+
+  it("renders the supplied copy, discloses egress and auto-delete, and never claims improvement", () => {
+    render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn()} />);
+    expect(screen.getByText(FALLBACK_COPY.egress)).toBeInTheDocument();
+    expect(screen.getByText(FALLBACK_COPY.autoDelete)).toBeInTheDocument();
+    for (const ban of FALLBACK_COPY.bans) expect(screen.getByText(ban)).toBeInTheDocument();
+    const text = document.body.textContent ?? "";
+    expect(text).not.toMatch(/\b(improve|better speaker|reduce|fewer fillers)\b/i);
+  });
+
+  it("shows an error when saving fails", async () => {
+    render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn().mockRejectedValue(new Error("x"))} />);
+    fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
+    fireEvent.click(continueBtn());
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be saved/);
+  });
+});
+
+describe("loadCopy", () => {
+  it("prefers complete API copy and falls back otherwise", async () => {
+    const api = { ...FALLBACK_COPY, title: "From API" };
+    const ok = vi.fn().mockResolvedValue({ ok: true, json: async () => api });
+    expect((await loadCopy(ok as unknown as typeof fetch)).title).toBe("From API");
+    const partial = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ title: "x" }) });
+    expect(await loadCopy(partial as unknown as typeof fetch)).toBe(FALLBACK_COPY);
+    const down = vi.fn().mockRejectedValue(new Error("offline"));
+    expect(await loadCopy(down as unknown as typeof fetch)).toBe(FALLBACK_COPY);
+  });
+});
