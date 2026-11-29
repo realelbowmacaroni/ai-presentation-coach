@@ -41,8 +41,13 @@ data/local/
 .env.*
 !.env.example
 
-# Code graph / IDE / OS
+# Code graph (graphify): each contributor's graph stays local, never committed
 graphify-out/
+**/graphify-out/
+graphify-out*/
+.graphify*/
+
+# IDE / OS
 .vscode/
 .idea/
 .DS_Store
