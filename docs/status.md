@@ -1,7 +1,7 @@
 ﻿owner: maintainer
 state: handed-off
-task: PR #1 merged, dev branch created, main protected, and GitHub Issues collab-lock system (Issues #2-#6) live; ready for next Director session to implement MVP (app/)
-updated: 2026-11-29T17:46:30+08:00
+task: Phase 1 split into bite-sized lock issues (#9-#50, #52) under trackers #2-#6; branch protection hardened; wave 0 contracts (#10-#14) ready to claim
+updated: 2026-11-29T18:02:57+08:00
 session: public-redacted
 resume-after: none
 active-worktree: none
@@ -18,6 +18,8 @@ active-worktree: none
 - OR-7 (2026-11-29, validation scope): Distinguish real-speaker testing (doable for MVP) from having professionals grade outputs (`V1–V5` / Instructor Session — deferred to future thesis/capstone; MVP ships honestly labeled `M2` with zero composite grade) — done
 - OR-8 (2026-11-29, docs organization): "restructure the whole thing if you have to, we cant just keep adding and adding things and hope it sticks. we gotta stay organized, keep things easy to understand, straightforward, and concise, while also keeping citations and references to avoid plagiarism considering this has research in it" — done (PR #1 merged `97257eb`)
 - OR-9 (2026-11-29, governance & release): Merge PR #1, protect `main` via `gh`, establish `self-* -> dev -> main -> GitHub Release` (BYOK `.exe` installer + app setup), set up GitHub Issues collab-lock system (`docs/collaboration/LOCKS.md` + `lock` issues with model-finalization step on the model implementation issue), and prefer Path B (local verbatim ASR) with Path A (BYOK filler API) fallback — done (zero `app/` code implemented yet; handed off to next Director session)
+- OR-10 (2026-11-29, collaboration): "i want you to make better issue-tasks that are bite-sized, so that more people can work under the same phase at the same time following kaf-meal-prep's collaboration-lock system" + keep graphify git-ignored so contributors' graphs never clash — done (phase issues #2–#6 turned into `tracker` parents with bite-sized child `lock` issues)
+- OR-11 (2026-11-29, governance): Harden branch protection (ruleset blocking force-push/deletion on `main` and `dev` for everyone; `dev` PR-required with 0 approvals; conversation resolution on both) and document no-force-push + collab-lock rules for agents — done
 
 ## TODO
 
@@ -27,22 +29,28 @@ active-worktree: none
 - [x] Create `dev` integration branch and enable branch protection on `main`
 - [x] Set up GitHub Issues collab-lock system (`docs/collaboration/LOCKS.md`, labels `lock`/`mvp`/`model-finalize-first`/`release`, and open `lock` Issues `#2`–`#6`)
 
-### Open MVP Queue (Claim via GitHub Issues `lock` — Target `v0.1.0-mvp`)
-- [ ] Issue `#2`: Backend Core — FastAPI skeleton, §4.3 SQLite store, YAML config, Two-Axis Gating & UI Privacy Firewall (`Base: dev`)
-- [ ] Issue `#3`: Model & Analyzer Implementation — **finalize models first** (Path B local verbatim ASR preferred, Path A BYOK fallback; stock Whisper hard-blocked `M3`), Body Framing Gate, Static PDF, BYOK LLM (`Base: dev`)
-- [ ] Issue `#4`: Local Web UI — zero-friction intake, consent, BYOK settings & Evidence-Labeled Practice Profile (`Base: dev`)
-- [ ] Issue `#5`: Real-Speaker Smoke Tests (`docs/specs/test-videos.md`) & DIY Filler Count Check (`Base: dev`)
-- [ ] Issue `#6`: Windows BYOK `.exe` Installer (Inno Setup + embedded Python + `ffmpeg`) & GitHub Release `v0.1.0-mvp` (`Base: dev`)
+### Open MVP Queue (Claim a child `lock` issue — Target `v0.1.0-mvp`)
+Trackers (never claim): `#2` Backend core · `#3` Models & analyzers · `#4` Web UI · `#5` Smoke tests · `#6` Release. Each lists its child tasks.
+- [ ] Integrator: `#9` `[1.X]` (one person, whole phase)
+- [ ] Wave 0 — contracts (start here): `#10` `[1.C1]` backend scaffold → `#11` C2 schemas, `#12` C3 slots, `#13` C4 thresholds; `#14` `[1.C5]` frontend scaffold (Next.js static export)
+- [ ] Docs blockers (parallel with wave 0): `#15` D1 consent copy, `#16` D2 NCA license check, `#17` M0 finalize models
+- [ ] Wave 1 — backend `#18`–`#26` (B1–B9), analyzers `#27`–`#37` (M1–M11), UI `#38`–`#43` (U1–U6)
+- [ ] Wave 2 — eval `#44`–`#46` (E1–E3), release `#47`–`#50` (R1–R4), owner-only `#52` `[1.R5]` release
 
 ### Deferred to Future / Thesis / Capstone
 - [ ] Formal professional rater validation (`V1–V5`, 30 talks × 3 raters, Instructor Session, `M2 → M1` promotion, `TODO-03`/`TODO-04`/`TODO-08`/`TODO-09`)
 - [ ] Full 150–400 filler / 20–30 speaker benchmark incl. Filipino English (`TODO-05` full / `TODO-17`)
 - [ ] Written permission for PSCR / PSCR+ (`TODO-01` future)
 
-## Decided Without the Owner
-- Set `main` branch protection with `required_approving_review_count: 1`, `dismiss_stale_reviews: true`, `allow_force_pushes: false`, `allow_deletions: false`, and `enforce_admins: false` (so collaborators must go through reviewed PRs while the repository owner can complete authorized admin merges cleanly).
+## Branch Protection (Owner-Approved 2026-11-29)
+- Ruleset `protect-main-and-dev` (no bypass actors): blocks force-push (`non_fast_forward`) and deletion on `main` and `dev` for everyone, admins included.
+- `main`: PR required, 1 approval, `dismiss_stale_reviews: true`, `required_conversation_resolution: true`, `enforce_admins: false` (owner may admin-merge `dev → main` without a second reviewer).
+- `dev`: PR required, 0 approvals, `dismiss_stale_reviews: true`, `required_conversation_resolution: true`, `enforce_admins: false`.
+- TODO: add required CI status checks to `dev` and `main` once `app/` has tests (`[1.C1]` adds CI).
 
 ## Audit Trail
 - 2026-11-29T16:43:27+08:00 — Completed initial documentation bootstrap on `main` (`c38a133`, `656cdc6`).
 - 2026-11-29T17:43:15+08:00 — Merged PR #1 (`97257eb`) into `main`, created `dev`, and enabled GitHub branch protection on `main`.
 - 2026-11-29T17:46:30+08:00 — Set up GitHub Issues collab-lock system (`docs/collaboration/LOCKS.md`, labels, open `lock` Issues `#2`–`#6`), updated `AGENTS.md`/`README.md`/`docs/status.md`, verified zero-footprint & link audits, promoted through `self-collab-lock-setup -> dev -> main`, and handed off cleanly.
+- 2026-11-29T18:01:52+08:00 — Hardened branch protection (ruleset `protect-main-and-dev` blocking force-push/delete on `main` + `dev` for everyone; `dev` now PR-only; conversation resolution required on both) and documented no-force-push + collab-lock rules in `AGENTS.md`, `README.md`, and `docs/collaboration/LOCKS.md`.
+- 2026-11-29T18:02:57+08:00 — Split phase issues #2–#6 into 43 bite-sized child issues (#9–#50, #52) with labels `tracker`/`contracts`/`blocked`/`owner-only`; converted #2–#6 to trackers; confirmed ruleset `protect-main-and-dev` plus `main`/`dev` classic protection; documented no-force-push and the task-size rules in `AGENTS.md`, `LOCKS.md` and `README.md`; widened the graphify git-ignore rules.
