@@ -19,6 +19,9 @@ framing_gate:
   min_wrist_visibility: 0.5      # share of sampled frames with both wrists visible
   min_person_detected: 0.8       # share of sampled frames with a person detected
   min_sample_frames: 25
+  wrist_landmark_visibility: 0.5        # per-landmark visibility floor for a wrist
+  upper_body_landmark_visibility: 0.5   # same floor for the shoulders
+  frame_edge_margin: 0.0                # margin a wrist must keep from the frame border
 
 S1:
   window_s: 30
@@ -37,15 +40,19 @@ S4:
 B1:
   sample_fps: 5
   bin_s: 5
+  smooth_tau_s: 0.5              # time constant of the motion smoothing
+  max_gap_factor: 2.5            # drop intervals longer than this many sample periods
 
 D2:
   min_word_len: 4
 
 llm:
-  provider: claude_cli           # claude_cli | anthropic_api | none
+  provider: claude_cli           # claude_cli | anthropic | openai | gemini | openrouter | none (anthropic_api = alias of anthropic)
   model: claude-sonnet-5-5
   prompt_version: "obs-0.1"
   timeout_s: 240
+  max_tokens: 4000
+  temperature: 0
 
 storage:
   keep_media_default: false      # media is deleted after processing unless the user opts in
@@ -73,3 +80,20 @@ caveats:
 # Consent screen copy is filled by task 1.D1.
 copy:
   consent: {}
+  # "What We Did Not Assess" lines. {metric} and {reason} are filled in per run.
+  not_assessed:
+    overall_grade: "No overall grade or single score is given. A talk is not reduced to one number."
+    emotion_inference: "Emotions are not inferred from your face or voice."
+    identity_inference: "No face recognition, identity tracking or demographic inference is done."
+    persuasion_word_choice: "Word choice and persuasiveness are not scored. No validated automatic measure exists."
+    slide_dwell_time: "How long each slide was on screen is not measured automatically. Use the slide-change times you type in."
+    no_video: "Gesture and hand movement ({metric}) were not assessed because no video was provided."
+    framing_skip_b1: "Gesture and hand movement ({metric}) were not assessed: your hands were not reliably in the frame ({reason})."
+    no_pdf_track_a: "Words per slide ({metric}) were not assessed because no slide deck was provided."
+    no_pdf_track_b: "Slide-reading overlap ({metric}) was not assessed because no slide deck was provided."
+    no_slide_times: "Slide-reading overlap ({metric}) was not assessed because no slide-change times were entered."
+    voice_only_slides: "Slide metrics ({metric}) do not apply to a voice-only talk."
+    metrics_only_llm_off: "Written observations were not generated because Metrics-Only mode sends nothing to outside services."
+    s3_unavailable: "Filler words ({metric}) were not assessed because no verbatim speech engine was available."
+    blocked_detector: "{metric} was not shown because this detector is not reliable enough yet."
+    analyzer_failed: "{metric} could not be computed in this run ({reason})."

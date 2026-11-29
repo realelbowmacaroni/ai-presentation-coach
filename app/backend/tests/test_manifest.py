@@ -64,7 +64,15 @@ def test_never_empty_and_always_excluded():
     assert build_manifest({}) and build_manifest({"copy": {}})
 
 
-def test_works_with_real_config_missing_copy():
+def test_real_config_has_copy_for_every_key():
     cfg, _ = load_config()
-    out = build_manifest(cfg, metrics_only=True)
-    assert out and "overall_grade" in out[0]
+    copy = cfg["copy"]["not_assessed"]
+    keys = {
+        *m.ALWAYS_EXCLUDED, m.NO_VIDEO, m.FRAMING_SKIP_B1,
+        m.NO_PDF_TRACK_A, m.NO_PDF_TRACK_B, m.NO_SLIDE_TIMES,
+        m.VOICE_ONLY_SLIDES, m.METRICS_ONLY_LLM_OFF, m.S3_UNAVAILABLE,
+        m.BLOCKED_DETECTOR, m.ANALYZER_FAILED,
+    }
+    assert keys <= set(copy)
+    out = build_manifest(cfg, metrics_only=True, framing_ok=False, framing_skip_reason="r")
+    assert out and not any(k in line for line in out for k in keys)

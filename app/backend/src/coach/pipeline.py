@@ -19,13 +19,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from coach.analyzers import gesture, pitch, speech_timing
+from coach.analyzers import fillers, gesture, pitch, speech_timing
 from coach.config import compute_hash, load_config
 from coach.gating import axes
 from coach.gating import manifest as mf
 from coach.gating.firewall import project_for_ui
 from coach.schemas import AI_TAG, Event, Observation, SessionRecord, ShadowRating
 from coach.slots import (
+    AudioClip,
+    DemuxResult,
+    FrameRef,
     LandmarkTrack,
     LLMRequest,
     SlideDeck,
@@ -69,6 +72,26 @@ class PipelineInputs:
     keep_media: bool = False
     metrics_only: bool = False
     upload_dir: str | Path | None = None  # raw media inside this dir is auto-deleted
+    t_start_offset_s: float = 0.0  # analysis starts here; earlier audio/video is ignored
+    slide_times: list[float] | None = None  # typed slide start times, original timeline
+
+
+def trim_demux(demux: DemuxResult, offset_s: float) -> DemuxResult:
+    """Drop audio and frames before ``offset_s`` and shift the rest so t=0 is the start."""
+    if offset_s <= 0:
+        return demux
+    rate = demux.audio.sample_rate
+    start = min(len(demux.audio.samples), round(offset_s * rate))
+    audio = AudioClip(samples=demux.audio.samples[start:], sample_rate=rate)
+    frames = tuple(
+        FrameRef(t=f.t - offset_s, index=f.index) for f in demux.frames if f.t >= offset_s
+    )
+    return DemuxResult(
+        audio=audio,
+        frames=frames,
+        duration_s=max(0.0, demux.duration_s - offset_s),
+        frame_fps=demux.frame_fps,
+    )
 
 
 def _noop(stage: str, frac: float) -> None:
@@ -181,6 +204,7 @@ def run_pipeline(
         # -------- Slot 0 (fatal: nothing can run without media)
         progress("demux", 0.02)
         demux = slots.demuxer.demux(inputs.media_path)
+        demux = trim_demux(demux, inputs.t_start_offset_s)
         dur = float(demux.duration_s)
 
         # -------- Slot A+B transcript, then S1 / S2 / S3
@@ -191,7 +215,8 @@ def run_pipeline(
                 unavailable(m)
         else:
             transcript = attempt("S1/S2/S3", lambda: slots.transcriber.transcribe(demux.audio))
-        verbatim = bool(transcript and transcript.verbatim)
+        verbatim = False
+        blocked: set[str] = set()
         if transcript is not None:
             progress("pace_pauses", 0.3)
             for metric, build in (
@@ -199,8 +224,11 @@ def run_pipeline(
                 ("S2", speech_timing.pause_events),
             ):
                 events += attempt(metric, lambda b=build: b(transcript.words, dur, config, cfg_hash)) or []
-            if verbatim:
-                events += attempt("S3", lambda: filler_events(transcript, dur, config, cfg_hash)) or []
+            res = attempt("S3", lambda: fillers.detect_fillers(transcript, dur, config, cfg_hash))
+            if res is not None:
+                events += list(res.events)
+                blocked.update(res.blocked_metrics)
+                verbatim = "S3" not in res.blocked_metrics
 
         # -------- Slot C pitch
         progress("pitch", 0.45)
@@ -220,6 +248,7 @@ def run_pipeline(
         # -------- Slot D framing gate + B1
         progress("gesture", 0.6)
         framing_ok, skip_reason = True, None
+        slide_spans: tuple[Any, ...] = ()
         has_video = bool(demux.frames)
         if has_video and slots.pose is None:
             unavailable("B1")
@@ -249,9 +278,18 @@ def run_pipeline(
                 if slots.sync is None:
                     unavailable("D2")
                 elif transcript is not None:
-                    sync = attempt("D2", lambda: slots.sync.sync(deck, transcript))
-                    if sync is not None:
-                        events += overlap_events(sync.spans, config, cfg_hash)
+                    times = [max(0.0, t - inputs.t_start_offset_s) for t in inputs.slide_times or ()]
+                    syncer = slots.sync
+                    typed = hasattr(syncer, "for_run")
+                    if typed:
+                        syncer = syncer.for_run(times, dur)
+                    if inputs.slide_times or not typed:
+                        sync = attempt("D2", lambda: syncer.sync(deck, transcript))
+                        if sync is not None:
+                            slide_spans = sync.spans
+                            events += overlap_events(sync.spans, config, cfg_hash)
+                    else:
+                        exclusions.append(mf.Exclusion(mf.NO_SLIDE_TIMES, "D2"))
 
         # -------- gating (Axis 1 x Axis 2)
         progress("gating", 0.85)
@@ -276,7 +314,10 @@ def run_pipeline(
         elif transcript is not None:
             progress("llm", 0.9)
             request = LLMRequest(
-                transcript=transcript.text, metrics=_metrics_for_llm(events), duration_s=dur
+                transcript=transcript.text,
+                metrics=_metrics_for_llm(events),
+                slide_timeline=tuple(slide_spans),
+                duration_s=dur,
             )
             result = attempt("G", lambda: slots.llm.run(request))
             if result is not None:
@@ -298,7 +339,7 @@ def run_pipeline(
             store.save_session(record)
 
         # -------- manifest + firewall
-        blocked = sorted({e.metric for e in events if e.measurement_status == "M3"})
+        blocked.update(e.metric for e in events if e.measurement_status == "M3")
         manifest = mf.build_manifest(
             config,
             has_video=has_video,
@@ -308,7 +349,7 @@ def run_pipeline(
             framing_skip_reason=skip_reason,
             metrics_only=metrics_only,
             s3_available=verbatim,
-            blocked_metrics=blocked,
+            blocked_metrics=sorted(blocked),
             exclusions=exclusions,
         )
         payload = record.model_dump(mode="json")
@@ -357,18 +398,44 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
     shows up in the manifest."""
     from coach.analyzers.slot0_media import FFmpegDemuxer
 
-    slots = Slots(demuxer=FFmpegDemuxer(require_video=False))
+    demuxer = FFmpegDemuxer(require_video=False)
+    slots = Slots(demuxer=demuxer)
+    with contextlib.suppress(Exception):
+        from coach.analyzers.asr_local import LocalVerbatimASR
+
+        slots.transcriber = LocalVerbatimASR(config)
     with contextlib.suppress(Exception):
         slots.prosody = pitch.ParselmouthProsody(config)
+    with contextlib.suppress(Exception):
+        from coach.analyzers.pose_frames import FramePose
+
+        landmarker = gesture.MediaPipeLandmarker(cfg=config)
+        slots.pose = FramePose(landmarker, demuxer.frame_path, config)
+    with contextlib.suppress(Exception):
+        from coach.analyzers.slides_pdf import PdfSlides, TypedTimeSync
+
+        slots.slides = PdfSlides()
+        slots.sync = TypedTimeSync(None, 0.0, config)
     if not metrics_only:
         with contextlib.suppress(Exception):
             from coach.analyzers.llm_byok import ByokLLM
             from coach.settings.keys import PROVIDERS, KeyStore
 
-            provider = (config.get("llm") or {}).get("provider", "claude_cli")
+            section = config.get("llm") or {}
+            provider = section.get("provider", "claude_cli")
             provider = {"anthropic_api": "anthropic"}.get(provider, provider)
-            key = KeyStore().get_secret(provider) if provider in PROVIDERS else None
-            slots.llm = ByokLLM.from_config(config, key)
+            if provider != "none":
+                key = KeyStore().get_secret(provider) if provider in PROVIDERS else None
+                params = {
+                    k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section
+                }
+                slots.llm = ByokLLM(
+                    provider,
+                    str(section.get("model", "")),
+                    key,
+                    prompt_version=str(section.get("prompt_version", "")),
+                    params=params,
+                )
     return slots
 
 
@@ -383,6 +450,8 @@ def run(request: Any, progress: ProgressFn = _noop) -> dict[str, Any]:
         keep_media=request.keep_media,
         metrics_only=request.metrics_only,
         upload_dir=Path(request.video_path).parent,
+        t_start_offset_s=float(getattr(request, "t_start_offset_s", 0.0) or 0.0),
+        slide_times=list(request.slide_times) if getattr(request, "slide_times", None) else None,
     )
     slots = default_slots(config, request.metrics_only)
     return run_pipeline(request.session_id, inputs, slots, config, progress=progress)
