@@ -184,17 +184,35 @@ select {
   padding: 0.3rem 0.4rem;
 }
 
+:root {
+  --sunk: #f7f6f3;
+  --line-strong: #b9b6ad;
+  --accent-soft: #e3edf7;
+  --brand-blue: #4a6bd0;
+  --brand-tile: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sunk: #181a1e;
+    --line-strong: #4a5058;
+    --accent-soft: #1f3347;
+    --brand-blue: #93abf5;
+    --brand-tile: #f4f2ee;
+  }
+}
+
 .topnav {
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 
 .topnav nav {
-  max-width: 56rem;
+  max-width: 72rem;
   margin: 0 auto;
-  padding: 0.6rem 1rem;
+  padding: 0.65rem 1rem;
   display: flex;
-  gap: 1.2rem;
+  gap: 1.1rem;
   align-items: center;
 }
 
@@ -203,13 +221,84 @@ select {
 }
 
 .topnav .brand {
-  font-weight: 700;
-  color: var(--fg);
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-right: auto;
+  color: var(--fg);
+}
+
+.berny-logo {
+  --s: 36px;
+  display: inline-block;
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  border-radius: calc(var(--s) * 0.28);
+  background: var(--brand-tile) url("/berny-logo.webp") no-repeat;
+  background-size: calc(var(--s) * 3.657) auto;
+  background-position: calc(var(--s) * -0.5714) calc(var(--s) * -0.6667);
+  box-shadow: 0 0 0 1px var(--line), 0 6px 16px -10px rgba(0, 0, 0, 0.45);
+}
+
+.wordmark {
+  font-weight: 900;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+
+.wordmark em {
+  font-style: normal;
+  color: var(--brand-blue);
+}
+
+.topnav .navlink {
+  color: var(--muted);
+}
+
+.topnav .navlink:hover {
+  color: var(--fg);
+}
+
+.pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.55rem 1.1rem;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pill:hover {
+  filter: brightness(1.08);
+}
+
+@media (max-width: 520px) {
+  .wordmark {
+    display: none;
+  }
 }
 
 @media print {
   .topnav {
     display: none;
   }
+}
+
+main.narrow {
+  max-width: 48rem;
+}
+
+.eyebrow {
+  display: inline-block;
+  margin: 1rem 0 0.3rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }

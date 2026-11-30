@@ -8,7 +8,9 @@ describe("Home", () => {
       vi.fn(async (url: string) =>
         url === "/api/sessions"
           ? new Response(JSON.stringify({ sessions: ["abc"] }))
-          : new Response(JSON.stringify({ talk_type: "deck" })),
+          : url === "/api/settings"
+            ? new Response(JSON.stringify({ metrics_only: true }))
+            : new Response(JSON.stringify({ talk_type: "deck" })),
       ),
     );
   });
@@ -23,5 +25,6 @@ describe("Home", () => {
     expect(screen.getByText(/no overall score/i)).toBeInTheDocument();
     const report = await screen.findByRole("link", { name: /talk with slides/i });
     expect(report).toHaveAttribute("href", expect.stringMatching(/session=abc$/));
+    expect(await screen.findByText("On")).toBeInTheDocument();
   });
 });

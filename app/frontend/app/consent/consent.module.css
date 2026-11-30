@@ -20,3 +20,27 @@
   padding: 0.6rem 0.9rem;
   margin: 0;
 }
+
+.form :global(.card) {
+  border-radius: 14px;
+  padding: 1rem 1.2rem;
+}
+
+.form :global(.card) h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.4rem;
+}
+
+.ack {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.9rem 1.1rem;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.go {
+  border-radius: 999px;
+  padding: 0.7rem 1.4rem;
+  font-weight: 600;
+}
