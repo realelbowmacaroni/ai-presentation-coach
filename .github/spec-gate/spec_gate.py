@@ -109,9 +109,28 @@ def run_claude(prompt: str, cwd: Path, model: str, add_dir: Path | None = None) 
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise GateError(f"claude failed: {type(exc).__name__}") from exc
+    reason = _claude_reason(proc.stdout, proc.stderr)
     if proc.returncode != 0:
-        raise GateError(f"claude exited {proc.returncode}")
+        raise GateError(f"claude exited {proc.returncode}: {reason}")
+    if reason.startswith("is_error: "):
+        raise GateError(f"claude reported an error: {reason[10:]}")
     return proc.stdout
+
+
+def _claude_reason(stdout: str, stderr: str) -> str:
+    """Short failure reason: the envelope result if it parses, else the last stderr line."""
+    try:
+        outer = json.loads(stdout)
+    except ValueError:
+        outer = None
+    if isinstance(outer, dict):
+        text = " ".join(str(outer.get("result") or outer.get("terminal_reason") or "").split())[:200]
+        if outer.get("is_error"):
+            return "is_error: " + (text or "unknown error")
+        if text:
+            return text[:200]
+    lines = [ln.strip() for ln in (stderr or "").splitlines() if ln.strip()]
+    return lines[-1][:200] if lines else "no output"
 
 
 # --------------------------------------------------------------------------
@@ -348,7 +367,8 @@ def parse_verdict(envelope: str) -> dict:
     except ValueError as exc:
         raise GateError("claude output is not JSON") from exc
     if not isinstance(outer, dict) or outer.get("is_error") or not isinstance(outer.get("result"), str):
-        raise GateError("claude returned an error or no result")
+        reason = " ".join(str(outer.get("result", ""))[:200].split()) if isinstance(outer, dict) else ""
+        raise GateError(f"claude returned an error or no result: {reason}")
     text = outer["result"].strip()
     fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.DOTALL)
     if fenced:

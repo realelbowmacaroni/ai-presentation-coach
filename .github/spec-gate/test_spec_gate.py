@@ -236,3 +236,33 @@ def test_parse_json_stream_handles_paginated_arrays():
 def test_prompt_fills_placeholders():
     text = sg.build_prompt(7, "My {title}", "dev", Path("x.patch"))
     assert "{diff_path}" not in text and "#7" in text and "x.patch" in text
+
+
+class FakeProc:
+    def __init__(self, code, out="", err=""):
+        self.returncode, self.stdout, self.stderr = code, out, err
+
+
+def test_run_claude_nonzero_exit_reports_auth_reason(monkeypatch, tmp_path):
+    out = json.dumps({"is_error": True, "terminal_reason": "api_error",
+                      "result": "Failed to authenticate: OAuth session expired"})
+    monkeypatch.setattr(sg.subprocess, "run", lambda *a, **k: FakeProc(1, out, "noise"))
+    with pytest.raises(sg.GateError, match="Failed to authenticate"):
+        sg.run_claude("p", tmp_path, "sonnet")
+
+
+def test_run_claude_nonzero_exit_falls_back_to_stderr(monkeypatch, tmp_path):
+    monkeypatch.setattr(sg.subprocess, "run", lambda *a, **k: FakeProc(1, "", "a\nboom happened\n"))
+    with pytest.raises(sg.GateError, match="boom happened"):
+        sg.run_claude("p", tmp_path, "sonnet")
+
+
+def test_exit_zero_with_is_error_posts_error_and_leaves_state_unset(monkeypatch, tmp_path):
+    out = json.dumps({"is_error": True, "result": "Failed to authenticate"})
+    real_run_claude = sg.run_claude
+    env = Env(monkeypatch, tmp_path, [pr()])
+    monkeypatch.setattr(sg, "run_claude", real_run_claude)
+    monkeypatch.setattr(sg.subprocess, "run", lambda *a, **k: FakeProc(0, out))
+    run(env)
+    assert env.writes("status") == ["pending", "error"]
+    assert "1" not in sg.load_state(env.cfg)

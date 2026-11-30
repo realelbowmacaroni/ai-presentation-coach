@@ -24,7 +24,7 @@ Only the owner (`--owner`, default `realelbowmacaroni`) can approve. Adding `own
 ## Setup on the server PC
 
 1. Python 3.12 or newer (standard library only), `git`, `gh` and `claude` on `PATH`.
-2. `gh auth login` as the owner (it needs to write commit statuses, labels and comments on the repo). Log in to the `claude` CLI.
+2. `gh auth login` as the owner (it needs to write commit statuses, labels and comments on the repo). Log in to the `claude` CLI, then run `claude -p "reply ok"` once on the server to confirm it is logged in.
 3. Keep a checkout of `main` and pull it before every run.
 4. Add a Task Scheduler entry that repeats every 5 minutes and runs, from that checkout:
 
