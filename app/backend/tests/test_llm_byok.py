@@ -225,3 +225,16 @@ def test_default_transport_not_used_when_mocked(monkeypatch):
     monkeypatch.setattr(llm_byok.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network"))
     llm, _ = make()
     llm.run(REQ)
+
+
+def test_observation_field_alias_is_accepted():
+    from coach.analyzers.llm_byok import validate_output
+    from coach.slots import LLMRequest
+
+    req = LLMRequest(transcript="Where is the shade? Thank you.", metrics={}, duration_s=30.0)
+    raw = {"observations": [{"area": "conclusion", "t_start": 20.0, "t_end": 25.0,
+                             "quote": "Where is the shade?",
+                             "observation": "The talk ends with a direct question to the audience."}]}
+    payload, dropped = validate_output(raw, req)
+    assert len(payload["observations"]) == 1 and not dropped
+    assert payload["observations"][0]["text"].startswith("The talk ends")
