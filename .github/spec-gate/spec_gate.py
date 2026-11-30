@@ -29,7 +29,7 @@ CLAUDE_TIMEOUT_SECONDS = 15 * 60
 GH_TIMEOUT_SECONDS = 120
 DIFF_LIMIT_BYTES = 200 * 1024
 
-# Paths only the owner may change: the spec, the gates and the repo rules.
+# Paths only the owner may change: the spec, the gates, the repo rules and agent config.
 HARD_OWNER_PREFIXES = (
     ".github/",
     "docs/architecture/",
@@ -39,7 +39,11 @@ HARD_OWNER_PREFIXES = (
     "docs/strikes/",
 )
 HARD_OWNER_FILES = ("AGENTS.md", "CLAUDE.md", "README.md")
-HARD_OWNER_REASON = "changes the spec, the gates or the repo rules"
+# Agent config is matched at any depth (see is_hard_owner_path): a `.claude/` directory
+# (settings, hooks) or a `.mcp.json` can make the review run attacker-chosen commands.
+HARD_OWNER_AGENT_DIR = ".claude"
+HARD_OWNER_AGENT_FILE = ".mcp.json"
+HARD_OWNER_REASON = "changes the spec, the gates, the repo rules or agent config (`.claude/`, `.mcp.json`)"
 
 PROMPT_PATH = Path(__file__).with_name("review_prompt.md")
 
@@ -97,6 +101,9 @@ def run_git(args: list[str], cwd: Path | None = None) -> str:
 def run_claude(prompt: str, cwd: Path, model: str, add_dir: Path | None = None) -> str:
     cmd = [
         _tool("claude"), "-p", "--model", model, "--output-format", "json",
+        # --restricted drops command/code tools and ignores user/project settings;
+        # --strict-mcp-config ignores .mcp.json and other MCP configs from the PR checkout.
+        "--restricted", "--strict-mcp-config",
         "--allowedTools", "Read,Grep,Glob",
         "--disallowedTools", "Bash,Edit,Write,WebFetch,WebSearch",
     ]
@@ -182,7 +189,10 @@ def short(text: str, limit: int = 140) -> str:
 
 
 def is_hard_owner_path(path: str) -> bool:
-    return path in HARD_OWNER_FILES or path.startswith(HARD_OWNER_PREFIXES)
+    if path in HARD_OWNER_FILES or path.startswith(HARD_OWNER_PREFIXES):
+        return True
+    parts = path.lower().replace("\\", "/").split("/")
+    return HARD_OWNER_AGENT_DIR in parts[:-1] or parts[-1] == HARD_OWNER_AGENT_FILE
 
 
 # --------------------------------------------------------------------------
