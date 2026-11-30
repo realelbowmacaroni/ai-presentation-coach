@@ -463,9 +463,10 @@ class _FaceFrames:
         self.landmarker, self.frame_path = landmarker, frame_path
 
     def track(self, frames: tuple[Any, ...]) -> Any:
-        from coach.analyzers.pose_frames import load_rgb
+        from coach.analyzers.pose_frames import load_rgb, subsample
 
-        return self.landmarker.track(frames, load_image=lambda f: load_rgb(self.frame_path(f)))
+        picked = subsample(frames, self.landmarker.params.sample_fps)
+        return self.landmarker.track(picked, load_image=lambda f: load_rgb(self.frame_path(f)))
 
 
 def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
@@ -473,7 +474,12 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
     shows up in the manifest."""
     from coach.analyzers.slot0_media import FFmpegDemuxer
 
-    demuxer = FFmpegDemuxer(require_video=False)
+    media = config.get("media") or {}
+    demuxer = FFmpegDemuxer(
+        require_video=False,
+        sample_fps=media.get("frame_sample_fps"),
+        max_height=media.get("frame_max_height"),
+    )
     slots = Slots(demuxer=demuxer)
     with contextlib.suppress(Exception):
         from coach.analyzers.asr_local import LocalVerbatimASR

@@ -38,6 +38,10 @@ S4:
   pitch_floor_hz: 75
   pitch_ceiling_hz: 500
 
+media:
+  frame_sample_fps: 10           # Slot 0 extracts frames at this rate (>= B1/B3 sample_fps); empty = every frame
+  frame_max_height: 720          # frames are downscaled to at most this height for landmarking
+
 B1:
   sample_fps: 5
   bin_s: 5
