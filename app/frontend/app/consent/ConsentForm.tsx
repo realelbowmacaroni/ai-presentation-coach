@@ -49,11 +49,13 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
         <label className={styles.row}>
           <input
             type="checkbox"
+            id="metrics-only-cb"
+            aria-labelledby="metrics-only-label"
             name="metrics_only"
             checked={metricsOnly}
             onChange={(e) => setMetricsOnly(e.target.checked)}
           />
-          <span>{copy.metricsOnlyLabel}</span>
+          <span id="metrics-only-label">{copy.metricsOnlyLabel}</span>
         </label>
         <p className="muted">{copy.metricsOnlyDetail}</p>
       </section>
@@ -75,11 +77,13 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
       <label className={styles.row}>
         <input
           type="checkbox"
+          id="acknowledge-cb"
+          aria-labelledby="acknowledge-label"
           name="acknowledge"
           checked={acknowledged}
           onChange={(e) => setAcknowledged(e.target.checked)}
         />
-        <span>{copy.acknowledge}</span>
+        <span id="acknowledge-label">{copy.acknowledge}</span>
       </label>
 
       <div>

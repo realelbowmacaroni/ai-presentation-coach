@@ -71,9 +71,9 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     const total = p.reduce((a, b) => a + b, 0);
     const rate = min ? ` (${round(p.length / min)} per minute)` : "";
     return {
-      headline: `${p.length} pauses`,
+      headline: plural(p.length, "pause"),
       text: p.length
-        ? `${p.length} pauses were detected${rate}; the longest lasted ${round(Math.max(...p), 2)} s and together they added up to ${round(total, 1)} s.`
+        ? `${plural(p.length, "pause")} ${p.length === 1 ? "was" : "were"} detected${rate}; the longest lasted ${round(Math.max(...p), 2)} s and together they added up to ${round(total, 1)} s.`
         : "No pauses were detected.",
     };
   }
@@ -86,8 +86,8 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     const parts = Object.entries(by).map(([w, n]) => `${w}: ${n}`).join(", ");
     const rate = min ? ` (${round(evs.length / min, 2)} per minute)` : "";
     return {
-      headline: `${evs.length} filler words${min ? `, ${round(evs.length / min, 2)} per minute` : ""}`,
-      text: `${evs.length} filler words were counted${rate}. By word, ${parts}.`,
+      headline: `${plural(evs.length, "filler word")}${min ? `, ${round(evs.length / min, 2)} per minute` : ""}`,
+      text: `${plural(evs.length, "filler word")} ${evs.length === 1 ? "was" : "were"} counted${rate}. By word, ${parts}.`,
     };
   }
   if (metric === "B1") {
@@ -97,7 +97,7 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
         headline: `mean energy ${round(mean(e), 2)}`,
         text:
           `Hand and arm movement energy (relative to shoulder width) averaged ${round(mean(e), 2)} ` +
-          `across ${e.length} five-second bins, peaking at ${round(Math.max(...e), 2)}.`,
+          `across ${plural(e.length, "five-second bin")}, peaking at ${round(Math.max(...e), 2)}.`,
       };
     }
   }
