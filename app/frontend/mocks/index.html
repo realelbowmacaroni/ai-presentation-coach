@@ -804,6 +804,19 @@ a.d-brand { color: inherit; text-decoration: none; border-radius: 10px; }
   .b-hero.ear .b-face-n { animation: b-neutral 1.3s ease 1; }
   .b-hero.drag .b-face-h, .b-hero.drag .b-face-n { animation: none; }
 }
+/* Easter egg: click Berny's nose. It turns clown red and squishes, and Berny smiles. No sound. */
+.b-nose, .d-nose { transform-box: fill-box; transform-origin: 50% 50%; }
+.b-nose-hit { cursor: pointer; }
+.b-hero.honk .b-nose { fill: #e5484d; }
+.b-hero.honk .b-face-h { opacity: 1; animation: none; }
+.b-hero.honk .b-face-n { opacity: 0; animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes b-squish { 0% { transform: scale(1); } 25% { transform: scale(1.45, .7); } 55% { transform: scale(.9, 1.15); } 100% { transform: scale(1); } }
+  @keyframes b-jolt { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(2px) scaleY(.97); } }
+  .b-nose { transition: fill .15s; }
+  .b-hero.honk .b-nose { animation: b-squish .35s ease-out 1; }
+  .b-hero.honk .b-fig { animation: b-jolt .3s ease-out 1; }
+}
 </style>
 </head>
 <body>
@@ -1292,7 +1305,8 @@ function bernyHead(p) {
   <g class="${p}-ear-r"><circle cx="97" cy="36" r="17.5" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/><circle cx="93.5" cy="39.5" r="9" fill="var(--fur-light)"/></g>
   <path d="M60 32 C91 32 110 48 110 71 C110 93 90 105 60 105 C30 105 10 93 10 71 C10 48 29 32 60 32 Z" fill="var(--fur)" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round"/>
   <path d="M60 70 C74 70 83 77 83 87 C83 97 73 102 60 102 C47 102 37 97 37 87 C37 77 46 70 60 70 Z" fill="var(--fur-light)"/>
-  <path d="M53.5 77 C57 74.5 63 74.5 66.5 77 C66 81 63 83.5 60 84 C57 83.5 54 81 53.5 77 Z" fill="var(--ink)"/>
+  <path class="${p}-nose" d="M53.5 77 C57 74.5 63 74.5 66.5 77 C66 81 63 83.5 60 84 C57 83.5 54 81 53.5 77 Z" fill="var(--ink)"/>
+  <circle class="${p}-nose-hit" data-nose cx="60" cy="79" r="11" fill="transparent"/>
   <g class="${p}-face-n">
     <g class="${p}-look"><g class="${p}-eyes"><ellipse cx="40" cy="69" rx="4.4" ry="5.8" fill="var(--ink)"/><ellipse cx="80" cy="69" rx="4.4" ry="5.8" fill="var(--ink)"/></g></g>
     <path d="M53.5 88 q3.25 3.6 6.5 0 q3.25 3.6 6.5 0" fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1363,7 +1377,15 @@ function dBernyWire(root) {
       look.style.transform = `translate(${(dx / d) * Math.min(3, d / 40)}px, ${(dy / d) * Math.min(3, d / 40)}px)`;
     });
   });
-  /* Click Berny: next note. */
+  /* Click Berny's nose: it turns clown red and squishes (no sound). */
+  root.addEventListener("click", e => {
+    if (!e.target.closest("[data-nose]") || !e.target.closest("[data-berny]")) return;
+    e.stopImmediatePropagation();
+    const hero = root.querySelector(".b-hero");
+    hero?.classList.remove("honk"); void hero?.offsetWidth; hero?.classList.add("honk");
+    clearTimeout(hero?._honk); if (hero) hero._honk = setTimeout(() => hero.classList.remove("honk"), 700);
+  });
+  /* Click Berny anywhere else: next note. */
   root.addEventListener("click", e => {
     if (!e.target.closest("[data-berny]")) return;
     dNote = (dNote + 1) % BERNY_NOTES.length; dSetNote(root, BERNY_NOTES[dNote]);
