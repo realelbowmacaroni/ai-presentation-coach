@@ -72,6 +72,16 @@ def test_keep_media_keeps_video_drops_pdf(tmp_path):
     assert (d / "video.mp4").exists() and not (d / "deck.pdf").exists()
 
 
+def test_media_head_matches_get(tmp_path):
+    c, _, _ = make(tmp_path)
+    r = c.post("/api/intake", data=form(keep_media="1"), files={"video": ("t.mp4", b"vid", "video/mp4")})
+    sid = r.json()["session_id"]
+    assert c.get(f"/api/session/{sid}/media").status_code == 200
+    h = c.head(f"/api/session/{sid}/media")
+    assert h.status_code == 200 and h.content == b""
+    assert c.head("/api/session/nope/media").status_code == 404
+
+
 def test_rejects_bad_type(tmp_path):
     c, _, calls = make(tmp_path)
     r = c.post("/api/intake", data=form(), files={"video": ("a.exe", b"x", "application/zip")})

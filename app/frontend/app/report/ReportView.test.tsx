@@ -38,6 +38,12 @@ describe("ReportView", () => {
     expect(screen.getByText(/no overall score/i)).toBeInTheDocument();
   });
 
+  it("labels a no-deck talk as No slides, not Voice-only", () => {
+    render(<ReportView report={parsePayload(raw)} />);
+    expect(screen.getByText("No slides")).toBeInTheDocument();
+    expect(screen.queryByText("Voice-only")).toBeNull();
+  });
+
   it("never renders shadow ratings or M3 events", () => {
     const { container } = render(<ReportView report={parsePayload(raw)} />);
     const html = container.innerHTML.toLowerCase();

@@ -256,7 +256,7 @@ def status(request: Request, session_id: str) -> dict[str, Any]:
     }
 
 
-@router.get("/session/{session_id}/media")
+@router.api_route("/session/{session_id}/media", methods=["GET", "HEAD"])
 def media(request: Request, session_id: str) -> FileResponse:
     """Stream the kept video for report playback. 404 when it was not kept
     (the default) or has already been deleted."""
