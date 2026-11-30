@@ -41,4 +41,56 @@ describe("Home", () => {
       expect.stringMatching(/^\/settings\/?$/),
     );
   });
+
+  it("shows the session-only empty state after a restart", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/sessions"
+          ? new Response(JSON.stringify({ sessions: [] }))
+          : new Response(JSON.stringify({})),
+      ),
+    );
+    render(<Home />);
+    expect(await screen.findByText(/stay only until you close the app/i)).toBeInTheDocument();
+    expect(screen.getByText(/No profiles from this session yet/)).toBeInTheDocument();
+  });
+
+  it("lists current-session reports by label with the keep-a-copy note", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/sessions"
+          ? new Response(JSON.stringify({ sessions: ["s-new", "s-old"] }))
+          : url === "/api/settings"
+            ? new Response(JSON.stringify({}))
+            : new Response(JSON.stringify({ talk_type: "voice_only" })),
+      ),
+    );
+    render(<Home />);
+    const first = await screen.findByRole("link", { name: "Talk without slides (1)" });
+    expect(first).toHaveAttribute("href", expect.stringMatching(/^\/report\/?\?session=s-new$/));
+    expect(screen.getByRole("link", { name: "Talk without slides (2)" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/report\/?\?session=s-old$/),
+    );
+    expect(screen.queryByText("s-new")).not.toBeInTheDocument();
+    expect(screen.getByText(/These stay only until you close the app/)).toBeInTheDocument();
+  });
+
+  it("says the recording is kept on this computer, never 'until you delete'", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/sessions"
+          ? new Response(JSON.stringify({ sessions: [] }))
+          : url === "/api/settings"
+            ? new Response(JSON.stringify({ keep_media_default: true }))
+            : new Response(JSON.stringify({})),
+      ),
+    );
+    const { container } = render(<Home />);
+    expect(await screen.findByText("Kept on this computer")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/until you delete/i);
+  });
 });

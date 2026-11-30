@@ -59,6 +59,13 @@ def test_caveat_read_from_config():
     assert axes.classify(ev("S1"), {"caveats": {}}).caveat_text is None
 
 
+def test_d1b_uses_assertion_evidence_caveat():
+    assert axes.caveat_key_for("D1b") == "assertion_evidence"
+    d = axes.classify(ev("D1b", "E3"), CFG)
+    assert d.caveat_key == "assertion_evidence"
+    assert d.caveat_text == CFG["caveats"]["assertion_evidence"]
+
+
 @pytest.mark.parametrize("metric", ["S1", "S2", "S3", "S4", "B1", "D1a", "D1c", "D2", "D3", "G-CHK"])
 @pytest.mark.parametrize("tier", ["E1", "E2", "E3", "E4"])
 def test_e3_e4_never_labelled_good_bad_poor(metric, tier):
