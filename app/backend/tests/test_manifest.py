@@ -7,6 +7,7 @@ COPY = {
     for k in (
         *m.ALWAYS_EXCLUDED, m.NO_VIDEO, m.FRAMING_SKIP_B1, m.NO_PDF_TRACK_A, m.NO_PDF_TRACK_B,
         m.VOICE_ONLY_SLIDES, m.METRICS_ONLY_LLM_OFF, m.S3_UNAVAILABLE,
+        m.S3_DISCOURSE_MARKERS,
     )
 } | {m.BLOCKED_DETECTOR: "blocked {metric}", m.ANALYZER_FAILED: "{metric} failed: {reason}"}
 CFG = {"copy": {"not_assessed": COPY}}
@@ -43,6 +44,19 @@ def test_s3_and_blocked_detectors():
     assert "blocked B2" in build_manifest(CFG, blocked_metrics=["B2"])
 
 
+def test_s3_discourse_markers_line_only_when_s3_runs():
+    assert m.S3_DISCOURSE_MARKERS in keys(s3_available=True)
+    assert "copy:s3_discourse_markers" in build_manifest(CFG)
+    assert m.S3_DISCOURSE_MARKERS not in keys(s3_available=False)
+    assert m.S3_DISCOURSE_MARKERS not in keys(blocked_metrics=["S3"])
+    assert m.S3_DISCOURSE_MARKERS not in keys(s3_available=False, blocked_metrics=["S3"])
+    # S3 analyzer failed (s3_available stays True): no count, so no line.
+    assert m.S3_DISCOURSE_MARKERS not in keys(exclusions=[(m.ANALYZER_FAILED, "S3")])
+    assert m.S3_DISCOURSE_MARKERS not in keys(exclusions=[Exclusion(m.ANALYZER_FAILED, "S3", "boom")])
+    # A failure of a different analyzer does not hide it.
+    assert m.S3_DISCOURSE_MARKERS in keys(exclusions=[(m.ANALYZER_FAILED, "S4")])
+
+
 def test_accepts_analyzer_exclusions():
     out = build_manifest(
         CFG,
@@ -71,7 +85,7 @@ def test_real_config_has_copy_for_every_key():
         *m.ALWAYS_EXCLUDED, m.NO_VIDEO, m.FRAMING_SKIP_B1,
         m.NO_PDF_TRACK_A, m.NO_PDF_TRACK_B, m.NO_SLIDE_TIMES,
         m.VOICE_ONLY_SLIDES, m.METRICS_ONLY_LLM_OFF, m.S3_UNAVAILABLE,
-        m.BLOCKED_DETECTOR, m.ANALYZER_FAILED,
+        m.BLOCKED_DETECTOR, m.ANALYZER_FAILED, m.S3_DISCOURSE_MARKERS,
     }
     assert keys <= set(copy)
     out = build_manifest(cfg, metrics_only=True, framing_ok=False, framing_skip_reason="r")

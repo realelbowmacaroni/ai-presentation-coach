@@ -37,3 +37,9 @@
 .value {
   font-weight: 600;
 }
+
+@media print {
+  .card {
+    break-inside: avoid;
+  }
+}

@@ -29,6 +29,7 @@ NO_SLIDE_TIMES = "no_slide_times"
 VOICE_ONLY_SLIDES = "voice_only_slides"
 METRICS_ONLY_LLM_OFF = "metrics_only_llm_off"
 S3_UNAVAILABLE = "s3_unavailable"
+S3_DISCOURSE_MARKERS = "s3_discourse_markers"
 BLOCKED_DETECTOR = "blocked_detector"
 ANALYZER_FAILED = "analyzer_failed"
 
@@ -89,13 +90,21 @@ def manifest_entries(
         items.append(Exclusion(METRICS_ONLY_LLM_OFF, "G"))
     if not s3_available:
         items.append(Exclusion(S3_UNAVAILABLE, "S3"))
-    items.extend(Exclusion(BLOCKED_DETECTOR, m) for m in blocked_metrics if m != "S3" or s3_available)
+    blocked = tuple(blocked_metrics)
+    items.extend(Exclusion(BLOCKED_DETECTOR, m) for m in blocked if m != "S3" or s3_available)
+    normalised: list[Exclusion] = []
     for ex in exclusions:
         if isinstance(ex, str):
             ex = Exclusion(ex)
         elif isinstance(ex, tuple):
             ex = Exclusion(*ex)
-        items.append(ex)
+        normalised.append(ex)
+    # S3 ran and produced a count (available, not blocked, not failed): say what
+    # the count does not cover.
+    s3_failed = any(e.key == ANALYZER_FAILED and e.metric == "S3" for e in normalised)
+    if s3_available and "S3" not in blocked and not s3_failed:
+        items.append(Exclusion(S3_DISCOURSE_MARKERS, "S3"))
+    items.extend(normalised)
 
     seen: set[tuple[str, str | None]] = set()
     out: list[ManifestEntry] = []
