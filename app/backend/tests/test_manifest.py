@@ -124,8 +124,22 @@ def test_d2_auto_sync_unavailable_renders_configured_copy():
 def test_new_copy_has_no_judgement_or_manual_timestamp_wording():
     cfg, _ = load_config()
     copy = cfg["copy"]["not_assessed"]
-    for key in (m.SPEECH_ONLY_OVERRIDE, m.D2_AUTO_SYNC_UNAVAILABLE, "slide_dwell_time"):
+    for key in (m.SPEECH_ONLY_OVERRIDE, m.D2_AUTO_SYNC_UNAVAILABLE, "slide_sync_low_confidence"):
         text = copy[key].lower()
-        for banned in ("good", "bad", "poor", "aim for", "type in", "enter"):
+        for banned in (
+            "good", "bad", "poor", "aim for", "type in", "typing", "type ", "enter",
+            "not included yet", "in this version", "yet",
+        ):
             assert banned not in text, (key, banned)
     assert cfg["intake"]["goal_max_chars"] == 8000
+
+
+def test_slide_sync_copy_names_both_skipped_metrics_and_current_state():
+    cfg, _ = load_config()
+    copy = cfg["copy"]["not_assessed"]
+    assert "slide_dwell_time" not in copy  # D3 is measured now; nothing emits this key
+    for key in (m.D2_AUTO_SYNC_UNAVAILABLE, "slide_sync_low_confidence"):
+        line = build_manifest(cfg, exclusions=[Exclusion(key, "D2")])[-1]
+        assert "D2" in line and "D3" in line and "time per slide" in line
+    unavailable = copy[m.D2_AUTO_SYNC_UNAVAILABLE]
+    assert "was not available for this run" in unavailable
