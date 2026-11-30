@@ -103,6 +103,26 @@ def test_failed_analyzer_listed_not_fatal(upload):
     assert not (upload / "video.mp4").exists()
 
 
+def test_missing_model_lists_each_metric_with_plain_reason(upload):
+    class ModelNotInstalledError(Exception):
+        pass
+
+    class NoModel:
+        def transcribe(self, audio):
+            raise ModelNotInstalledError("C:/secret/path/model.bin")
+
+    out = run_pipeline("r1", inputs(upload), full_slots(transcriber=NoModel()), CFG)
+    metrics = {e["metric"] for e in out["events"]}
+    assert not metrics & {"S1", "S2", "S3"}
+    nas = out["what_we_did_not_assess"]
+    for label in ("Speaking pace (S1)", "Pauses (S2)"):
+        line = next(n for n in nas if n.startswith(label))
+        assert "model is not installed" in line
+    assert any(n.startswith("Filler words (S3)") for n in nas)  # has its own wording
+    text = " ".join(nas)
+    assert "secret" not in text and "ModelNotInstalledError" not in text and "S1/S2/S3" not in text
+
+
 def test_slot0_failure_still_deletes_media(upload):
     class BadDemux:
         def demux(self, path):
