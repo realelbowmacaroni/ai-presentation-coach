@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -42,6 +43,8 @@ _FIXED_TEMPERATURE_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
 _log = logging.getLogger(__name__)
 PROVIDER_ALIASES = {"anthropic_api": "anthropic"}
 DEFAULTS: dict[str, Any] = {"timeout_s": 240, "max_tokens": 4000, "temperature": 0}
+# Overridden by ``llm.retry`` in thresholds.yaml.
+RETRY_DEFAULTS: dict[str, Any] = {"attempts": 3, "base_delay_s": 1.0, "max_total_wait_s": 15.0}
 ALLOWED_TOP_KEYS = {"observations", "shadow_ratings", "checklist", "ai_tag"}
 
 BANNED_RE = re.compile(
@@ -70,7 +73,57 @@ class LLMOutputError(LLMError):
 
 
 class LLMTransportError(LLMError):
-    """The provider call failed."""
+    """The provider call failed.
+
+    ``status`` is the HTTP status when there was one, ``quota`` is True when the provider
+    said the account is out of credit (as opposed to a rate limit) and ``retry_after`` is
+    the provider's wait hint in seconds. None of these carry the key or the response body.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int | None = None,
+        quota: bool = False,
+        retry_after: float | None = None,
+        transient: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.quota = quota
+        self.retry_after = retry_after
+        self.transient = transient
+
+
+# Failure classes shown to the speaker (copy lives in thresholds.yaml).
+REASON_BUSY = "provider_busy"
+REASON_NO_CREDIT = "out_of_credit"
+REASON_BAD_KEY = "bad_key"
+REASON_OTHER = "provider_error"
+TRANSIENT_STATUSES = frozenset({429, 500, 502, 503, 504})
+_QUOTA_MARKERS = ("insufficient_quota", "credit_balance", "billing", "no credits", "out of credit")
+
+
+def is_transient(exc: BaseException) -> bool:
+    """True when trying again (or another model) may help."""
+    if not isinstance(exc, LLMTransportError) or exc.quota:
+        return False
+    if exc.status is None:
+        return exc.transient
+    return exc.status in TRANSIENT_STATUSES
+
+
+def classify_error(exc: BaseException) -> str:
+    """Map an exception to one of the failure classes. Never inspects key or body."""
+    if isinstance(exc, LLMTransportError):
+        if exc.quota or exc.status == 402:
+            return REASON_NO_CREDIT
+        if exc.status in (401, 403):
+            return REASON_BAD_KEY
+        if is_transient(exc):
+            return REASON_BUSY
+    return REASON_OTHER
 
 
 # ------------------------------------------------------------------- prompt
@@ -267,8 +320,28 @@ def default_transport(
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        raise LLMTransportError(f"provider returned HTTP {e.code}") from None
-    except (urllib.error.URLError, TimeoutError, ValueError):
+        quota = False
+        if e.code in (402, 429):
+            try:  # only a few marker words are looked for; the body is never kept
+                head = e.read(4096).decode("utf-8", "ignore").lower()
+                quota = any(m in head for m in _QUOTA_MARKERS)
+            except Exception:  # noqa: BLE001
+                quota = False
+        retry_after: float | None = None
+        try:
+            raw = e.headers.get("Retry-After") if e.headers else None
+            retry_after = float(raw) if raw is not None else None
+        except (TypeError, ValueError):
+            retry_after = None
+        raise LLMTransportError(
+            f"provider returned HTTP {e.code}",
+            status=e.code,
+            quota=quota,
+            retry_after=retry_after,
+        ) from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise LLMTransportError("provider request failed", transient=True) from None
+    except ValueError:
         raise LLMTransportError("provider request failed") from None
 
 
@@ -405,6 +478,9 @@ class ByokLLM:
         params: dict[str, Any] | None = None,
         transport: Transport | None = None,
         cli_runner: Callable[[str, str, float], str] | None = None,
+        fallback_model: str | None = None,
+        retry: dict[str, Any] | None = None,
+        sleep: Callable[[float], None] | None = None,
     ) -> None:
         provider = PROVIDER_ALIASES.get(provider, provider)
         if provider not in PROVIDERS:
@@ -416,6 +492,10 @@ class ByokLLM:
         self.metrics_only = metrics_only
         self.params = {**DEFAULTS, **(params or {})}
         self._key = api_key
+        self.fallback_model = fallback_model or None
+        self.retry = {**RETRY_DEFAULTS, **(retry or {})}
+        self._sleep = sleep or time.sleep
+        self.answered_model = model  # the model that actually answered the last call
         self._transport = transport or default_transport
         self._cli = cli_runner or _run_claude_cli
         self._codex = cli_runner or _run_codex_cli
@@ -426,8 +506,12 @@ class ByokLLM:
     ) -> ByokLLM:
         section = cfg.get("llm") or {}
         params = {"timeout_s": section.get("timeout_s", DEFAULTS["timeout_s"])}
+        prov = section.get("provider", "gemini")
+        entry = (section.get("providers") or {}).get(prov) or {}
+        kw.setdefault("fallback_model", entry.get("fallback_model"))
+        kw.setdefault("retry", section.get("retry"))
         return cls(
-            section.get("provider", "gemini"),
+            prov,
             section.get("model", ""),
             api_key,
             prompt_version=str(section.get("prompt_version", "")),
@@ -448,8 +532,58 @@ class ByokLLM:
             return self._codex(prompt, self.model, timeout)
         if not self._key:
             raise LLMError("no API key provided")
-        url, headers, body = _build_http(self.provider, self.model, self._key, prompt, self.params)
-        return _response_text(self.provider, self._transport(url, headers, body, timeout))
+        try:
+            text = self._http_with_retry(self.model, prompt, timeout)
+            self.answered_model = self.model
+            return text
+        except LLMTransportError as exc:
+            fb = self.fallback_model
+            if fb and fb != self.model and is_transient(exc):
+                _log.info("llm primary model busy; trying fallback provider=%s", self.provider)
+                try:
+                    text = self._http_with_retry(fb, prompt, timeout, attempts=1)
+                except LLMTransportError as exc2:
+                    self._log_failure(fb, exc2)
+                    raise
+                self.answered_model = fb
+                return text
+            self._log_failure(self.model, exc)
+            raise
+
+    def _log_failure(self, model: str, exc: LLMTransportError) -> None:
+        """One warning per final failure: provider, model, status and class only."""
+        _log.warning(
+            "llm call failed provider=%s model=%s status=%s reason=%s",
+            self.provider,
+            model,
+            exc.status if exc.status is not None else "none",
+            classify_error(exc),
+        )
+
+    def _http_with_retry(
+        self, model: str, prompt: str, timeout: float, attempts: int | None = None
+    ) -> str:
+        assert self._key is not None
+        url, headers, body = _build_http(self.provider, model, self._key, prompt, self.params)
+        total = int(attempts if attempts is not None else self.retry["attempts"])
+        base = float(self.retry["base_delay_s"])
+        cap = float(self.retry["max_total_wait_s"])
+        waited = 0.0
+        for n in range(max(total, 1)):
+            try:
+                return _response_text(self.provider, self._transport(url, headers, body, timeout))
+            except LLMTransportError as exc:
+                if not is_transient(exc) or n + 1 >= total:
+                    raise
+                delay = base * (2**n)
+                if exc.retry_after is not None:
+                    delay = max(delay, exc.retry_after)
+                delay = min(delay, cap - waited)
+                if delay <= 0:
+                    raise
+                self._sleep(delay)
+                waited += delay
+        raise LLMTransportError("provider request failed")  # pragma: no cover
 
     def run(self, request: LLMRequest) -> LLMResult:
         if self.metrics_only:
@@ -460,7 +594,7 @@ class ByokLLM:
         payload, dropped = validate_output(extract_json(text), request)
         return LLMResult(
             payload=payload,
-            model=self.model,
+            model=self.answered_model,
             prompt_version=self.prompt_version,
             params={
                 "provider": self.provider,
@@ -482,7 +616,7 @@ class ByokLLM:
         offered = raw["criteria"]
         return CriteriaDraft(
             criteria=criteria,
-            model=self.model,
+            model=self.answered_model,
             prompt_version=self.criteria_prompt_version,
             params={
                 "provider": self.provider,

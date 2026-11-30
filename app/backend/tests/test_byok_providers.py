@@ -390,7 +390,10 @@ def test_criteria_provider_off_and_metrics_only_messages(tmp_path):
     assert body["reason"] == "provider_off" and body["message"] == COPY["provider_off"]
     body = c.post("/api/criteria/draft", json={"goal": "x", "metrics_only": True}).json()
     assert body["reason"] == "metrics_only" and body["message"] == COPY["metrics_only"]
-    assert set(COPY) == {"metrics_only", "no_key", "provider_error", "provider_off"}
+    assert set(COPY) == {
+        "metrics_only", "no_key", "provider_error", "provider_off",
+        "provider_busy", "out_of_credit", "bad_key",
+    }
 
 
 def test_criteria_default_route_resolves_through_the_apps_key_store(tmp_path):

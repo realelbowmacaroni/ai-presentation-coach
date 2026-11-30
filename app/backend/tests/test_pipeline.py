@@ -341,3 +341,22 @@ def test_build_llm_builds_adapter_with_criteria_version(tmp_path):
         store=KeyStore(tmp_path, use_keyring=False),
     )
     assert llm is not None and llm.criteria_prompt_version == "crit-7"
+
+
+@pytest.mark.parametrize(
+    ("status", "quota", "phrase"),
+    [(503, False, "is busy right now"), (429, True, "no API credit left"), (401, False, "did not accept")],
+)
+def test_llm_failure_reason_reaches_not_assessed(upload, status, quota, phrase):
+    from coach.analyzers.llm_byok import LLMTransportError
+
+    class Down:
+        provider = "gemini"
+
+        def run(self, request):
+            raise LLMTransportError("x", status=status, quota=quota)
+
+    out = run_pipeline("r1", inputs(upload), full_slots(llm=Down()), CFG)
+    nas = out["what_we_did_not_assess"]
+    assert any(phrase in line for line in nas)
+    assert {e["metric"] for e in out["events"]} >= {"S1", "S2"}
