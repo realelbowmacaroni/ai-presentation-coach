@@ -15,6 +15,8 @@ from coach.storage.store import EventStore
 from coach.testing import fakes
 
 CFG, _ = load_config()
+# D2/D3 default off until gate TODO-16 clears (#282); these tests check the sync path itself.
+SYNC_ON = {**CFG, "plugins": {**CFG["plugins"], "D2": True, "D3": True}}
 
 
 def full_slots(**over):
@@ -59,12 +61,12 @@ class SpyLLM:
 
 def test_pipeline_end_to_end_with_fakes(upload, tmp_path):
     with EventStore(tmp_path / "t.db") as store:
-        out = run_pipeline("r1", inputs(upload), full_slots(), CFG, store=store)
+        out = run_pipeline("r1", inputs(upload), full_slots(), SYNC_ON, store=store)
         stored = store.get_run("r1")
     metrics = {e["metric"] for e in out["events"]}
     assert {"S1", "S2", "S3", "S4", "B1", "D1", "D2"} <= metrics
     assert stored.pipeline_version == CFG["pipeline_version"]
-    assert stored.config_hash == compute_hash(CFG)
+    assert stored.config_hash == compute_hash(SYNC_ON)
     assert len(stored.events) == len(out["events"]) > 0
     assert all(e.pipeline_version == stored.pipeline_version for e in stored.events)
     assert all(e.measurement_status == "M2" for e in stored.events)
@@ -240,7 +242,7 @@ def test_delivery_override_is_speech_only(upload):
 
 
 def test_deck_without_sync_slot_lists_d2_auto_sync_unavailable(upload):
-    out = run_pipeline("r1", inputs(upload), full_slots(sync=None), CFG)
+    out = run_pipeline("r1", inputs(upload), full_slots(sync=None), SYNC_ON)
     metrics = {e["metric"] for e in out["events"]}
     assert "D1" in metrics and "D2" not in metrics
     lines = out["what_we_did_not_assess"]
@@ -251,7 +253,7 @@ def test_deck_without_sync_slot_lists_d2_auto_sync_unavailable(upload):
 
 
 def test_deck_with_sync_slot_yields_d2(upload):
-    out = run_pipeline("r1", inputs(upload), full_slots(), CFG)
+    out = run_pipeline("r1", inputs(upload), full_slots(), SYNC_ON)
     assert "D2" in {e["metric"] for e in out["events"]}
 
 
