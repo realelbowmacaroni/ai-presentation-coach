@@ -96,10 +96,15 @@ class LLMTransportError(LLMError):
         self.transient = transient
 
 
+class LLMCliUnavailableError(LLMTransportError):
+    """The local command-line tool is missing or not signed in."""
+
+
 # Failure classes shown to the speaker (copy lives in thresholds.yaml).
 REASON_BUSY = "provider_busy"
 REASON_NO_CREDIT = "out_of_credit"
 REASON_BAD_KEY = "bad_key"
+REASON_CLI = "cli_unavailable"
 REASON_OTHER = "provider_error"
 TRANSIENT_STATUSES = frozenset({429, 500, 502, 503, 504})
 _QUOTA_MARKERS = ("insufficient_quota", "credit_balance", "billing", "no credits", "out of credit")
@@ -116,6 +121,8 @@ def is_transient(exc: BaseException) -> bool:
 
 def classify_error(exc: BaseException) -> str:
     """Map an exception to one of the failure classes. Never inspects key or body."""
+    if isinstance(exc, LLMCliUnavailableError):
+        return REASON_CLI
     if isinstance(exc, LLMTransportError):
         if exc.quota or exc.status == 402:
             return REASON_NO_CREDIT
@@ -434,12 +441,15 @@ def _run_claude_cli(prompt: str, model: str, timeout: float) -> str:
     return str(env.get("result") or "")
 
 
+_CLI_SIGNIN_MARKERS = ("not logged in", "log in", "login", "not signed in", "sign in", "unauthorized")
+
+
 def _run_codex_cli(prompt: str, model: str, timeout: float) -> str:
     """GPT through the local Codex CLI (the user's own ChatGPT sign-in), read-only
     sandbox, no repository access. Returns the final message text."""
     exe = shutil.which("codex")
     if not exe:
-        raise LLMTransportError("local codex command not found")
+        raise LLMCliUnavailableError("local codex command not found")
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "last.txt"
         cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only",
@@ -456,6 +466,9 @@ def _run_codex_cli(prompt: str, model: str, timeout: float) -> str:
             raise LLMTransportError("local codex command failed") from None
         if p.returncode != 0 or not out.is_file():
             _log.warning("codex exited %s: %s", p.returncode, (p.stderr or "")[-600:])
+            low = (p.stderr or "").lower()
+            if any(m in low for m in _CLI_SIGNIN_MARKERS):
+                raise LLMCliUnavailableError("local codex command is not signed in")
             raise LLMTransportError(f"local codex command exited {p.returncode}")
         return out.read_text(encoding="utf-8")
 

@@ -59,7 +59,9 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
   const current = providers.find((p) => p.id === provider);
   const providerLabel = current?.label ?? "";
   const onSaved = !!view && provider === (saved || provider);
+  const keyless = current?.needs_key === false;
   const keySet = view ? (current && !onSaved ? current.key_set : view.api_key_set) : false;
+  const ready = keyless || keySet;
 
   function base(v: SettingsView) {
     return {
@@ -86,13 +88,13 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
     );
   }
 
-  const noKey = !keySet;
+  const noKey = !ready;
   const testOff = view.metrics_only
     ? "Test key is off because Metrics-Only is on. Nothing is sent to any outside service."
     : noKey
       ? "Save a key first to test it."
       : !onSaved
-        ? "Choose Use this provider first, then test its key."
+        ? "Choose Use this provider first, then test it."
         : null;
 
   async function onTest() {
@@ -123,9 +125,11 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
           {view.metrics_only ? (
             <>
               <strong>Metrics-Only.</strong>{" "}
-              {noKey
+              {noKey && !keyless
                 ? "Nothing is sent to any outside service. The report shows measurements only."
-                : "Metrics-Only is on, so nothing is sent to any outside service even though a key is stored."}
+                : keyless
+                  ? "Metrics-Only is on, so the Codex CLI is not used and nothing is sent to any outside service."
+                  : "Metrics-Only is on, so nothing is sent to any outside service even though a key is stored."}
             </>
           ) : (
             <>
@@ -158,6 +162,14 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
           </label>
         )}
 
+        {keyless && (
+          <p data-testid="cli-note">
+            {view.cli_note ||
+              "Uses the codex command already signed in on this computer, so no key is needed. It sends your transcript and metric summaries to OpenAI through that command."}
+          </p>
+        )}
+
+        {!keyless && (
         <p data-testid="stored-key">
           {keySet ? (
             <>
@@ -168,7 +180,9 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             <span className="muted">No key stored{providerLabel ? ` for ${providerLabel}` : ""}.</span>
           )}
         </p>
+        )}
 
+        {!keyless && (
         <label className={styles.field}>
           <span>{providerLabel ? `${providerLabel} API key` : "API key"}</span>
           <input
@@ -180,12 +194,15 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             onChange={(e) => setDraft(e.target.value)}
           />
         </label>
+        )}
 
         <div className={styles.actions}>
-          <button type="submit" className={`primary ${styles.go}`} disabled={busy || !draft.trim()}>
-            {keySet ? "Replace key" : "Save key"}
-          </button>
-          {!onSaved && keySet && (
+          {!keyless && (
+            <button type="submit" className={`primary ${styles.go}`} disabled={busy || !draft.trim()}>
+              {keySet ? "Replace key" : "Save key"}
+            </button>
+          )}
+          {!onSaved && ready && (
             <button
               type="button"
               className={styles.go}
@@ -195,17 +212,17 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
               Use this provider
             </button>
           )}
-          {keySet && (
+          {ready && (
             <button
               type="button"
               className={styles.go}
               disabled={busy || testing || testOff !== null || !api.testKey}
               onClick={() => void onTest()}
             >
-              {testing ? "Testing..." : "Test key"}
+              {testing ? "Testing..." : keyless ? "Test connection" : "Test key"}
             </button>
           )}
-          {keySet && (
+          {keySet && !keyless && (
             <button
               type="button"
               className={styles.go}
@@ -216,7 +233,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             </button>
           )}
         </div>
-        {keySet && testOff && (
+        {ready && testOff && (
           <p data-testid="test-key-off" className="muted">
             {testOff}
           </p>
@@ -226,7 +243,9 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             {testResult.message}
           </p>
         )}
-        <p className="muted">The key is sent once to your local backend and is never shown again.</p>
+        {!keyless && (
+          <p className="muted">The key is sent once to your local backend and is never shown again.</p>
+        )}
       </form>
 
       <section className={`card ${styles.form}`} aria-labelledby="privacy-h">

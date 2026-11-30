@@ -14,7 +14,13 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from coach.config import load_config
-from coach.settings.keys import default_provider, llm_provider_entries, provider_label
+from coach.settings.keys import (
+    cli_providers_enabled,
+    default_provider,
+    is_cli_provider,
+    llm_provider_entries,
+    provider_label,
+)
 
 router = APIRouter()
 
@@ -100,6 +106,14 @@ def mask_key(key: str | None) -> str | None:
     return "..." + key[-4:] if len(key) > 8 else "..."
 
 
+def _cli_note(entries: list[dict[str, Any]], provider: str) -> str | None:
+    """One line shown instead of the key field when a local-command provider is chosen."""
+    if not any(e["id"] == provider and not e.get("needs_key", True) for e in entries):
+        return None
+    cfg = (load_config()[0].get("llm") or {}).get("cli_providers") or {}
+    return str((cfg.get(provider) or {}).get("note") or "") or None
+
+
 def _view(request: Request) -> dict[str, Any]:
     s = _state(request)
     keys = _keys(request)
@@ -112,6 +126,7 @@ def _view(request: Request) -> dict[str, Any]:
         "api_key_masked": mask_key(key),
         "llm_provider": keys.selected_provider(),
         "llm_providers": [{**e, "key_set": keys.key_set(e["id"])} for e in entries],
+        "cli_note": _cli_note(entries, keys.selected_provider()),
     }
 
 
@@ -177,17 +192,21 @@ def post_test_key(request: Request) -> dict[str, Any]:
     label = provider_label(config, provider) or ""
     if _state(request).metrics_only:
         return _test_result(cfg, "metrics_only", label)
-    key = keys.get_key()
-    if not key or provider not in {e["id"] for e in llm_provider_entries(config)}:
+    cli = is_cli_provider(provider)
+    key = None if cli else keys.get_key()
+    if (not cli and not key) or provider not in {e["id"] for e in llm_provider_entries(config)}:
         return _test_result(cfg, "no_key", label)
-    entry = (section.get("providers") or {}).get(provider) or {}
+    entry = (section.get("providers") or {}).get(provider) or (
+        section.get("cli_providers") or {}
+    ).get(provider) or {}
     try:
         llm = byok.ByokLLM(
             provider,
             str(entry.get("model") or section.get("model") or ""),
             key,
+            cli_runner=getattr(request.app.state, "cli_runner", None) if cli else None,
             params={
-                "timeout_s": cfg["timeout_s"],
+                "timeout_s": cfg["cli_timeout_s"] if cli else cfg["timeout_s"],
                 "max_tokens": cfg["max_tokens"],
                 "temperature": section.get("temperature", 0),
             },
@@ -219,8 +238,18 @@ _CONSENT_FIELDS = {
 @router.get("/consent")
 def get_consent() -> dict[str, Any]:
     """``copy.consent`` with snake_case keys mapped to the ``ConsentCopy`` camelCase fields."""
-    consent = (load_config()[0].get("copy") or {}).get("consent") or {}
+    config = load_config()[0]
+    consent = dict((config.get("copy") or {}).get("consent") or {})
+    if cli_providers_enabled(config) and consent.get("egress_cli"):
+        consent["egress"] = consent["egress_cli"]
     return {camel: consent[snake] for snake, camel in _CONSENT_FIELDS.items() if snake in consent}
+
+
+def _ai_copy(ai: dict[str, Any], cli: bool) -> dict[str, Any]:
+    """Wording for the selected provider: the local-command variant when one is chosen."""
+    lines = ai.get("lines_cli") if cli and ai.get("lines_cli") else ai.get("lines")
+    line = ai.get("provider_line_cli") if cli and ai.get("provider_line_cli") else ai.get("provider_line")
+    return {"lines": list(lines or []), "provider_line": str(line or "")}
 
 
 @router.get("/ai")
@@ -231,11 +260,12 @@ def get_ai(request: Request) -> dict[str, Any]:
     keys = _keys(request)
     provider = keys.selected_provider()
     label = provider_label(config, provider) or str(ai.get("provider_fallback", ""))
+    copy = _ai_copy(ai, is_cli_provider(provider))
     return {
         "title": ai.get("title", ""),
-        "lines": list(ai.get("lines") or []),
+        "lines": copy["lines"],
         "provider": provider,
         "provider_label": label,
-        "provider_line": str(ai.get("provider_line", "")).format(provider=label),
+        "provider_line": copy["provider_line"].format(provider=label),
         "key_set": keys.key_set(provider),
     }

@@ -22,6 +22,9 @@ from coach.storage.store import user_data_dir
 PROVIDERS = ("openai", "gemini", "anthropic", "openrouter", "asr_api")
 # Providers the user can pick for the text LLM (Slot G). Never ``asr_api``.
 LLM_PROVIDERS = ("gemini", "openai", "anthropic", "openrouter")
+# Opt-in local command-line provider (testing/demo backup). Hidden and unselectable unless
+# the environment variable named in thresholds.yaml (llm.cli_providers.enabled_env) is on.
+CLI_LLM_PROVIDERS = ("codex_cli",)
 SERVICE = "ai-presentation-coach"
 MASK_PREFIX = "****"
 
@@ -43,10 +46,29 @@ def _check(provider: str) -> str:
     return provider
 
 
+def cli_providers_enabled(config: dict[str, Any] | None = None) -> bool:
+    """True only when the opt-in environment variable is switched on (default: off)."""
+    if config is None:
+        from coach.config import load_config
+
+        config = load_config()[0]
+    section = ((config.get("llm") or {}).get("cli_providers")) or {}
+    name = str(section.get("enabled_env") or "")
+    if not name:
+        return False
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def is_cli_provider(provider: str | None) -> bool:
+    return provider in CLI_LLM_PROVIDERS
+
+
 def llm_provider_entries(config: dict[str, Any]) -> list[dict[str, Any]]:
-    """Selectable keyed providers in config order: id, label, recommended."""
+    """Selectable providers in config order: id, label, recommended (+ needs_key False for CLI).
+
+    Keyed providers always; the opt-in CLI provider only when its toggle is on."""
     section = ((config.get("llm") or {}).get("providers")) or {}
-    return [
+    entries = [
         {
             "id": pid,
             "label": str((section[pid] or {}).get("label", pid)),
@@ -55,6 +77,20 @@ def llm_provider_entries(config: dict[str, Any]) -> list[dict[str, Any]]:
         for pid in section
         if pid in LLM_PROVIDERS
     ]
+    if cli_providers_enabled(config):
+        cli = ((config.get("llm") or {}).get("cli_providers")) or {}
+        for pid in CLI_LLM_PROVIDERS:
+            entry = cli.get(pid)
+            if isinstance(entry, dict):
+                entries.append(
+                    {
+                        "id": pid,
+                        "label": str(entry.get("label", pid)),
+                        "recommended": False,
+                        "needs_key": False,
+                    }
+                )
+    return entries
 
 
 def provider_label(config: dict[str, Any], provider: str | None) -> str | None:
@@ -183,11 +219,14 @@ class KeyStore:
     def selected_provider(self) -> str | None:
         """The text-LLM provider picked in Settings, or None when never picked."""
         value = self._read(self._settings_path).get("llm_provider")
-        return value if value in LLM_PROVIDERS else None
+        if value in LLM_PROVIDERS or (value in CLI_LLM_PROVIDERS and cli_providers_enabled()):
+            return value
+        return None
 
     def set_selected_provider(self, provider: str) -> None:
-        if provider not in LLM_PROVIDERS:
-            raise KeyStoreError(f"unknown provider (expected one of {', '.join(LLM_PROVIDERS)})")
+        allowed = LLM_PROVIDERS + (CLI_LLM_PROVIDERS if cli_providers_enabled() else ())
+        if provider not in allowed:
+            raise KeyStoreError(f"unknown provider (expected one of {', '.join(allowed)})")
         data = self._read(self._settings_path)
         data["llm_provider"] = provider
         self._write(self._settings_path, data)

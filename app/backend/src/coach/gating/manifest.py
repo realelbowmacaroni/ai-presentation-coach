@@ -37,6 +37,7 @@ PLUGIN_DISABLED = "plugin_disabled"
 LLM_PROVIDER_BUSY = "llm_provider_busy"
 LLM_OUT_OF_CREDIT = "llm_out_of_credit"
 LLM_BAD_KEY = "llm_bad_key"
+LLM_CLI_UNAVAILABLE = "llm_cli_unavailable"
 
 
 @dataclass(frozen=True)

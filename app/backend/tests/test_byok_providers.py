@@ -392,7 +392,7 @@ def test_criteria_provider_off_and_metrics_only_messages(tmp_path):
     assert body["reason"] == "metrics_only" and body["message"] == COPY["metrics_only"]
     assert set(COPY) == {
         "metrics_only", "no_key", "provider_error", "provider_off",
-        "provider_busy", "out_of_credit", "bad_key",
+        "provider_busy", "out_of_credit", "bad_key", "cli_unavailable",
     }
 
 
