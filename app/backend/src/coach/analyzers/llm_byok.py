@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -38,6 +39,7 @@ from coach.slots import LLMRequest, LLMResult
 PROVIDERS = ("anthropic", "openai", "gemini", "openrouter", "claude_cli", "codex_cli")
 # Reasoning-family OpenAI models accept only the default temperature.
 _FIXED_TEMPERATURE_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
+_log = logging.getLogger(__name__)
 PROVIDER_ALIASES = {"anthropic_api": "anthropic"}
 DEFAULTS: dict[str, Any] = {"timeout_s": 240, "max_tokens": 4000, "temperature": 0}
 ALLOWED_TOP_KEYS = {"observations", "shadow_ratings", "checklist", "ai_tag"}
@@ -165,6 +167,12 @@ def validate_output(raw: dict[str, Any], request: LLMRequest) -> tuple[dict[str,
     kept: list[dict[str, Any]] = []
     dropped: list[str] = []
     for o in raw.get("observations", []):
+        if isinstance(o, dict) and "text" not in o:
+            # Some providers name the prose field differently; accept the common aliases.
+            for alias in ("observation", "note", "comment"):
+                if isinstance(o.get(alias), str):
+                    o = {**{k: v for k, v in o.items() if k != alias}, "text": o[alias]}
+                    break
         try:
             obs = Observation.model_validate(o)
         except ValidationError:
@@ -337,6 +345,7 @@ def _run_codex_cli(prompt: str, model: str, timeout: float) -> str:
         except (OSError, subprocess.TimeoutExpired):
             raise LLMTransportError("local codex command failed") from None
         if p.returncode != 0 or not out.is_file():
+            _log.warning("codex exited %s: %s", p.returncode, (p.stderr or "")[-600:])
             raise LLMTransportError(f"local codex command exited {p.returncode}")
         return out.read_text(encoding="utf-8")
 
