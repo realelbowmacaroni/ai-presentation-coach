@@ -19,6 +19,8 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
   const [notice, setNotice] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [explainerKey, setExplainerKey] = useState(0);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -41,6 +43,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
       setPicked(null);
       setExplainerKey((k) => k + 1);
       setNotice(done);
+      setTestResult(null);
     } catch {
       setError("Your change could not be saved.");
     } finally {
@@ -84,6 +87,27 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
   }
 
   const noKey = !keySet;
+  const testOff = view.metrics_only
+    ? "Test key is off because Metrics-Only is on. Nothing is sent to any outside service."
+    : noKey
+      ? "Save a key first to test it."
+      : !onSaved
+        ? "Choose Use this provider first, then test its key."
+        : null;
+
+  async function onTest() {
+    if (!api.testKey) return;
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const r = await api.testKey();
+      setTestResult({ ok: r.ok, message: r.message });
+    } catch {
+      setTestResult({ ok: false, message: "The key could not be tested. Try again." });
+    } finally {
+      setTesting(false);
+    }
+  }
 
   return (
     <div className={styles.panel}>
@@ -175,6 +199,16 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             <button
               type="button"
               className={styles.go}
+              disabled={busy || testing || testOff !== null || !api.testKey}
+              onClick={() => void onTest()}
+            >
+              {testing ? "Testing..." : "Test key"}
+            </button>
+          )}
+          {keySet && (
+            <button
+              type="button"
+              className={styles.go}
               disabled={busy}
               onClick={() => void push({ ...base(view), api_key: "" }, "Key cleared.")}
             >
@@ -182,6 +216,16 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             </button>
           )}
         </div>
+        {keySet && testOff && (
+          <p data-testid="test-key-off" className="muted">
+            {testOff}
+          </p>
+        )}
+        {testResult && (
+          <p role="status" data-testid="test-key-result" className={testResult.ok ? undefined : "note"}>
+            {testResult.message}
+          </p>
+        )}
         <p className="muted">The key is sent once to your local backend and is never shown again.</p>
       </form>
 
