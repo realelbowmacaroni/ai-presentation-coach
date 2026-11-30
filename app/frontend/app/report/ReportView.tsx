@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { ProfileCards } from "../../components/profile";
 import { STATUS_LABEL, STATUS_PLAIN, TIER_LABEL, TIER_PLAIN } from "../../components/profile/ProfileCard";
@@ -235,6 +236,12 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
           ))}
         </ul>
       </section>
+
+      <div className={styles.again} data-print-hide>
+        <Link href="/consent/" className="pill">
+          Upload another talk
+        </Link>
+      </div>
     </div>
   );
 }

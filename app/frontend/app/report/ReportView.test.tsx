@@ -142,4 +142,11 @@ describe("ReportView header and tiles", () => {
     }
     expect(within(how).getByText(/^M3:/)).toBeInTheDocument();
   });
+
+  it("ends with an upload-another-talk link and a plain Slides heading", () => {
+    render(<ReportView report={parsePayload({ ...raw, talk_type: "deck" })} />);
+    expect(screen.getByRole("link", { name: /upload another talk/i })).toHaveAttribute("href", expect.stringMatching(/^/consent/));
+    expect(screen.getByRole("heading", { level: 2, name: "Slides" })).toBeInTheDocument();
+    expect(screen.queryByText(/Track A/)).toBeNull();
+  });
 });
