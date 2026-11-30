@@ -1,4 +1,5 @@
-"""Slot 0 adapter: ffmpeg demux, audio normalisation and full-FPS frame extraction.
+"""Slot 0 adapter: ffmpeg demux, audio normalisation and frame extraction
+(every source frame, or sampled at a fixed rate and downscaled when configured).
 
 Satisfies ``coach.slots.Slot0Demuxer``. Audio is normalised to mono 16 kHz PCM. Frames are
 written at the source frame rate into a private temp dir (pixels stay in the adapter; callers
@@ -108,8 +109,14 @@ class FFmpegDemuxer:
         ffmpeg: str | None = None,
         ffprobe: str | None = None,
         require_video: bool = True,
+        sample_fps: float | None = None,
+        max_height: int | None = None,
     ) -> None:
+        """``sample_fps``/``max_height`` (both optional) make frame extraction sample at a fixed
+        rate and downscale, instead of writing every source frame at full size."""
         self._ffmpeg_cfg = ffmpeg
+        self.sample_fps = sample_fps if sample_fps and sample_fps > 0 else None
+        self.max_height = max_height if max_height and max_height > 0 else None
         self._ffprobe_cfg = ffprobe
         self.require_video = require_video
         self._tmp: tempfile.TemporaryDirectory | None = None
@@ -191,9 +198,17 @@ class FFmpegDemuxer:
         if info["has_video"]:
             fdir = root / "frames"
             fdir.mkdir()
+            filters: list[str] = []
+            if self.sample_fps:
+                filters.append(f"fps={self.sample_fps:g}")
+                fps = float(self.sample_fps)
+            if self.max_height:
+                filters.append(f"scale=-2:'min({self.max_height},ih)'")
+            vf = ["-vf", ",".join(filters)] if filters else []
+            timing = [] if self.sample_fps else ["-fps_mode", "passthrough"]
             r = self._run(
-                [ffmpeg, "-y", "-loglevel", "error", "-i", media_path, "-an",
-                 "-fps_mode", "passthrough", "-q:v", "2", str(fdir / "f%06d.jpg")]
+                [ffmpeg, "-y", "-loglevel", "error", "-i", media_path, "-an", *vf, *timing,
+                 "-q:v", "3", str(fdir / "f%06d.jpg")]
             )
             if r.returncode != 0:
                 raise MediaError(f"frame extraction failed: {r.stderr.strip()[:300]}")

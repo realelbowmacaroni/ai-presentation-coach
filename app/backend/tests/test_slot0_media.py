@@ -105,6 +105,29 @@ def test_demux_produces_wav_and_frames(tmp_path):
 
 
 @needs_ffmpeg
+def test_demux_samples_and_downscales_frames(tmp_path):
+    clip = tmp_path / "c.mp4"
+    _make_clip(clip, secs=2)
+    with FFmpegDemuxer(sample_fps=5, max_height=24) as d:
+        r = d.demux(str(clip))
+        assert r.frame_fps == pytest.approx(5.0)
+        assert len(r.frames) == pytest.approx(10, abs=1)
+        assert r.frames[1].t == pytest.approx(0.2)
+        import struct
+
+        data = d.frame_path(r.frames[0]).read_bytes()
+        # JPEG SOF0 marker: height is the 2 bytes after the precision byte
+        sof = data.index(b"\xff\xc0")
+        height = struct.unpack(">H", data[sof + 5 : sof + 7])[0]
+        assert height == 24
+
+
+def test_sampling_options_ignore_non_positive_values():
+    d = FFmpegDemuxer(sample_fps=0, max_height=-1)
+    assert d.sample_fps is None and d.max_height is None
+
+
+@needs_ffmpeg
 def test_no_audio_stream_raises(tmp_path):
     clip = tmp_path / "silent.mp4"
     _make_clip(clip, audio=False)
