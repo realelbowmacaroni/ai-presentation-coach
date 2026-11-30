@@ -21,6 +21,7 @@ import gc
 import re
 from collections.abc import Callable, Sequence
 from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
 from coach.slots import AudioClip, Transcript, Word
@@ -30,6 +31,15 @@ VERBATIM_ENGINE_MARKER = "crisperwhisper"
 SPECIAL_TOKEN_FLOOR = 50257  # ids at or above this are special/timestamp tokens
 WORD_SEPARATOR_TOKEN = 220
 REQUIRED_SAMPLE_RATE = 16000
+
+# Folder names the model installer (#86) writes under the models folder (``target`` in
+# ``app/config/models.yaml``), and the file that proves the weights are there.
+FASTER_WHISPER_DIR_PREFIX = "faster-whisper-"
+FASTER_WHISPER_WEIGHTS = "model.bin"
+CRISPER_DIR = "CrisperWhisper"
+CRISPER_WEIGHTS = "model.safetensors"
+
+_MODEL_CACHE: dict[tuple[Any, ...], Any] = {}
 
 MainBackend = Callable[[AudioClip], list[Word]]
 FillerBackend = Callable[[AudioClip, Sequence[Word]], list[Word]]
@@ -147,18 +157,59 @@ def _as_array(audio: AudioClip) -> Any:
     return np.asarray(audio.samples, dtype="float32")
 
 
+class ModelNotInstalledError(FileNotFoundError):
+    """A required ASR model is not in the models folder (message carries no local path)."""
+
+
+def local_model_dir(subfolder: str, weights_file: str, label: str) -> Path:
+    """Installed model folder under the models dir, or a clear installer-step error."""
+    from coach.models.download import resolve_models_dir
+
+    folder = resolve_models_dir() / subfolder
+    if not (folder / weights_file).is_file():
+        raise ModelNotInstalledError(
+            f"The {label} speech model is not installed. Run the model installer "
+            "(first-run model download) to install it, then try again."
+        )
+    return folder
+
+
+def _cached(key: tuple[Any, ...], load: Callable[[], Any]) -> Any:
+    if key not in _MODEL_CACHE:
+        _MODEL_CACHE[key] = load()
+    return _MODEL_CACHE[key]
+
+
+def clear_model_cache() -> None:
+    """Drop cached models (frees memory; used by tests)."""
+    _MODEL_CACHE.clear()
+    _free()
+
+
 def faster_whisper_words(audio: AudioClip, asr_cfg: dict[str, Any]) -> list[Word]:
     """Word timestamps from faster-whisper (numpy-array input, not a path)."""
     from faster_whisper import WhisperModel
 
     dev, ct = _device(asr_cfg)
     name = asr_cfg.get("model", "large-v3-turbo")
+    path = str(
+        local_model_dir(FASTER_WHISPER_DIR_PREFIX + name, FASTER_WHISPER_WEIGHTS, "faster-whisper")
+    )
+
+    def load(device: str, compute_type: str) -> Any:
+        return _cached(
+            ("fw", path, device, compute_type),
+            lambda: WhisperModel(
+                path, device=device, compute_type=compute_type, local_files_only=True
+            ),
+        )
+
     try:
-        model = WhisperModel(name, device=dev, compute_type=ct)
+        model = load(dev, ct)
     except Exception:
         if dev == "cpu":
             raise
-        model = WhisperModel(name, device="cpu", compute_type="int8")
+        model = load("cpu", "int8")
     try:
         segs, _ = model.transcribe(
             _as_array(audio),
@@ -174,7 +225,6 @@ def faster_whisper_words(audio: AudioClip, asr_cfg: dict[str, Any]) -> list[Word
                 if txt:
                     words.append(Word(txt, round(float(w.start), 3), round(float(w.end), 3)))
     finally:
-        del model
         _free()
     return words
 
@@ -184,15 +234,25 @@ def crisper_words(audio: AudioClip, model_id: str, main_words: Sequence[Word]) -
     import json
 
     import torch
-    from huggingface_hub import hf_hub_download
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
+    # model_id names the engine (guarded for M3); weights always come from the installed folder.
+    folder = local_model_dir(CRISPER_DIR, CRISPER_WEIGHTS, "CrisperWhisper")
+    path = str(folder)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = torch.float16 if dev == "cuda" else torch.float32
-    proc = WhisperProcessor.from_pretrained(model_id)
-    model = WhisperForConditionalGeneration.from_pretrained(model_id, dtype=dtype).to(dev)
+    proc = _cached(
+        ("cw-proc", path),
+        lambda: WhisperProcessor.from_pretrained(path, local_files_only=True),
+    )
+    model = _cached(
+        ("cw-model", path, dev),
+        lambda: WhisperForConditionalGeneration.from_pretrained(
+            path, dtype=dtype, local_files_only=True
+        ).to(dev),
+    )
     try:
-        with open(hf_hub_download(model_id, "tokenizer_config.json"), encoding="utf-8") as fh:
+        with open(folder / "tokenizer_config.json", encoding="utf-8") as fh:
             tok_cfg = json.load(fh)
         filler_ids = {
             int(k): v["content"]
@@ -230,7 +290,6 @@ def crisper_words(audio: AudioClip, model_id: str, main_words: Sequence[Word]) -
                 else:
                     out_words.append(Word(w, round(c0, 3), round(c0, 3)))
     finally:
-        del model
         _free()
     return out_words
 

@@ -1,10 +1,14 @@
 import importlib.util
 import os
+import sys
+import types
 
 import pytest
 
+from coach.analyzers import asr_local
 from coach.analyzers.asr_local import (
     LocalVerbatimASR,
+    ModelNotInstalledError,
     StockWhisperRejected,
     check_verbatim_engine,
     chunk_bounds,
@@ -103,3 +107,125 @@ def test_heavy_model_transcribes_sample_clip():
     print(f"words={len(t.words)} fillers={len(t.filler_words)}")
     assert t.words
     assert len(t.filler_words) == int(os.environ.get("COACH_SAMPLE_FILLERS", "8"))
+
+
+# ---------------------------------------------------------------- local model loading
+
+
+class _Stop(Exception):
+    pass
+
+
+@pytest.fixture
+def models_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("COACH_MODELS_DIR", str(tmp_path))
+    asr_local.clear_model_cache()
+    yield tmp_path
+    asr_local.clear_model_cache()
+
+
+def _install_fw(root):
+    d = root / "faster-whisper-large-v3-turbo"
+    d.mkdir()
+    (d / "model.bin").write_bytes(b"x")
+    return d
+
+
+def _install_crisper(root):
+    d = root / "CrisperWhisper"
+    d.mkdir()
+    (d / "model.safetensors").write_bytes(b"x")
+    (d / "tokenizer_config.json").write_text("{}", encoding="utf-8")
+    return d
+
+
+def _fake_fw(monkeypatch, calls):
+    class FakeModel:
+        def __init__(self, path, **kw):
+            calls.append((path, kw))
+
+        def transcribe(self, *a, **kw):
+            return iter(()), None
+
+    mod = types.ModuleType("faster_whisper")
+    mod.WhisperModel = FakeModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", mod)
+    np = types.ModuleType("numpy")
+    np.asarray = lambda x, dtype=None: x
+    monkeypatch.setitem(sys.modules, "numpy", np)
+
+
+def test_faster_whisper_loads_local_path_only_and_caches(models_dir, monkeypatch):
+    folder = _install_fw(models_dir)
+    calls = []
+    _fake_fw(monkeypatch, calls)
+    cfg = {"model": "large-v3-turbo", "device": "cpu"}
+    asr_local.faster_whisper_words(CLIP, cfg)
+    asr_local.faster_whisper_words(CLIP, cfg)
+    assert len(calls) == 1  # cached across clips
+    path, kw = calls[0]
+    assert path == str(folder)
+    assert kw["local_files_only"] is True
+
+
+def test_faster_whisper_missing_model_error_has_no_path(models_dir, monkeypatch):
+    _fake_fw(monkeypatch, [])
+    with pytest.raises(ModelNotInstalledError) as ei:
+        asr_local.faster_whisper_words(CLIP, {"model": "large-v3-turbo", "device": "cpu"})
+    msg = str(ei.value)
+    assert "installer" in msg
+    assert str(models_dir) not in msg
+    assert "\\" not in msg and "/" not in msg
+
+
+def _fake_hf(monkeypatch, calls):
+    class FakeProc:
+        tokenizer = None
+
+        @classmethod
+        def from_pretrained(cls, path, **kw):
+            calls.append(("proc", path, kw))
+            return lambda *a, **k: (_ for _ in ()).throw(_Stop())
+
+    class FakeModel:
+        @classmethod
+        def from_pretrained(cls, path, **kw):
+            calls.append(("model", path, kw))
+            return cls()
+
+        def to(self, dev):
+            return self
+
+    tr = types.ModuleType("transformers")
+    tr.WhisperProcessor = FakeProc
+    tr.WhisperForConditionalGeneration = FakeModel
+    monkeypatch.setitem(sys.modules, "transformers", tr)
+    torch = types.ModuleType("torch")
+    torch.cuda = types.SimpleNamespace(is_available=lambda: False, empty_cache=lambda: None)
+    torch.float16 = torch.float32 = "f"
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    np = types.ModuleType("numpy")
+    np.asarray = lambda x, dtype=None: [0.0] * 16000
+    monkeypatch.setitem(sys.modules, "numpy", np)
+
+
+def test_crisper_loads_local_path_only_and_caches(models_dir, monkeypatch):
+    folder = _install_crisper(models_dir)
+    calls = []
+    _fake_hf(monkeypatch, calls)
+    for _ in range(2):
+        with pytest.raises(_Stop):
+            asr_local.crisper_words(CLIP, "nyrahealth/CrisperWhisper", [])
+    assert [c[0] for c in calls] == ["proc", "model"]  # loaded once for two calls
+    for _, path, kw in calls:
+        assert path == str(folder)
+        assert kw["local_files_only"] is True
+
+
+def test_crisper_missing_model_error_has_no_path(models_dir, monkeypatch):
+    _fake_hf(monkeypatch, [])
+    with pytest.raises(ModelNotInstalledError) as ei:
+        asr_local.crisper_words(CLIP, "nyrahealth/CrisperWhisper", [])
+    msg = str(ei.value)
+    assert "installer" in msg
+    assert str(models_dir) not in msg
