@@ -2,7 +2,7 @@
 
 An honest, research-grounded speaking practice coach that turns a talk video into an **evidence-labeled practice profile — never a single overall grade** (`overall_score: null`). Built local-first with swappable model slots, transparent scientific caveats, and privacy by default.
 
-> **Status:** Architecture & Spec Review (`app/` is a placeholder pending sign-off — no application code built yet).
+> **Status:** Architecture & Spec Review. Phase 1 MVP code exists on the `dev-phase-1` branch (not yet on `main`) and is pre-release.
 
 ---
 
@@ -86,7 +86,7 @@ flowchart LR
 | [docs/specs/test-videos.md](docs/specs/test-videos.md) | Real-speaker smoke-test video links covering stages, cutouts, PiP webcams, screen-only talks, and companion PDFs. |
 | [docs/collaboration/LOCKS.md](docs/collaboration/LOCKS.md) | GitHub Issues collab-lock protocol and `self-* → dev → main → Release` workflow. |
 | [docs/architecture/interactive-explorer.html](docs/architecture/interactive-explorer.html) | Minimal-maintenance static HTML snapshot *(the Markdown docs above are the single source of truth)*. |
-| [app/README.md](app/README.md) | Planned application workspace layout (`Status: Pending Architecture Sign-Off`). |
+| [app/README.md](app/README.md) | Application workspace layout (`Status: Phase 1 MVP code on dev-phase-1, pre-release`). |
 | [AGENTS.md](AGENTS.md) · [docs/status.md](docs/status.md) | Mandatory repository guardrails and current project status log. |
 
 ---
@@ -121,7 +121,7 @@ ai-presentation-coach/
 │       ├── blockers.md                        # Open blockers & MVP vs. Thesis decisions
 │       └── test-videos.md                     # Real-speaker smoke-test video batch (links only)
 └── app/
-    └── README.md                              # Placeholder — Status: Pending Architecture Sign-Off
+    └── README.md                              # Layout of app/ (Phase 1 MVP code on dev-phase-1, pre-release)
 ```
 
 ---
