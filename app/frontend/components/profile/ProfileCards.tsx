@@ -9,13 +9,17 @@ export interface ProfileCardsProps {
   /** Caveat text by caveat key, supplied by the API. Never defined in the UI. */
   caveats?: Record<string, string>;
   durationS?: number;
-  /** Limit to these metric ids (e.g. the Track A deck card uses D1 and D2). */
+  /** Limit to these metric ids (e.g. the slides section uses the D metrics). */
   only?: string[];
   /** Exclude these metric ids. */
   omit?: string[];
+  /** Group headings, for a section that already has its own h2 (they then render as h3). */
+  groupLabels?: { measured: string; experimental: string };
 }
 
-export default function ProfileCards({ events, caveats = {}, durationS, only, omit }: ProfileCardsProps) {
+export default function ProfileCards({ events, caveats = {}, durationS, only, omit, groupLabels }: ProfileCardsProps) {
+  const Heading = groupLabels ? "h3" : "h2";
+  const sfx = groupLabels ? "-slides" : "";
   const cards = useMemo(
     () =>
       summarize(events, durationS).filter(
@@ -36,14 +40,14 @@ export default function ProfileCards({ events, caveats = {}, durationS, only, om
   return (
     <div className={styles.group}>
       {measured.length > 0 && (
-        <section aria-labelledby="profile-measured">
-          <h2 id="profile-measured">Measured</h2>
+        <section aria-labelledby={`profile-measured${sfx}`}>
+          <Heading id={`profile-measured${sfx}`}>{groupLabels?.measured ?? "Measured"}</Heading>
           {render(measured)}
         </section>
       )}
       {experimental.length > 0 && (
-        <section aria-labelledby="profile-experimental">
-          <h2 id="profile-experimental">Experimental</h2>
+        <section aria-labelledby={`profile-experimental${sfx}`}>
+          <Heading id={`profile-experimental${sfx}`}>{groupLabels?.experimental ?? "Experimental"}</Heading>
           <p className="muted">
             These measurements are less settled than the ones above. Read them as prompts for reflection.
           </p>

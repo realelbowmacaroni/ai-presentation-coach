@@ -188,11 +188,16 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
         />
       </section>
 
-      <section id="track-a" aria-labelledby="track-a-h">
-        <h2 id="track-a-h">Track A: static deck</h2>
+      <section id="slides" aria-labelledby="slides-h">
+        <h2 id="slides-h">Slides</h2>
         {isDeck ? (
           hasDeckEvents ? (
-            <ProfileCards events={report.events} caveats={caveats} only={DECK_METRICS} />
+            <ProfileCards
+              events={report.events}
+              caveats={caveats}
+              only={DECK_METRICS}
+              groupLabels={{ measured: "Measured on your slides", experimental: "Experimental slide measurements" }}
+            />
           ) : (
             <p className="muted">No slide measurements were reported for this deck.</p>
           )

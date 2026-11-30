@@ -50,7 +50,19 @@ function nums(evs: ProfileEvent[], key: string): number[] {
     .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
 }
 
+export const NOT_MEASURED = "Not measured";
+const notMeasured = (reason: string) => ({ headline: NOT_MEASURED, text: reason });
+
 function describe(metric: string, all: ProfileEvent[], durationS?: number): { headline: string; text: string } {
+  const out = describeValues(metric, all, durationS);
+  // A missing value is never shown as a dash inside a sentence.
+  if (out.headline.includes("–") || out.text.includes("–")) {
+    return notMeasured("This value could not be measured for this talk.");
+  }
+  return out;
+}
+
+function describeValues(metric: string, all: ProfileEvent[], durationS?: number): { headline: string; text: string } {
   // Whole-talk summary rows describe the metric; per-window counts use the timed events only.
   const timed = all.filter((e) => e.value?.kind !== "summary");
   const evs = timed.length ? timed : all;
@@ -118,6 +130,9 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
   const sum = all.find((e) => e.value?.kind === "summary")?.value ?? {};
   const pct = (v: unknown) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "–");
   if (metric === "S5") {
+    if (typeof sum.median_speech_dbfs !== "number") {
+      return notMeasured("No speech level could be measured, so loudness is not reported.");
+    }
     const flags = Array.isArray(sum.flags) ? (sum.flags as string[]) : [];
     const stretches = Array.isArray(sum.low_level_stretches) ? sum.low_level_stretches.length : 0;
     return {
@@ -130,6 +145,14 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     };
   }
   if (metric === "B3") {
+    if (typeof sum.facing_share !== "number") {
+      const noFace = typeof sum.no_face_share !== "number" || sum.no_face_share >= 0.995;
+      return notMeasured(
+        noFace
+          ? "No face was found in the sampled frames."
+          : "Too few sampled frames could be measured to say how often the head faced the camera.",
+      );
+    }
     return {
       headline: `${pct(sum.facing_share)} of the time facing the camera`,
       text: `When a face was visible, the head was turned toward the camera ${pct(sum.facing_share)} of the time. No face was visible in ${pct(sum.no_face_share)} of sampled frames. This is head direction only, not eye contact.`,
@@ -167,6 +190,7 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     }
   }
   if (metric === "D3") {
+    if (typeof sum.n_slides !== "number") return notMeasured("No slide timing could be measured for this talk.");
     return {
       headline: `${sum.n_slides ?? "–"} slides, typical ${sum.median_dwell_s ?? "–"} s each`,
       text: `Your typical slide stayed up about ${sum.median_dwell_s ?? "–"} s. The longest was slide ${sum.longest_slide ?? "–"} and the shortest slide ${sum.shortest_slide ?? "–"}, compared with your own typical slide.`,
