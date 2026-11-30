@@ -153,6 +153,25 @@ class LLMResult:
     params: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class CriteriaDraftRequest:
+    """Input for drafting yes/no criteria from the user's goal or rubric text."""
+
+    goal: str
+    max_items: int
+    max_chars_per_item: int
+
+
+@dataclass(frozen=True)
+class CriteriaDraft:
+    """Drafted criteria for the user to edit and approve, plus the pinned run parameters."""
+
+    criteria: tuple[str, ...]
+    model: str
+    prompt_version: str
+    params: dict = field(default_factory=dict)
+
+
 # ---------------------------------------------------------------- protocols
 
 
@@ -210,3 +229,8 @@ class SlotGLLM(Protocol):
     """Slot G: optional text LLM under the section 4.5 contract."""
 
     def run(self, request: LLMRequest) -> LLMResult: ...
+
+    def draft_criteria(self, request: CriteriaDraftRequest) -> CriteriaDraft:
+        """Turn the user's goal or rubric into atomic yes/no criteria for the user to
+        edit and approve. Never evaluates anything."""
+        ...

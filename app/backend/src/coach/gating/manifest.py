@@ -3,7 +3,7 @@
 Lists every metric family that was not assessed in this run, each with a
 plain-English reason. The reason copy lives in the config under
 ``copy.not_assessed`` (key -> text); this module only decides which keys apply.
-A copy template may use ``{metric}`` and ``{reason}`` placeholders.
+A copy template may use ``{metric}``, ``{reason}`` and ``{provider}`` placeholders.
 """
 
 from __future__ import annotations
@@ -24,10 +24,11 @@ NO_VIDEO = "no_video"
 FRAMING_SKIP_B1 = "framing_skip_b1"
 NO_PDF_TRACK_A = "no_pdf_track_a"
 NO_PDF_TRACK_B = "no_pdf_track_b"
-NO_SLIDE_TIMES = "no_slide_times"
 VOICE_ONLY_SLIDES = "voice_only_slides"
+SPEECH_ONLY_OVERRIDE = "speech_only_override"
+D2_AUTO_SYNC_UNAVAILABLE = "d2_auto_sync_unavailable"
 METRICS_ONLY_LLM_OFF = "metrics_only_llm_off"
-NO_LLM_KEY = "no_llm_key"
+LLM_NO_KEY = "llm_no_key"
 S3_UNAVAILABLE = "s3_unavailable"
 S3_DISCOURSE_MARKERS = "s3_discourse_markers"
 BLOCKED_DETECTOR = "blocked_detector"
@@ -42,6 +43,7 @@ class Exclusion:
     key: str
     metric: str | None = None
     reason: str | None = None
+    provider: str | None = None  # label of the AI provider, for ``{provider}`` in the copy
 
 
 @dataclass(frozen=True)
@@ -58,7 +60,9 @@ def _render(copy: Mapping[str, Any], ex: Exclusion) -> str:
     if not template:
         # No copy configured for this key: show the id so nothing is hidden.
         return " ".join(p for p in (ex.key, ex.metric, ex.reason) if p)
-    return str(template).format(metric=ex.metric or "", reason=ex.reason or "").strip()
+    return str(template).format(
+        metric=ex.metric or "", reason=ex.reason or "", provider=ex.provider or ""
+    ).strip()
 
 
 def manifest_entries(
@@ -67,6 +71,7 @@ def manifest_entries(
     has_video: bool = True,
     has_pdf: bool = True,
     voice_only: bool = False,
+    speech_only: bool = False,
     framing_ok: bool = True,
     framing_skip_reason: str | None = None,
     metrics_only: bool = False,
@@ -77,15 +82,19 @@ def manifest_entries(
     copy = ((config.get("copy") or {}).get("not_assessed")) or {}
     items: list[Exclusion] = [Exclusion(k) for k in ALWAYS_EXCLUDED]
 
-    if not has_video:
-        items.append(Exclusion(NO_VIDEO, "B1"))
-    elif not framing_ok:
-        items.append(Exclusion(FRAMING_SKIP_B1, "B1", framing_skip_reason))
-    if voice_only:
-        items.append(Exclusion(VOICE_ONLY_SLIDES, "D1"))
-    elif not has_pdf:
-        items.append(Exclusion(NO_PDF_TRACK_A, "D1"))
-        items.append(Exclusion(NO_PDF_TRACK_B, "D2"))
+    if speech_only:
+        # Props / Demo / Mixed override: speech only, no visual grading.
+        items.append(Exclusion(SPEECH_ONLY_OVERRIDE))
+    else:
+        if not has_video:
+            items.append(Exclusion(NO_VIDEO, "B1"))
+        elif not framing_ok:
+            items.append(Exclusion(FRAMING_SKIP_B1, "B1", framing_skip_reason))
+        if voice_only:
+            items.append(Exclusion(VOICE_ONLY_SLIDES, "D1"))
+        elif not has_pdf:
+            items.append(Exclusion(NO_PDF_TRACK_A, "D1"))
+            items.append(Exclusion(NO_PDF_TRACK_B, "D2"))
     if metrics_only:
         items.append(Exclusion(METRICS_ONLY_LLM_OFF, "G"))
     if not s3_available:

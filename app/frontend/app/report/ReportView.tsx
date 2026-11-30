@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { ProfileCards } from "../../components/profile";
-import { STATUS_HELP, TIER_HELP } from "../../components/profile/ProfileCard";
+import { STATUS_LABEL, STATUS_PLAIN, TIER_LABEL, TIER_PLAIN } from "../../components/profile/ProfileCard";
 import { summarize } from "../../components/profile/summarize";
 import { Timeline, fmtTime } from "../../components/timeline";
 import { AI_TAG, inferDuration, manifestText } from "./payload";
@@ -105,20 +105,29 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
         </div>
       </section>
 
-      <details className={styles.howTo}>
+      <details className={styles.howTo} data-testid="legend">
         <summary>How to read this profile</summary>
         <p>
           Each measurement carries two badges. The first (E1 to E4) says how strong the research behind it is; the
-          second (M1 to M3) says whether this tool&apos;s measurement has been checked locally.
+          second (M1 to M3) says whether this tool&apos;s measurement has been checked locally. Each card says what was
+          measured in your talk, then what research says about it, then leaves the decision to you.
         </p>
         <ul>
-          {Object.values(TIER_HELP).map((t) => (
-            <li key={t}>{t}</li>
+          {["E1", "E2", "E3", "E4"].map((k) => (
+            <li key={k}>
+              {TIER_LABEL[k]} ({k}): {TIER_PLAIN[k]}
+            </li>
           ))}
-          {Object.values(STATUS_HELP).map((t) => (
-            <li key={t}>{t}</li>
+          {["M1", "M2"].map((k) => (
+            <li key={k}>
+              {STATUS_LABEL[k]} ({k}): {STATUS_PLAIN[k]}
+            </li>
           ))}
           <li>{M3_HELP}</li>
+          <li>
+            Measured: a direct count or timing from your recording. Experimental: an early measurement that is less
+            settled; treat it as a rough description, not a finding.
+          </li>
         </ul>
       </details>
 
@@ -144,11 +153,11 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
                     <span className={styles.tileBadges}>
                       <abbr
                         className={`badge ${t.experimental ? "badge-experimental" : "badge-measured"}`}
-                        title={TIER_HELP[t.tier] ?? t.tier}
+                        title={TIER_PLAIN[t.tier] ?? t.tier}
                       >
                         {t.tier}
                       </abbr>
-                      <abbr className="badge" title={STATUS_HELP[t.status] ?? t.status}>
+                      <abbr className="badge" title={STATUS_PLAIN[t.status] ?? t.status}>
                         {t.status}
                       </abbr>
                     </span>

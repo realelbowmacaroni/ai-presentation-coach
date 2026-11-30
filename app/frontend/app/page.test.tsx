@@ -27,4 +27,18 @@ describe("Home", () => {
     expect(report).toHaveAttribute("href", expect.stringMatching(/session=abc$/));
     expect(await screen.findByText("On")).toBeInTheDocument();
   });
+
+  it("explains M2 status in the badge legend", () => {
+    render(<Home />);
+    expect(screen.getByText("M2: implemented, not yet validated.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Badges in your report" })).toBeInTheDocument();
+  });
+
+  it("links to settings", () => {
+    render(<Home />);
+    expect(screen.getByRole("link", { name: /settings/i })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/settings\/?$/),
+    );
+  });
 });

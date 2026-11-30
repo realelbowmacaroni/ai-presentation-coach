@@ -24,6 +24,8 @@ export interface ReportPayload {
   observations: PayloadObservation[];
   ai_tag: string | null;
   what_we_did_not_assess: string[];
+  /** Caveat text by caveat key, served from the config. Empty if absent. */
+  caveats: Record<string, string>;
 }
 
 /**
@@ -49,6 +51,12 @@ export function parsePayload(raw: unknown): ReportPayload {
     });
   obj.observations = Array.isArray(obj.observations) ? obj.observations : [];
   obj.what_we_did_not_assess = Array.isArray(obj.what_we_did_not_assess) ? obj.what_we_did_not_assess : [];
+  const rawCaveats = obj.caveats;
+  const caveats: Record<string, string> = {};
+  if (typeof rawCaveats === "object" && rawCaveats !== null && !Array.isArray(rawCaveats)) {
+    for (const [k, v] of Object.entries(rawCaveats)) if (typeof v === "string") caveats[k] = v;
+  }
+  obj.caveats = caveats;
   return obj as unknown as ReportPayload;
 }
 

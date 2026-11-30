@@ -41,6 +41,7 @@ export function fmtTime(t: number): string {
 }
 
 const round = (n: number, dp = 1) => Math.round(n * 10 ** dp) / 10 ** dp;
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 function nums(evs: ProfileEvent[], key: string): number[] {
@@ -59,11 +60,14 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     if (w.length) {
       const lo = evs.find((e) => e.value?.wpm === Math.min(...w))!;
       const hi = evs.find((e) => e.value?.wpm === Math.max(...w))!;
+      const avg = `Your pace averaged ${round(mean(w))} words per minute`;
       return {
         headline: `${round(mean(w))} words per minute (mean)`,
         text:
-          `Your pace averaged ${round(mean(w))} words per minute across ${w.length} windows. ` +
-          `Slowest window: ${Math.min(...w)} at ${fmtTime(lo.t_start)}; fastest: ${Math.max(...w)} at ${fmtTime(hi.t_start)}.`,
+          w.length === 1
+            ? `${avg}; the talk was too short to compare parts of it.`
+            : `${avg} across ${plural(w.length, "window")}. ` +
+              `Slowest window: ${Math.min(...w)} at ${fmtTime(lo.t_start)}; fastest: ${Math.max(...w)} at ${fmtTime(hi.t_start)}.`,
       };
     }
   }
@@ -72,9 +76,9 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     const total = p.reduce((a, b) => a + b, 0);
     const rate = min ? ` (${round(p.length / min)} per minute)` : "";
     return {
-      headline: `${p.length} pauses`,
+      headline: plural(p.length, "pause"),
       text: p.length
-        ? `${p.length} pauses were detected${rate}; the longest lasted ${round(Math.max(...p), 2)} s and together they added up to ${round(total, 1)} s.`
+        ? `${plural(p.length, "pause")} ${p.length === 1 ? "was" : "were"} detected${rate}; the longest lasted ${round(Math.max(...p), 2)} s and together they added up to ${round(total, 1)} s.`
         : "No pauses were detected.",
     };
   }
@@ -87,8 +91,8 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     const parts = Object.entries(by).map(([w, n]) => `${w}: ${n}`).join(", ");
     const rate = min ? ` (${round(evs.length / min, 2)} per minute)` : "";
     return {
-      headline: `${evs.length} filler ${evs.length === 1 ? "word" : "words"}${min ? `, ${round(evs.length / min, 2)} per minute` : ""}`,
-      text: `${evs.length} filler ${evs.length === 1 ? "word was" : "words were"} counted${rate}. By word, ${parts}.`,
+      headline: `${plural(evs.length, "filler word")}${min ? `, ${round(evs.length / min, 2)} per minute` : ""}`,
+      text: `${plural(evs.length, "filler word")} ${evs.length === 1 ? "was" : "were"} counted${rate}. By word, ${parts}.`,
     };
   }
   if (metric === "B1") {
@@ -98,7 +102,7 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
         headline: `mean energy ${round(mean(e), 2)}`,
         text:
           `Hand and arm movement energy (relative to shoulder width) averaged ${round(mean(e), 2)} ` +
-          `across ${e.length} five-second bins, peaking at ${round(Math.max(...e), 2)}.`,
+          `across ${plural(e.length, "five-second bin")}, peaking at ${round(Math.max(...e), 2)}.`,
       };
     }
   }
@@ -107,7 +111,7 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     if (s.length) {
       return {
         headline: `SD ${round(mean(s), 2)} semitones`,
-        text: `Pitch varied with a standard deviation of about ${round(mean(s), 2)} semitones around your own median, across ${s.length} windows.`,
+        text: `Pitch varied with a standard deviation of about ${round(mean(s), 2)} semitones around your own median, across ${plural(s.length, "window")}.`,
       };
     }
   }

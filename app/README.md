@@ -1,6 +1,6 @@
 # Application Workspace (`app/`)
 
-> **Status: Pending Architecture Sign-Off** — No application code, configuration files, or tests have been built yet. Implementation begins only after architecture sign-off.
+> **Status: Pre-release.** Phase 1 MVP code exists on the `dev-phase-1` branch and is not yet on `main`.
 
 > **Navigation:** [README](../README.md) · [System Flow](../docs/architecture/system-flow.md) · [Grading & Data](../docs/architecture/grading-and-data.md) · [Research References](../docs/research/references.md) · [Blockers](../docs/specs/blockers.md) · [Test Videos](../docs/specs/test-videos.md) · [AGENTS](../AGENTS.md) · [Status](../docs/status.md)
 
@@ -14,11 +14,12 @@
 
 ---
 
-## Planned `app/` Layout
+## `app/` Layout (Phase 1, `dev-phase-1` branch)
 
-| Directory | Planned Responsibility |
+| Directory | Responsibility |
 | :--- | :--- |
-| `app/config/` | Externalized thresholds, §3.7 caveats, and talk-setting presets (`thresholds.yaml`, tracked by `config_hash` — Decision D5). |
-| `app/backend/` | FastAPI service, swappable slot interfaces (`Slot 0`–`Slot G`), canonical §4.3 event store (SQLite JSON → Postgres JSONB), §4.5 LLM validator, two-axis gating, and UI Privacy Firewall. |
-| `app/frontend/` | Zero-friction upload & consent screen, Metrics-Only toggle, evidence-labeled report (`overall_score: null`), clickable timeline, Claim–Delivery overlay, and `"What We Did Not Assess"` manifest. |
-| `app/eval/` | MVP real-speaker smoke-test harness and future Thesis/Capstone `V1–V5` validation suite. |
+| `app/config/` | Externalized thresholds and caveats (`thresholds.yaml`, tracked by `config_hash`, Decision D5) and the model manifest (`models.yaml`). |
+| `app/backend/` | FastAPI service with swappable slot interfaces, canonical event store, two-axis gating, and the UI Privacy Firewall. |
+| `app/frontend/` | Next.js static-export frontend: upload and consent, Metrics-Only toggle, evidence-labeled report (`overall_score: null`), and the `"What We Did Not Assess"` manifest. |
+| `app/eval/` | Smoke-test harness (`smoke.py`) and results folder. |
+| `app/packaging/` | Launcher, bundle, installer, and model installer scripts, plus release notes. |

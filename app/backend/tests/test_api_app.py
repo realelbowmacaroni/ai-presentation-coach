@@ -18,3 +18,15 @@ def test_analyzer_registry_resolves():
     from coach.analyzers import EVENT_BUILDERS, REGISTRY, load
 
     assert all(callable(load(n)) for n in (*REGISTRY, *EVENT_BUILDERS))
+
+def test_app_registers_criteria_draft_and_respects_saved_metrics_only(tmp_path):
+    store = ProviderKeyStore(KeyStore(tmp_path, use_keyring=False), "anthropic")
+    app = create_app(upload_dir=tmp_path / "up", static_dir=tmp_path / "none", key_store=store)
+    calls = []
+    app.state.llm_factory = lambda cfg: calls.append(cfg)  # would be Slot G; must stay unused
+    c = TestClient(app)
+    c.put("/api/settings", json={"keep_media_default": False, "metrics_only": True})
+    r = c.post("/api/criteria/draft", json={"goal": "Open with a question."})
+    assert r.status_code == 200
+    assert r.json()["available"] is False and r.json()["reason"] == "metrics_only"
+    assert calls == []

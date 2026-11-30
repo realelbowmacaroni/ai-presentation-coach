@@ -1,30 +1,18 @@
 import { ApiError } from "../../lib/api";
-import type { Settings } from "../../lib/api";
+import type { LlmProviderInfo, Settings } from "../../lib/api";
 
 /** GET /api/settings. The backend stores one key and only ever returns a masked tail. */
 export interface SettingsView extends Settings {
+  /** For the selected provider. */
   api_key_set: boolean;
   api_key_masked: string | null;
-  /** Which AI provider the key is for, or "codex_cli" (no key). Null until chosen. */
-  llm_provider?: string | null;
+  llm_providers?: LlmProviderInfo[];
 }
 
-/** PUT /api/settings. `api_key`: a string stores it, "" clears it, omitted leaves it. */
+/** PUT /api/settings. `api_key`: a string stores it, "" clears it, omitted leaves it. It is saved under `llm_provider`. */
 export interface SettingsUpdate extends Settings {
   api_key?: string;
-  llm_provider?: string;
 }
-
-/** Where the AI notes come from. The key belongs to the provider chosen here. */
-export const PROVIDER_CHOICES: { value: string; label: string }[] = [
-  { value: "openai", label: "OpenAI" },
-  { value: "anthropic", label: "Anthropic" },
-  { value: "gemini", label: "Gemini" },
-  { value: "openrouter", label: "OpenRouter" },
-  { value: "codex_cli", label: "Codex CLI (ChatGPT sign-in on this PC)" },
-];
-
-export const CODEX_CLI = "codex_cli";
 
 export interface SettingsApi {
   load: () => Promise<SettingsView>;
@@ -57,9 +45,4 @@ export function maskedHint(masked: string | null): string {
 
 export function hasAnyKey(view: SettingsView): boolean {
   return view.api_key_set;
-}
-
-/** Codex CLI needs no key, so the report can still carry AI notes without one. */
-export function usesCodexCli(view: SettingsView): boolean {
-  return view.llm_provider === CODEX_CLI;
 }

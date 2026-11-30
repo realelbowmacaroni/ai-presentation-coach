@@ -11,6 +11,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
+from coach.config import load_config
+from coach.gating.axes import caveat_key_for
 from coach.gating.firewall import FirewallError, project_for_ui
 
 router = APIRouter()
@@ -27,9 +29,27 @@ def build_report(request: Request, session_id: str) -> dict[str, Any]:
         projected = project_for_ui(state.result)
     except FirewallError:
         raise HTTPException(500, "Report could not be projected safely.") from None
-    return projected.model_dump(
+    payload = projected.model_dump(
         mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}}
     )
+    payload["caveats"] = _caveats_for(payload)
+    return payload
+
+
+def _caveats_for(payload: dict[str, Any]) -> dict[str, str]:
+    """Caveat texts (from the thresholds config) for the keys this payload uses.
+
+    Runs on the already-projected payload, so it never sees dropped events.
+    """
+    keys: set[str] = set()
+    for event in payload.get("events") or []:
+        key = caveat_key_for(event.get("metric", ""), event.get("caveat_key"))
+        if key:
+            keys.add(key)
+    if payload.get("observations") or payload.get("ai_tag"):
+        keys.add("ai_label")
+    texts = load_config()[0].get("caveats") or {}
+    return {k: texts[k] for k in sorted(keys) if isinstance(texts.get(k), str)}
 
 
 @router.get("/report/{run_id}")

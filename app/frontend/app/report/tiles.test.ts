@@ -54,7 +54,7 @@ describe("toTiles", () => {
     const tiles = toTiles(summarize(events, 60));
     expect(tiles.map((t) => t.metric)).toEqual(["S1", "S2", "B1"]);
     expect(tiles[0]).toMatchObject({ label: "Speaking pace", value: "110", unit: "words per minute", tier: "E4", status: "M2" });
-    expect(tiles[1]).toMatchObject({ value: "1", unit: "pauses" });
+    expect(tiles[1]).toMatchObject({ value: "1", unit: "pause" });
     expect(tiles[2]).toMatchObject({ value: "0.5", experimental: true });
     for (const t of tiles) expect(t.sub.length).toBeGreaterThan(0);
   });

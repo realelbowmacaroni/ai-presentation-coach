@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import IntakeForm from "./IntakeForm";
 import { ApiError } from "../../lib/api";
 
@@ -10,6 +10,8 @@ function upload(label: RegExp | string, file: File) {
   const input = screen.getByLabelText(label) as HTMLInputElement;
   fireEvent.change(input, { target: { files: [file] } });
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("IntakeForm", () => {
   it("infers no-deck without a PDF and deck with one", () => {
@@ -52,16 +54,10 @@ describe("IntakeForm", () => {
     expect(submit.mock.calls[0][0]).toMatchObject({ setting: "lab" });
   });
 
-  it("offers the Props / Demo / Mixed override only for no-deck talks and sends it", async () => {
-    const submit = vi.fn().mockResolvedValue({ session_id: "s1" });
-    const onDone = vi.fn();
-    render(<IntakeForm submit={submit} onDone={onDone} />);
-    upload(/Video file/, video());
+  it("offers the Props / Demo / Mixed override only for no-deck talks", () => {
+    render(<IntakeForm submit={vi.fn()} />);
     fireEvent.click(screen.getByLabelText("Demo"));
     expect(screen.getByLabelText("Demo")).toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
-    expect(submit.mock.calls[0][0]).toMatchObject({ talkType: "voice_only", visualAids: "demo" });
     upload(/Deck as PDF/, pdf());
     expect(screen.queryByLabelText("Demo")).toBeNull();
   });
@@ -72,7 +68,7 @@ describe("IntakeForm", () => {
     upload(/Video file/, video());
     fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
     await waitFor(() => expect(submit).toHaveBeenCalled());
-    expect(submit.mock.calls[0][0]).toMatchObject({ talkType: "voice_only", visualAids: null });
+    expect(submit.mock.calls[0][0]).toMatchObject({ talkType: "voice_only", deliveryOverride: null });
   });
 
   it("shows the PDF card, sends it as a deck talk, and can remove it again", async () => {
@@ -83,7 +79,7 @@ describe("IntakeForm", () => {
     expect(screen.getByTestId("pdf-card")).toHaveTextContent("deck.pdf");
     fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
     await waitFor(() => expect(submit).toHaveBeenCalled());
-    expect(submit.mock.calls[0][0]).toMatchObject({ talkType: "deck", visualAids: null });
+    expect(submit.mock.calls[0][0]).toMatchObject({ talkType: "deck", deliveryOverride: null });
     expect(submit.mock.calls[0][0].pdf.name).toBe("deck.pdf");
     fireEvent.click(screen.getByRole("button", { name: "Remove PDF" }));
     expect(screen.queryByTestId("pdf-card")).toBeNull();
@@ -100,6 +96,45 @@ describe("IntakeForm", () => {
     expect(list).not.toHaveTextContent(/No slide measures/);
     expect(list).toHaveTextContent(/Slides: words per slide/);
     expect(list).not.toHaveTextContent(/\b(good|bad|poor|grade|score)\b/i);
+  });
+
+  function stubFetch() {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ session_id: "s1" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("sends delivery_override=props through the real submitIntake", async () => {
+    const fetchMock = stubFetch();
+    const onDone = vi.fn();
+    render(<IntakeForm onDone={onDone} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByLabelText("Props"));
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    expect(form.get("delivery_override")).toBe("props");
+    expect(form.get("talk_type")).toBe("voice_only");
+    expect(form.has("slide_times")).toBe(false);
+  });
+
+  it("sends no delivery_override when a PDF is attached", async () => {
+    const fetchMock = stubFetch();
+    const onDone = vi.fn();
+    render(<IntakeForm onDone={onDone} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByLabelText("Props"));
+    upload(/Deck as PDF/, pdf());
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    expect(form.has("delivery_override")).toBe(false);
+    expect(form.get("talk_type")).toBe("deck");
   });
 
   it("shows a plain-language error with no technical detail when the upload fails", async () => {
@@ -141,5 +176,232 @@ describe("IntakeForm", () => {
     fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/Choose a video/);
     expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("sends the typed goal through the real submitIntake", async () => {
+    const fetchMock = stubFetch();
+    const onDone = vi.fn();
+    render(<IntakeForm onDone={onDone} />);
+    upload(/Video file/, video());
+    fireEvent.change(screen.getByLabelText("Goal or rubric (optional)"), {
+      target: { value: "Explain the method clearly" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    expect(form.get("goal")).toBe("Explain the method clearly");
+  });
+
+  it("sends no goal when the field is left blank", async () => {
+    const fetchMock = stubFetch();
+    const onDone = vi.fn();
+    render(<IntakeForm onDone={onDone} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    expect(form.has("goal")).toBe(false);
+  });
+
+  describe("rubric file", () => {
+    const rubricFile = () => new File(["r"], "rubric.md", { type: "text/markdown" });
+    const goalBox = () => screen.getByLabelText("Goal or rubric (optional)") as HTMLTextAreaElement;
+    const extractOk = (text: string) =>
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ text, chars: text.length }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+
+    it("has a multi-line goal textarea whose text is sent as goal", async () => {
+      const fetchMock = stubFetch();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      expect(goalBox().tagName).toBe("TEXTAREA");
+      upload(/Video file/, video());
+      fireEvent.change(goalBox(), { target: { value: "Line one\nLine two" } });
+      fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+      expect((fetchMock.mock.calls[0][1].body as FormData).get("goal")).toBe("Line one\nLine two");
+    });
+
+    it("labels the file input and accepts .txt, .md and .pdf", () => {
+      render(<IntakeForm submit={vi.fn()} />);
+      const input = screen.getByLabelText("Attach a rubric file (optional)") as HTMLInputElement;
+      expect(input.type).toBe("file");
+      expect(input.accept).toBe(".txt,.md,.pdf");
+    });
+
+    it("fills the empty textarea with the extracted text", async () => {
+      const fetchMock = extractOk("Be clear\nBe brief");
+      vi.stubGlobal("fetch", fetchMock);
+      render(<IntakeForm submit={vi.fn()} />);
+      upload("Attach a rubric file (optional)", rubricFile());
+      await waitFor(() => expect(goalBox().value).toBe("Be clear\nBe brief"));
+      expect(String(fetchMock.mock.calls[0][0])).toContain("/criteria/extract");
+      expect((fetchMock.mock.calls[0][1].body as FormData).get("file")).toBeInstanceOf(File);
+      expect(screen.getByText("Rubric text added. You can edit it.")).toHaveAttribute("aria-live", "polite");
+    });
+
+    it("shows the reading status and disables the input while it runs", async () => {
+      let release!: (r: Response) => void;
+      vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((res) => (release = res))));
+      render(<IntakeForm submit={vi.fn()} />);
+      upload("Attach a rubric file (optional)", rubricFile());
+      expect(await screen.findByText("Reading the file…")).toBeInTheDocument();
+      expect(screen.getByLabelText("Attach a rubric file (optional)")).toBeDisabled();
+      release(new Response(JSON.stringify({ text: "T", chars: 1 }), { status: 200 }));
+      await waitFor(() => expect(goalBox().value).toBe("T"));
+      expect(screen.getByLabelText("Attach a rubric file (optional)")).not.toBeDisabled();
+    });
+
+    it("shows the error message and keeps the goal when extraction fails", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "No readable text." }), { status: 422 })),
+      );
+      render(<IntakeForm submit={vi.fn()} />);
+      fireEvent.change(goalBox(), { target: { value: "My goal" } });
+      upload("Attach a rubric file (optional)", rubricFile());
+      expect(await screen.findByText("No readable text.")).toBeInTheDocument();
+      expect(goalBox().value).toBe("My goal");
+    });
+
+    it("replaces existing text only after the user confirms", async () => {
+      vi.stubGlobal("fetch", extractOk("From file"));
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+      render(<IntakeForm submit={vi.fn()} />);
+      fireEvent.change(goalBox(), { target: { value: "My goal" } });
+      upload("Attach a rubric file (optional)", rubricFile());
+      await waitFor(() => expect(goalBox().value).toBe("From file"));
+      expect(confirm).toHaveBeenCalledTimes(1);
+      confirm.mockRestore();
+    });
+
+    it("keeps existing text when the user declines the replace", async () => {
+      vi.stubGlobal("fetch", extractOk("From file"));
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      render(<IntakeForm submit={vi.fn()} />);
+      fireEvent.change(goalBox(), { target: { value: "My goal" } });
+      upload("Attach a rubric file (optional)", rubricFile());
+      await waitFor(() => expect(screen.getByText("Kept your current text.")).toBeInTheDocument());
+      expect(goalBox().value).toBe("My goal");
+      confirm.mockRestore();
+    });
+  });
+  describe("checklist", () => {
+    const draftBody = {
+      available: true,
+      criteria: ["Did I state the aim?", "Did I name the method?"],
+      ai_tag: "AI-assisted, unvalidated",
+      prompt_version: "v1",
+    };
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+
+    /** Routes the stubbed fetch by URL so the real draftCriteria and submitIntake both run. */
+    function stubRoutes(draft: unknown = draftBody) {
+      const fetchMock = vi.fn((url: string) =>
+        Promise.resolve(url.includes("/api/criteria/draft") ? json(draft) : json({ session_id: "s1" })),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    }
+    const intakeForm = (fetchMock: ReturnType<typeof vi.fn>) =>
+      fetchMock.mock.calls.find((c) => String(c[0]).includes("/api/intake"))![1].body as FormData;
+
+    async function draftIt() {
+      fireEvent.change(screen.getByLabelText("Goal or rubric (optional)"), { target: { value: "Explain the method" } });
+      fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+      await screen.findByLabelText("Checklist item 1");
+    }
+    async function submitIt(onDone: ReturnType<typeof vi.fn>) {
+      fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    }
+
+    it("disables Suggest checklist while the goal is empty", () => {
+      render(<IntakeForm submit={vi.fn()} />);
+      expect(screen.getByRole("button", { name: "Suggest checklist" })).toBeDisabled();
+    });
+
+    it("sends no approved_criteria when a draft was never approved", async () => {
+      const fetchMock = stubRoutes();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      upload(/Video file/, video());
+      await draftIt();
+      expect(screen.getByText("AI-assisted, unvalidated")).toBeInTheDocument();
+      expect(screen.getByTestId("criteria-state")).toHaveTextContent(/Not approved/);
+      await submitIt(onDone);
+      expect(intakeForm(fetchMock).has("approved_criteria")).toBe(false);
+    });
+
+    it("sends no approved_criteria when the checklist is skipped", async () => {
+      const fetchMock = stubRoutes();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      upload(/Video file/, video());
+      await submitIt(onDone);
+      expect(intakeForm(fetchMock).has("approved_criteria")).toBe(false);
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/api/criteria/draft"))).toBe(false);
+    });
+
+    it("sends exactly the approved trimmed list as JSON", async () => {
+      const fetchMock = stubRoutes();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      upload(/Video file/, video());
+      await draftIt();
+      fireEvent.change(screen.getByLabelText("Checklist item 2"), { target: { value: "  Did I name my method?  " } });
+      fireEvent.click(screen.getByRole("button", { name: "Approve checklist" }));
+      expect(screen.getByTestId("criteria-state")).toHaveTextContent(/^Approved\./);
+      await submitIt(onDone);
+      expect(JSON.parse(intakeForm(fetchMock).get("approved_criteria") as string)).toEqual([
+        "Did I state the aim?",
+        "Did I name my method?",
+      ]);
+    });
+
+    it.each(["edit", "add", "delete"])("clears the approval after a later %s", async (action) => {
+      const fetchMock = stubRoutes();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      upload(/Video file/, video());
+      await draftIt();
+      fireEvent.click(screen.getByRole("button", { name: "Approve checklist" }));
+      if (action === "edit") fireEvent.change(screen.getByLabelText("Checklist item 1"), { target: { value: "Changed" } });
+      if (action === "add") fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+      if (action === "delete") fireEvent.click(screen.getByRole("button", { name: "Delete checklist item 1" }));
+      expect(screen.getByTestId("criteria-state")).toHaveTextContent(/Not approved/);
+      await submitIt(onDone);
+      expect(intakeForm(fetchMock).has("approved_criteria")).toBe(false);
+    });
+
+    it("never calls the draft route in Metrics-Only mode and explains why", () => {
+      const fetchMock = stubRoutes();
+      render(<IntakeForm submit={vi.fn()} metricsOnly />);
+      expect(screen.getByTestId("criteria-metrics-only")).toHaveTextContent(/optional AI service/);
+      expect(screen.queryByRole("button", { name: "Suggest checklist" })).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("shows the server message when the route is unavailable", async () => {
+      stubRoutes({
+        available: false,
+        reason: "no_key",
+        message: "Checklist drafting needs the optional AI service, which is not set up.",
+        criteria: [],
+        ai_tag: "AI-assisted, unvalidated",
+      });
+      render(<IntakeForm submit={vi.fn()} />);
+      fireEvent.change(screen.getByLabelText("Goal or rubric (optional)"), { target: { value: "A goal" } });
+      fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+      expect(await screen.findByTestId("criteria-unavailable")).toHaveTextContent(
+        "Checklist drafting needs the optional AI service, which is not set up.",
+      );
+      expect(screen.queryByRole("button", { name: "Approve checklist" })).toBeNull();
+    });
   });
 });

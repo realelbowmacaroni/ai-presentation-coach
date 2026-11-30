@@ -7,9 +7,9 @@ COPY = {
     for k in (
         *m.ALWAYS_EXCLUDED, m.NO_VIDEO, m.FRAMING_SKIP_B1, m.NO_PDF_TRACK_A, m.NO_PDF_TRACK_B,
         m.VOICE_ONLY_SLIDES, m.METRICS_ONLY_LLM_OFF, m.S3_UNAVAILABLE,
-        m.S3_DISCOURSE_MARKERS,
+        m.S3_DISCOURSE_MARKERS, m.SPEECH_ONLY_OVERRIDE,
     )
-} | {m.BLOCKED_DETECTOR: "blocked {metric}", m.ANALYZER_FAILED: "{metric} failed: {reason}"}
+} | {m.D2_AUTO_SYNC_UNAVAILABLE: "d2 {metric} unavailable"} | {m.BLOCKED_DETECTOR: "blocked {metric}", m.ANALYZER_FAILED: "{metric} failed: {reason}"}
 CFG = {"copy": {"not_assessed": COPY}}
 
 
@@ -83,10 +83,49 @@ def test_real_config_has_copy_for_every_key():
     copy = cfg["copy"]["not_assessed"]
     keys = {
         *m.ALWAYS_EXCLUDED, m.NO_VIDEO, m.FRAMING_SKIP_B1,
-        m.NO_PDF_TRACK_A, m.NO_PDF_TRACK_B, m.NO_SLIDE_TIMES,
+        m.NO_PDF_TRACK_A, m.NO_PDF_TRACK_B,
         m.VOICE_ONLY_SLIDES, m.METRICS_ONLY_LLM_OFF, m.S3_UNAVAILABLE,
         m.BLOCKED_DETECTOR, m.ANALYZER_FAILED, m.S3_DISCOURSE_MARKERS,
     }
     assert keys <= set(copy)
     out = build_manifest(cfg, metrics_only=True, framing_ok=False, framing_skip_reason="r")
     assert out and not any(k in line for line in out for k in keys)
+
+
+SLIDE_B1_KEYS = {
+    m.NO_VIDEO, m.FRAMING_SKIP_B1, m.VOICE_ONLY_SLIDES, m.NO_PDF_TRACK_A, m.NO_PDF_TRACK_B,
+}
+
+
+def test_speech_only_override_line_and_no_visual_lines():
+    ctx = {
+        "speech_only": True, "has_video": False, "framing_ok": False,
+        "voice_only": True, "has_pdf": False,
+    }
+    k = keys(**ctx)
+    assert m.SPEECH_ONLY_OVERRIDE in k
+    assert not (SLIDE_B1_KEYS & k)
+    out = build_manifest(CFG, **ctx)
+    assert "copy:speech_only_override" in out
+    assert not any(f"copy:{x}" in out for x in SLIDE_B1_KEYS)
+    # Without the override the visual lines return and the override line is absent.
+    k2 = keys(has_video=False, has_pdf=False)
+    assert m.SPEECH_ONLY_OVERRIDE not in k2 and {m.NO_VIDEO, m.NO_PDF_TRACK_A} <= k2
+
+
+def test_d2_auto_sync_unavailable_renders_configured_copy():
+    cfg, _ = load_config()
+    out = build_manifest(cfg, exclusions=[Exclusion(m.D2_AUTO_SYNC_UNAVAILABLE, "D2")])
+    line = next(x for x in out if "automatic slide sync" in x)
+    assert "D2" in line
+    assert "type" not in line.lower() and "enter" not in line.lower()
+
+
+def test_new_copy_has_no_judgement_or_manual_timestamp_wording():
+    cfg, _ = load_config()
+    copy = cfg["copy"]["not_assessed"]
+    for key in (m.SPEECH_ONLY_OVERRIDE, m.D2_AUTO_SYNC_UNAVAILABLE, "slide_dwell_time"):
+        text = copy[key].lower()
+        for banned in ("good", "bad", "poor", "aim for", "type in", "enter"):
+            assert banned not in text, (key, banned)
+    assert cfg["intake"]["goal_max_chars"] == 8000

@@ -9,7 +9,7 @@ the best path that does not use one of its slides. Below the configured minimum,
 no spans are returned and ``last_result.exclusion_key`` names the manifest
 exclusion, so a guess is never presented as a measurement.
 
-Typed times always win. The per-window drift array (``SyncResult.drift``) is a
+There are no typed slide times: sync is always automatic. The per-window drift array (``SyncResult.drift``) is a
 sync helper only (D4): it is never a speaker metric and never reaches a report.
 All tunables come from the config mapping (``D2.min_word_len`` and the
 ``slide_sync`` section); nothing is hard-coded here.
@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from coach.analyzers.slides_pdf import TypedTimeSync, content_words, reading_overlap, words_in
+from coach.analyzers.slides_pdf import content_words, reading_overlap, words_in
 from coach.slots import SlideDeck, SlideSpan, SlideSync, Transcript, Word
 
 NEG = float("-inf")
@@ -85,11 +85,9 @@ class AutoTimeSync:
     def __init__(
         self,
         cfg: dict[str, Any],
-        slide_times: Sequence[float] | None = None,
         duration_s: float | None = None,
     ) -> None:
         self.cfg = cfg
-        self.slide_times = [float(t) for t in slide_times or ()]
         self.duration_s = None if duration_s is None else float(duration_s)
         self.min_len = int((cfg.get("D2") or {})["min_word_len"])
         sc = cfg["slide_sync"]
@@ -99,15 +97,11 @@ class AutoTimeSync:
         self.skip_penalty = float(sc["skip_penalty"])
         self.last_result = SyncResult(mode="skipped", exclusion_key=EXCLUSION_KEY)
 
-    def for_run(self, slide_times: Sequence[float] | None, duration_s: float) -> AutoTimeSync:
-        """A copy bound to one run's typed slide times (if any) and duration."""
-        return AutoTimeSync(self.cfg, slide_times, duration_s)
+    def for_run(self, duration_s: float) -> AutoTimeSync:
+        """A copy bound to one run's duration."""
+        return AutoTimeSync(self.cfg, duration_s)
 
     def sync(self, deck: SlideDeck, transcript: Transcript) -> SlideSync:
-        if self.slide_times:  # typed times always win
-            typed = TypedTimeSync(self.slide_times, self.duration_s or 0.0, self.cfg)
-            self.last_result = SyncResult(mode="typed", confidence=1.0)
-            return typed.sync(deck, transcript)
         self.last_result, spans = self._auto(deck, transcript)
         return SlideSync(spans=spans)
 

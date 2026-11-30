@@ -175,7 +175,8 @@ button.primary {
 }
 
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: var(--fg);
   background: var(--surface);

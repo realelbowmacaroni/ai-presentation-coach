@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
+import AiExplainer from "../../components/AiExplainer";
 import { postConsent } from "./copy";
 import type { ConsentChoice, ConsentCopy } from "./copy";
 import styles from "./consent.module.css";
@@ -49,15 +50,19 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
         <label className={styles.row}>
           <input
             type="checkbox"
+            id="metrics-only-cb"
+            aria-labelledby="metrics-only-label"
             name="metrics_only"
             aria-label={copy.metricsOnlyLabel}
             checked={metricsOnly}
             onChange={(e) => setMetricsOnly(e.target.checked)}
           />
-          <span>{copy.metricsOnlyLabel}</span>
+          <span id="metrics-only-label">{copy.metricsOnlyLabel}</span>
         </label>
         <p className="muted">{copy.metricsOnlyDetail}</p>
       </section>
+
+      <AiExplainer />
 
       <section className="card" aria-labelledby="delete-h">
         <h2 id="delete-h">Storage</h2>
@@ -76,12 +81,14 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
       <label className={`${styles.row} ${styles.ack}`}>
         <input
           type="checkbox"
+          id="acknowledge-cb"
+          aria-labelledby="acknowledge-label"
           name="acknowledge"
           aria-label={copy.acknowledge}
           checked={acknowledged}
           onChange={(e) => setAcknowledged(e.target.checked)}
         />
-        <span>{copy.acknowledge}</span>
+        <span id="acknowledge-label">{copy.acknowledge}</span>
       </label>
 
       <div>

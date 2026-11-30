@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { STATUS_HELP, TIER_HELP } from "../components/profile/ProfileCard";
 import styles from "./home.module.css";
 
 interface PastReport {
@@ -145,6 +146,20 @@ export default function Home() {
           </section>
         </div>
       </div>
+
+      <section className={`${styles.card} ${styles.badges}`} aria-labelledby="badges-h">
+        <h2 id="badges-h">Badges in your report</h2>
+        <p>
+          Each measurement shows its research evidence tier (E1 to E4) and its local measurement
+          status. Every measurement in this version has status M2. Hover a badge for its meaning.
+        </p>
+        <ul className={styles.labels}>
+          {["E1", "E2", "E3", "E4"].map((tier) => (
+            <li key={tier}>{TIER_HELP[tier]}</li>
+          ))}
+          <li>{STATUS_HELP.M2}</li>
+        </ul>
+      </section>
 
       <p className={styles.reassure}>
         A practice profile describes what happened. There is no overall score.

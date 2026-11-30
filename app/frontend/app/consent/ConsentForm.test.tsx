@@ -1,12 +1,28 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import ConsentForm from "./ConsentForm";
 import { FALLBACK_COPY, loadCopy } from "./copy";
 
 const continueBtn = () => screen.getByRole("button", { name: "Continue" });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("ConsentForm", () => {
-  it("gives both checkboxes accessible names", () => {
+  it("includes the AI explainer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({ title: "What the AI does", lines: ["A line."], provider: "gemini", provider_label: "Google Gemini", provider_line: "", key_set: false }),
+          { status: 200 },
+        ),
+      ),
+    );
+    render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn()} />);
+    expect(await screen.findByTestId("ai-explainer")).toBeInTheDocument();
+  });
+
+  it("gives each checkbox an accessible name from its visible label", () => {
     render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn()} />);
     expect(screen.getByRole("checkbox", { name: FALLBACK_COPY.metricsOnlyLabel })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: FALLBACK_COPY.acknowledge })).toBeInTheDocument();
@@ -46,6 +62,13 @@ describe("ConsentForm", () => {
     for (const ban of FALLBACK_COPY.bans) expect(screen.getByText(ban)).toBeInTheDocument();
     const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/\b(improve|better speaker|reduce|fewer fillers)\b/i);
+  });
+
+  it("says reports stay only until the app closes and names the real save buttons", () => {
+    expect(FALLBACK_COPY.autoDelete).not.toMatch(/until you delete the session/i);
+    expect(FALLBACK_COPY.autoDelete).toContain("only until you close the app");
+    expect(FALLBACK_COPY.autoDelete).toContain("Save as PDF");
+    expect(FALLBACK_COPY.autoDelete).toContain("Download JSON");
   });
 
   it("shows an error when saving fails", async () => {

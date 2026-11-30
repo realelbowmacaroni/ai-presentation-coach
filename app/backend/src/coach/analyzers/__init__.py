@@ -16,7 +16,6 @@ REGISTRY: dict[str, str] = {
     "slot_d_pose": "coach.analyzers.pose_frames:FramePose",
     "slot_d_landmarker": "coach.analyzers.gesture:MediaPipeLandmarker",
     "slot_e1_slides": "coach.analyzers.slides_pdf:PdfSlides",
-    "slot_e2_sync": "coach.analyzers.slides_pdf:TypedTimeSync",
     "slot_g_llm": "coach.analyzers.llm_byok:ByokLLM",
 }
 
