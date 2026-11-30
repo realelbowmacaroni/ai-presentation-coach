@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ProfileCards } from "../../components/profile";
+import { STATUS_HELP, TIER_HELP } from "../../components/profile/ProfileCard";
 import { Timeline, fmtTime } from "../../components/timeline";
 import { AI_TAG, inferDuration, manifestText } from "./payload";
 import type { ReportPayload } from "./payload";
@@ -54,6 +55,23 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
         <p className="note">
           <strong>This is a practice profile, not a grade. There is no overall score.</strong>
         </p>
+        <aside className={styles.legend} aria-labelledby="legend-h" data-testid="legend">
+          <h2 id="legend-h">How to read this profile</h2>
+          <p>
+            Each card carries a small code for the kind of research behind it and for how far we have
+            checked the measurement.
+          </p>
+          <ul>
+            {["E1", "E2", "E3", "E4"].map((k) => (
+              <li key={k}>{TIER_HELP[k]}</li>
+            ))}
+            <li>{STATUS_HELP.M2}</li>
+            <li>
+              Experimental cards are less settled than Measured ones: treat them as a rough
+              description, not a finding.
+            </li>
+          </ul>
+        </aside>
         <dl className={styles.facts}>
           <dt>Talk type</dt>
           <dd>{isDeck ? "Deck" : "Voice-only"}</dd>

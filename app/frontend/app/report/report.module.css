@@ -65,6 +65,23 @@
   margin-top: 0.8rem;
 }
 
+.legend {
+  margin: 0.8rem 0;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 8px;
+}
+
+.legend h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1.05rem;
+}
+
+.legend ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+
 /* Save as PDF uses the browser's print dialog: print a clean, paper-friendly page. */
 @media print {
   .actions,
@@ -74,6 +91,10 @@
 
   .report {
     gap: 0.8rem;
+  }
+
+  .legend {
+    break-inside: avoid;
   }
 
   .report h2 {

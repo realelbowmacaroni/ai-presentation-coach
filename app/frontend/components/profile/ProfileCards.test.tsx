@@ -27,11 +27,19 @@ describe("ProfileCards", () => {
     expect(Object.keys(caveats).length).toBeGreaterThan(3);
   });
 
+  it("shows plain-language tier labels with the code kept", () => {
+    const { container } = render(<ProfileCards events={events} caveats={caveats} />);
+    const tiers = Array.from(container.querySelectorAll("abbr[title^='E']")).map((a) => a.textContent ?? "");
+    expect(tiers.length).toBeGreaterThan(0);
+    for (const t of tiers) expect(t).toMatch(/ · E[1-4]$/);
+  });
+
   it("shows an M2 badge on every card", () => {
     const { container } = render(<ProfileCards events={events} caveats={caveats} durationS={216.72} />);
     const cards = container.querySelectorAll("article");
     expect(cards.length).toBeGreaterThanOrEqual(4);
     for (const card of Array.from(cards)) {
+      expect(within(card as HTMLElement).getByTestId("status-badge")).toHaveTextContent("Not yet checked against human raters");
       expect(within(card as HTMLElement).getByTestId("status-badge")).toHaveTextContent("M2");
     }
   });
