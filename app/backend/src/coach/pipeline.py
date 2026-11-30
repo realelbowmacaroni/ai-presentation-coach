@@ -58,6 +58,8 @@ class Slots:
     transcriber: SlotABTranscriber | None = None
     prosody: SlotCProsody | None = None
     pose: SlotDPose | None = None
+    face: Any = None  # B3 head-orientation adapter (MediaPipe Face Landmarker)
+    b2: dict[str, Any] | None = None  # Slot F provider settings for B2 (provider, model, key)
     slides: SlotE1Slides | None = None
     sync: SlotE2Sync | None = None
     llm: SlotGLLM | None = None
@@ -245,6 +247,11 @@ def run_pipeline(
                 or []
             )
 
+        # -------- S5 loudness & audibility (same demuxed audio as Slot C)
+        from coach.analyzers import loudness
+
+        events += attempt("S5", lambda: loudness.loudness_events(demux.audio, config, cfg_hash)) or []
+
         # -------- Slot D framing gate + B1
         progress("gesture", 0.6)
         framing_ok, skip_reason = True, None
@@ -263,6 +270,42 @@ def run_pipeline(
                         or []
                     )
 
+        # -------- Slot F (B2): illustrative-gesture band on flagged clips; never in Metrics-Only
+        b1_events = [e for e in events if e.metric == "B1"]
+        if has_video and framing_ok and b1_events and slots.b2 and not inputs.metrics_only:
+            from coach.analyzers import illustrators
+            from coach.slots import ClipRef
+
+            def run_b2() -> list[Event]:
+                src = illustrators.VideoFrameSource(inputs.media_path)
+                off = inputs.t_start_offset_s
+                words = transcript.words if transcript is not None else ()
+                try:
+                    clf = illustrators.IllustratorClassifier(
+                        slots.b2["provider"],
+                        slots.b2["model"],
+                        frame_source=lambda t, px: src(t + off, px),
+                        passage_source=lambda a, b: illustrators.passage_for(words, ClipRef(a, b)),
+                        api_key=slots.b2.get("key"),
+                        consent=True,  # intake requires consent before any upload is processed
+                        params=illustrators.B2Params.from_config(config),
+                    )
+                    return illustrators.analyze(b1_events, clf, config, cfg_hash, dur)
+                finally:
+                    src.close()
+
+            events += attempt("B2", run_b2) or []
+
+        # -------- Slot D head orientation (B3): facing the camera, not gaze; no identity
+        if has_video and slots.face is not None:
+            from coach.analyzers import facing
+
+            samples = attempt("B3", lambda: slots.face.track(demux.frames))
+            if samples is not None:
+                events += attempt("B3", lambda: facing.analyze_samples(samples, config, cfg_hash)) or []
+        elif has_video:
+            unavailable("B3")
+
         # -------- Slots E1 / E2 slides
         progress("slides", 0.75)
         voice_only = inputs.talk_type == "voice_only"
@@ -275,6 +318,15 @@ def run_pipeline(
                 deck = attempt("D1", lambda: slots.slides.analyze(str(inputs.pdf_path)))
             if deck is not None:
                 events += attempt("D1", lambda: slide_events(deck, dur, config, cfg_hash)) or []
+                from coach.analyzers import assertion_evidence as ae
+
+                ae_res = attempt(
+                    "D1b", lambda: ae.analyze_assertion_evidence(inputs.pdf_path, config, cfg_hash)
+                )
+                if ae_res is not None:
+                    events += list(ae_res.events)
+                    if ae_res.exclusion is not None:
+                        exclusions.append(ae_res.exclusion)
                 if slots.sync is None:
                     unavailable("D2")
                 elif transcript is not None:
@@ -283,11 +335,22 @@ def run_pipeline(
                     typed = hasattr(syncer, "for_run")
                     if typed:
                         syncer = syncer.for_run(times, dur)
-                    if inputs.slide_times or not typed:
+                    # Typed times win; otherwise an automatic syncer (Track B) estimates them.
+                    auto = hasattr(syncer, "last_result")
+                    if inputs.slide_times or not typed or auto:
                         sync = attempt("D2", lambda: syncer.sync(deck, transcript))
-                        if sync is not None:
-                            slide_spans = sync.spans
+                        if sync is not None and sync.spans:
+                            slide_spans = sync.spans  # D4 drift stays inside the syncer
                             events += overlap_events(sync.spans, config, cfg_hash)
+                            from coach.analyzers import slide_dwell
+
+                            starts = [float(s.t_start) for s in sync.spans]
+                            events += (
+                                attempt("D3", lambda: slide_dwell.dwell_events(starts, dur, config, cfg_hash))
+                                or []
+                            )
+                        elif auto and getattr(syncer.last_result, "exclusion_key", None):
+                            exclusions.append(mf.Exclusion(syncer.last_result.exclusion_key, "D2"))
                     else:
                         exclusions.append(mf.Exclusion(mf.NO_SLIDE_TIMES, "D2"))
 
@@ -393,6 +456,18 @@ def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowR
 # ------------------------------------------------------------- API entry point
 
 
+class _FaceFrames:
+    """Binds the face landmarker to the demuxer's sampled frames (same frames as B1)."""
+
+    def __init__(self, landmarker: Any, frame_path: Callable[[Any], Any]) -> None:
+        self.landmarker, self.frame_path = landmarker, frame_path
+
+    def track(self, frames: tuple[Any, ...]) -> Any:
+        from coach.analyzers.pose_frames import load_rgb
+
+        return self.landmarker.track(frames, load_image=lambda f: load_rgb(self.frame_path(f)))
+
+
 def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
     """Real slot adapters. A missing or unbuildable adapter is left ``None`` and
     shows up in the manifest."""
@@ -412,10 +487,19 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
         landmarker = gesture.MediaPipeLandmarker(cfg=config)
         slots.pose = FramePose(landmarker, demuxer.frame_path, config)
     with contextlib.suppress(Exception):
+        from coach.analyzers.facing import MediaPipeFaceLandmarker
+
+        face = MediaPipeFaceLandmarker(cfg=config)
+        slots.face = _FaceFrames(face, demuxer.frame_path)
+    with contextlib.suppress(Exception):
         from coach.analyzers.slides_pdf import PdfSlides, TypedTimeSync
 
         slots.slides = PdfSlides()
         slots.sync = TypedTimeSync(None, 0.0, config)
+        with contextlib.suppress(Exception):
+            from coach.analyzers.slide_sync import AutoTimeSync
+
+            slots.sync = AutoTimeSync(config)  # typed times still win inside AutoTimeSync
     if not metrics_only:
         with contextlib.suppress(Exception):
             from coach.analyzers.llm_byok import ByokLLM
@@ -432,6 +516,15 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
                 params = {
                     k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section
                 }
+                with contextlib.suppress(Exception):
+                    from coach.analyzers import illustrators as _il
+
+                    if provider in _il.PROVIDERS:
+                        slots.b2 = {
+                            "provider": provider,
+                            "model": str((config.get("B2") or {}).get("model") or section.get("model", "")),
+                            "key": key,
+                        }
                 slots.llm = ByokLLM(
                     provider,
                     str(section.get("model", "")),

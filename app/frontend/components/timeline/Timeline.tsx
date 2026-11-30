@@ -38,7 +38,7 @@ export default function Timeline({ events, durationS, onSeek, currentTime }: Tim
     return [...known, ...other].map((metric) => {
       const list = by.get(metric) ?? [];
       const mags = list.map(magnitude).filter((m): m is number => m !== null);
-      const isWindow = list.length > 1 && list.every((e) => e.value?.kind === "window");
+      const isWindow = metric !== "D3" && list.length > 1 && list.every((e) => e.value?.kind === "window");
       return { metric, list, lo: Math.min(...mags), hi: Math.max(...mags), isWindow };
     });
   }, [events]);

@@ -15,7 +15,7 @@ export interface ReportViewProps {
   mediaUrl?: string;
 }
 
-const DECK_METRICS = ["D1", "D2"];
+const DECK_METRICS = ["D1", "D2", "D3", "D1b"];
 
 /** Save the firewall-projected payload the page already shows (no shadow ratings, no M3). */
 function downloadJson(report: ReportPayload) {
