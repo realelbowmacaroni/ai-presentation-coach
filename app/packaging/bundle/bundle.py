@@ -163,7 +163,8 @@ def pip_commands(pins: dict, wheel_dir: Path, site_packages: Path, backend: Path
     lock = HERE / be["lock_file"]
     if lock.exists():
         cmds.append(base + ["install", *target, *plat, "--no-deps", "-r", str(lock)])
-        cmds.append(base + ["install", *target, "--no-deps", "--find-links", str(wheel_dir), "coach"])
+        # --no-index: an unrelated PyPI project is also named "coach" and would outrank our wheel.
+        cmds.append(base + ["install", *target, "--no-deps", "--no-index", "--find-links", str(wheel_dir), "coach"])
     else:
         cmds.append(base + ["install", *target, *plat, "--find-links", str(wheel_dir), spec])
     ui = pins.get("launcher") or {}

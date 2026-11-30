@@ -79,8 +79,25 @@ A mismatch deletes the file and fails the build.
 
 ### Backend dependency lock
 
-If `app/packaging/bundle/requirements.lock` exists the build installs it with
-`--no-deps` and then the `coach` wheel. Without it, pip resolves
+`app/packaging/bundle/requirements.lock` is committed. The build installs it with
+`--no-deps` and hash checking, then the `coach` wheel. Without it, pip resolves
 `coach[pdf,keyring,speech,vision]` at build time (unlocked) and the manifest
-records what was installed. Generate a lock on a build machine and commit it.
-PyTorch is not installed by this script.
+records what was installed.
+
+Regenerate it from the repo root with pip's resolver (scratch folder outside the repo):
+
+```
+python -m pip install --dry-run --ignore-installed --quiet --report <scratch>/report.json \
+  --platform win_amd64 --python-version 3.12 --implementation cp --abi cp312 \
+  --only-binary=:all: --target <scratch>/t "./app/backend[pdf,keyring,speech,vision]"
+```
+
+Then write one `name==version` plus `--hash=sha256:...` entry per resolved
+distribution except `coach`, sorted by name.
+
+The lock pins exactly one OpenCV distribution, `opencv-contrib-python`, which
+mediapipe requires. Never add `opencv-python-headless` (or `opencv-python`)
+alongside it: they all provide `cv2` and clash.
+
+PyTorch is installed only as the existing dependency of accelerate/transformers
+(speech extra, CrisperWhisper); this script does not add it separately.

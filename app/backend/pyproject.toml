@@ -49,7 +49,7 @@ audio = [
 vision = [
     "numpy>=1.26",
     "mediapipe>=0.10.14",
-    "opencv-python-headless>=4.9",
+    "opencv-contrib-python>=4.9",
 ]
 pdf = [
     "pymupdf>=1.24",
