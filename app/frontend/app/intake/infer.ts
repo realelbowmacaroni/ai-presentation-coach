@@ -32,3 +32,26 @@ export function parseStartOffset(text: string): number | null {
   if (min >= 60 || sec >= 60) return null;
   return h * 3600 + min * 60 + sec;
 }
+
+/** Human-readable file size, e.g. "214 MB". */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let v = bytes / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v >= 10 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}
+
+/** What the profile will describe for these inputs. Descriptive only, no targets. */
+export function profileIncludes(hasPdf: boolean): string[] {
+  return [
+    "Pace, pauses, pitch and loudness",
+    "Filler words, gesture and facing the camera (experimental)",
+    hasPdf ? "Slides: words per slide and how much of each slide you speak to, from your PDF" : "Not slides: no PDF attached",
+  ];
+}
