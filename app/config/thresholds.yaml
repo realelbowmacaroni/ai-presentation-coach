@@ -72,7 +72,7 @@ caveats:
   pause_descriptive: "Pauses are shown as they happened. There is no research-backed rule for how many pauses there are or how long they last."
   pitch_prosody: "Pitch variation was one of the voice features that helped predict TED talk ratings (correlational evidence). Whether more variation suits this talk is your call."
   slide_density: "Research on learning (Mayer's multimedia principles) suggests that dense slides compete with speech for attention. That research measured learning, not persuasion. Whether it matters for your audience is your call."
-  filler_experimental: "Experimental. Filler counts depend heavily on the speech engine; this one has not yet been checked against hand-labelled recordings. Research does not show a clear effect of fillers on how talks are rated. Whether to work on them is your call."
+  filler_experimental: "Experimental. Filler counts depend heavily on the speech engine. This one has only been compared with one listener's hand count on two short recordings, which is not a validation. Research does not show a clear effect of fillers on how talks are rated. Whether to work on them is your call."
   gesture_descriptive: "Experimental. Shows when your hands moved, not whether gestures were effective. Detection can fail with podiums, low light or side angles."
   slide_reading: "Experimental. Research on learning (Mayer's redundancy principle) suggests reading slide text aloud word for word can hurt learning. It measured learning, not persuasion, and some overlap is normal. Whether it matters for your audience is your call."
   ai_label: "AI-written, unvalidated."
