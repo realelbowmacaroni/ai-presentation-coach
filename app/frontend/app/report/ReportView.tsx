@@ -17,6 +17,17 @@ export interface ReportViewProps {
 
 const DECK_METRICS = ["D1", "D2"];
 
+/** Save the firewall-projected payload the page already shows (no shadow ratings, no M3). */
+function downloadJson(report: ReportPayload) {
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `practice-profile-${report.session_id ?? "session"}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function ReportView({ report, caveats, mediaUrl }: ReportViewProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [mediaOk, setMediaOk] = useState(!!mediaUrl);
@@ -51,6 +62,14 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
           <dt>Pipeline version</dt>
           <dd>{report.pipeline_version}</dd>
         </dl>
+        <div className={styles.actions} data-print-hide>
+          <button type="button" onClick={() => window.print()}>
+            Save as PDF
+          </button>
+          <button type="button" onClick={() => downloadJson(report)}>
+            Download JSON
+          </button>
+        </div>
       </section>
 
       <section id="timeline-section" aria-labelledby="timeline-h">

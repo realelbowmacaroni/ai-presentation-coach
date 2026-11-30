@@ -50,3 +50,14 @@ describe("ReportView", () => {
     expect(() => parsePayload({ ...raw, overall_score: 3.5 })).toThrow();
   });
 });
+
+describe("ReportView actions", () => {
+  it("offers Save as PDF (print) and Download JSON", () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    render(<ReportView report={parsePayload(raw)} />);
+    screen.getByRole("button", { name: "Save as PDF" }).click();
+    expect(print).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Download JSON" })).toBeInTheDocument();
+    print.mockRestore();
+  });
+});

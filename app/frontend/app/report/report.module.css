@@ -57,3 +57,26 @@
 .notAssessed {
   border-left: 4px solid var(--accent);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+/* Save as PDF uses the browser's print dialog: print a clean, paper-friendly page. */
+@media print {
+  .actions,
+  .video {
+    display: none !important;
+  }
+
+  .report {
+    gap: 0.8rem;
+  }
+
+  .report h2 {
+    break-after: avoid-page;
+  }
+}
