@@ -3,13 +3,13 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ReportView from "./ReportView";
-import { loadReport } from "./payload";
+import { deleteSession, loadReport } from "./payload";
 import type { ReportPayload } from "./payload";
 
 function ReportLoader() {
   const id = useSearchParams().get("session");
   const [state, setState] = useState<
-    { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; report: ReportPayload }
+    { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; report: ReportPayload } | { kind: "deleted" }
   >({ kind: "loading" });
 
   useEffect(() => {
@@ -25,8 +25,18 @@ function ReportLoader() {
 
   if (!id) return <p className="muted">No session was chosen.</p>;
   if (state.kind === "loading") return <p className="muted">Loading report...</p>;
+  if (state.kind === "deleted") return <p role="status">This session was deleted from this computer.</p>;
   if (state.kind === "error") return <p role="alert">{state.message}</p>;
-  return <ReportView report={state.report} mediaUrl={`/api/session/${encodeURIComponent(id)}/media`} />;
+  return (
+    <ReportView
+      report={state.report}
+      mediaUrl={`/api/session/${encodeURIComponent(id)}/media`}
+      onDelete={async () => {
+        await deleteSession(id);
+        setState({ kind: "deleted" });
+      }}
+    />
+  );
 }
 
 export default function ReportPage() {

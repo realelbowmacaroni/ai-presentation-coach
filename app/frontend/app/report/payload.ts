@@ -60,6 +60,12 @@ export async function loadReport(sessionId: string): Promise<ReportPayload> {
   return parsePayload(await res.json());
 }
 
+/** Delete the stored report and any kept video for this session. */
+export async function deleteSession(sessionId: string): Promise<void> {
+  const res = await fetch(`${BASE}/api/session/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+  if (!res.ok) throw new ApiError("Delete request failed", res.status);
+}
+
 /** Session length: the latest end time among events and observations. */
 export function inferDuration(p: ReportPayload): number {
   const ends = [...p.events.map((e) => e.t_end), ...p.observations.map((o) => o.t_end)];
