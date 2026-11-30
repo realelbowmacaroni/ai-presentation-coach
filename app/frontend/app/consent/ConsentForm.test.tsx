@@ -42,6 +42,13 @@ describe("ConsentForm", () => {
     expect(text).not.toMatch(/\b(improve|better speaker|reduce|fewer fillers)\b/i);
   });
 
+  it("says reports stay only until the app closes and names the real save buttons", () => {
+    expect(FALLBACK_COPY.autoDelete).not.toMatch(/until you delete the session/i);
+    expect(FALLBACK_COPY.autoDelete).toContain("only until you close the app");
+    expect(FALLBACK_COPY.autoDelete).toContain("Save as PDF");
+    expect(FALLBACK_COPY.autoDelete).toContain("Download JSON");
+  });
+
   it("shows an error when saving fails", async () => {
     render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn().mockRejectedValue(new Error("x"))} />);
     fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
