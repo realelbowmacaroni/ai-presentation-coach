@@ -111,7 +111,6 @@ copy:
     framing_skip_b1: "Gesture and hand movement ({metric}) were not assessed: your hands were not reliably in the frame ({reason})."
     no_pdf_track_a: "Words per slide ({metric}) were not assessed because no slide deck was provided."
     no_pdf_track_b: "Slide-reading overlap ({metric}) was not assessed because no slide deck was provided."
-    no_slide_times: "Slide-reading overlap ({metric}) was not assessed because no slide-change times were entered."
     speech_only_override: "Body movement and slide metrics were not assessed because this talk was marked as using props, a demo or a mix, so only your speech was measured."
     d2_auto_sync_unavailable: "Slide-reading overlap ({metric}) is not measured in this version because automatic slide sync is not included yet."
     voice_only_slides: "Slide metrics ({metric}) do not apply to a voice-only talk."

@@ -83,7 +83,7 @@ def test_real_config_has_copy_for_every_key():
     copy = cfg["copy"]["not_assessed"]
     keys = {
         *m.ALWAYS_EXCLUDED, m.NO_VIDEO, m.FRAMING_SKIP_B1,
-        m.NO_PDF_TRACK_A, m.NO_PDF_TRACK_B, m.NO_SLIDE_TIMES,
+        m.NO_PDF_TRACK_A, m.NO_PDF_TRACK_B,
         m.VOICE_ONLY_SLIDES, m.METRICS_ONLY_LLM_OFF, m.S3_UNAVAILABLE,
         m.BLOCKED_DETECTOR, m.ANALYZER_FAILED, m.S3_DISCOURSE_MARKERS,
     }
