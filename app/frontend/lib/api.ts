@@ -23,8 +23,6 @@ export interface IntakeRequest {
   metricsOnly?: boolean;
   talkType: TalkType;
   setting: Setting;
-  /** Analysis starts this many seconds into the recording (skips warm-up talk). */
-  tStartOffsetS?: number;
   /** 1-click override offered when no deck is attached; speech only, zero visual grading. */
   deliveryOverride?: DeliveryOverride | null;
   /** Optional one-line goal or pasted rubric. Stored only; not graded or sent to a model yet. */
@@ -185,7 +183,6 @@ export function submitIntake(req: IntakeRequest): Promise<IntakeResponse> {
   if (req.metricsOnly) form.set("metrics_only", "1");
   form.set("talk_type", req.talkType);
   form.set("setting", req.setting);
-  if (req.tStartOffsetS) form.set("t_start_offset_s", String(req.tStartOffsetS));
   if (req.deliveryOverride) form.set("delivery_override", req.deliveryOverride);
   const goal = req.goal?.trim();
   if (goal) form.set("goal", goal);

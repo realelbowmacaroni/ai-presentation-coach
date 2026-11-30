@@ -26,9 +26,6 @@ from coach.gating import manifest as mf
 from coach.gating.firewall import project_for_ui
 from coach.schemas import AI_TAG, Event, Observation, SessionRecord, ShadowRating
 from coach.slots import (
-    AudioClip,
-    DemuxResult,
-    FrameRef,
     LandmarkTrack,
     LLMRequest,
     SlideDeck,
@@ -76,27 +73,8 @@ class PipelineInputs:
     keep_media: bool = False
     metrics_only: bool = False
     upload_dir: str | Path | None = None  # raw media inside this dir is auto-deleted
-    t_start_offset_s: float = 0.0  # analysis starts here; earlier audio/video is ignored
     delivery_override: str | None = None  # props | demo | mixed: speech only, no visual grading
     criteria: tuple[str, ...] = ()  # user-approved yes/no criteria; the only goal text Slot G sees
-
-
-def trim_demux(demux: DemuxResult, offset_s: float) -> DemuxResult:
-    """Drop audio and frames before ``offset_s`` and shift the rest so t=0 is the start."""
-    if offset_s <= 0:
-        return demux
-    rate = demux.audio.sample_rate
-    start = min(len(demux.audio.samples), round(offset_s * rate))
-    audio = AudioClip(samples=demux.audio.samples[start:], sample_rate=rate)
-    frames = tuple(
-        FrameRef(t=f.t - offset_s, index=f.index) for f in demux.frames if f.t >= offset_s
-    )
-    return DemuxResult(
-        audio=audio,
-        frames=frames,
-        duration_s=max(0.0, demux.duration_s - offset_s),
-        frame_fps=demux.frame_fps,
-    )
 
 
 def _noop(stage: str, frac: float) -> None:
@@ -211,7 +189,6 @@ def run_pipeline(
         # -------- Slot 0 (fatal: nothing can run without media)
         progress("demux", 0.02)
         demux = slots.demuxer.demux(inputs.media_path)
-        demux = trim_demux(demux, inputs.t_start_offset_s)
         dur = float(demux.duration_s)
 
         # -------- Slot A+B transcript, then S1 / S2 / S3
@@ -287,13 +264,12 @@ def run_pipeline(
 
             def run_b2() -> list[Event]:
                 src = illustrators.VideoFrameSource(inputs.media_path)
-                off = inputs.t_start_offset_s
                 words = transcript.words if transcript is not None else ()
                 try:
                     clf = illustrators.IllustratorClassifier(
                         slots.b2["provider"],
                         slots.b2["model"],
-                        frame_source=lambda t, px: src(t + off, px),
+                        frame_source=lambda t, px: src(t, px),
                         passage_source=lambda a, b: illustrators.passage_for(words, ClipRef(a, b)),
                         api_key=slots.b2.get("key"),
                         consent=True,  # intake requires consent before any upload is processed
@@ -634,7 +610,6 @@ def run(request: Any, progress: ProgressFn = _noop) -> dict[str, Any]:
         keep_media=request.keep_media,
         metrics_only=request.metrics_only,
         upload_dir=Path(request.video_path).parent,
-        t_start_offset_s=float(getattr(request, "t_start_offset_s", 0.0) or 0.0),
         delivery_override=getattr(request, "delivery_override", None),
         criteria=tuple(getattr(request, "approved_criteria", ()) or ()),
     )

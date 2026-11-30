@@ -51,7 +51,6 @@ class JobRequest:
     setting: str
     keep_media: bool
     metrics_only: bool
-    t_start_offset_s: float = 0.0
     delivery_override: str | None = None
     goal: str | None = None
     approved_criteria: tuple[str, ...] = ()
@@ -235,7 +234,6 @@ def intake(
     metrics_only: str | None = Form(None),
     talk_type: str | None = Form(None),
     setting: str = Form("class"),
-    t_start_offset_s: float = Form(0.0),
     delivery_override: str | None = Form(None),
     goal: str | None = Form(None),
     approved_criteria: str | None = Form(None),
@@ -256,8 +254,6 @@ def intake(
     if goal is not None and len(goal) > int(load_config()[0]["intake"]["goal_max_chars"]):
         raise HTTPException(422, "The goal or rubric is too long.")
     criteria = _parse_criteria(approved_criteria)
-    if not (0 <= t_start_offset_s < 86400):
-        raise HTTPException(422, "Invalid start offset.")
     ext = Path(video.filename or "").suffix.lower()
     if ext not in VIDEO_EXTS:
         raise HTTPException(415, "Unsupported video type.")
@@ -293,7 +289,6 @@ def intake(
             setting=setting,
             keep_media=bool(keep_media),
             metrics_only=bool(metrics_only) or saved_metrics_only,
-            t_start_offset_s=float(t_start_offset_s),
             delivery_override=delivery_override,
             goal=goal,
             approved_criteria=criteria,
