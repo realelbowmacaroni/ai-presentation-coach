@@ -46,6 +46,18 @@ describe("ConsentForm", () => {
     expect(save).toHaveBeenCalledWith({ version: FALLBACK_COPY.version, metrics_only: true });
   });
 
+  it("starts Metrics-Only ticked when the saved setting is on", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const onDone = vi.fn();
+    const { rerender } = render(<ConsentForm copy={FALLBACK_COPY} save={save} onDone={onDone} />);
+    rerender(<ConsentForm copy={FALLBACK_COPY} savedMetricsOnly save={save} onDone={onDone} />);
+    expect(screen.getByLabelText(FALLBACK_COPY.metricsOnlyLabel)).toBeChecked();
+    fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
+    fireEvent.click(continueBtn());
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledWith({ version: FALLBACK_COPY.version, metrics_only: true });
+  });
+
   it("defaults Metrics-Only to off", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     render(<ConsentForm copy={FALLBACK_COPY} save={save} />);

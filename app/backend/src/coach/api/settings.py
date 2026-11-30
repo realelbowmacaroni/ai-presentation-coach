@@ -126,7 +126,8 @@ def post_consent(request: Request, body: ConsentIn) -> dict[str, Any]:
         "recorded_at": datetime.now(UTC).isoformat(),
     }
     s.consents.append(record)
-    s.metrics_only = body.metrics_only
+    # #255: consent can only switch Metrics-Only on; turning it off is Settings' job.
+    s.metrics_only = s.metrics_only or body.metrics_only
     return record
 
 

@@ -19,7 +19,7 @@ import styles from "./intake.module.css";
 export interface IntakeFormProps {
   submit?: (req: IntakeRequest) => Promise<IntakeResponse>;
   onDone?: (sessionId: string) => void;
-  /** Metrics-Only mode (zero third-party egress): the checklist is never drafted. */
+  /** Metrics-Only mode (no AI or filler services): the checklist is never drafted. */
   metricsOnly?: boolean;
 }
 

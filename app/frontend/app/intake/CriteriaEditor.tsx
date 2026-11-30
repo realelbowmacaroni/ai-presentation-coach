@@ -19,7 +19,7 @@ interface Row {
 type Focus = { kind: "row"; id: number } | { kind: "add" } | null;
 
 const METRICS_ONLY_TEXT =
-  "A checklist needs the optional AI service, which Metrics-Only mode keeps switched off. Your goal is still saved, and nothing else is sent.";
+  "A checklist needs the optional AI service, which Metrics-Only mode keeps switched off. Your goal is still saved and is not sent to the AI service.";
 const DRAFT_FAILED_TEXT =
   "The checklist could not be drafted just now. Your goal is still saved, and you can upload without a checklist.";
 

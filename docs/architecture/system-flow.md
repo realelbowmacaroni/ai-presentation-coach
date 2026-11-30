@@ -37,7 +37,7 @@ flowchart TD
         RET["Default Auto-Delete Raw Video & Audio After Local Extraction"]
         BAN["Hard Bans: No Face ID, Demographics, Emotion, LIWC, or Leaderboards"]
         MODE_STD["Standard Mode: Local Core + Optional AI Plug-Ins"]
-        MODE_LOC["Metrics-Only Mode: Zero 3rd-Party Egress (Local Only)"]
+        MODE_LOC["Metrics-Only Mode: no AI or filler-service calls (MediaPipe usage statistics still sent)"]
     end
 
     subgraph dispatch["4. Local Analyzer Dispatch"]
@@ -184,7 +184,7 @@ flowchart LR
 
     S0["Slot 0: Media Demuxer & Normalizer (Local Deterministic)"]
 
-    subgraph local_slots["Core Local Slots (Zero External Egress)"]
+    subgraph local_slots["Core Local Slots (local processing; Slot D's MediaPipe sends usage statistics)"]
         SAB["Slot A+B: Verbatim Timestamped ASR (S1, S2, S3; Hard-Block Stock Whisper)"]
         SC["Slot C: Acoustic & Prosody DSP (S4 Pitch, S5 Loudness)"]
         SD["Slot D: Body Landmarker + Framing Gate (B1 Core; Face Deferred)"]

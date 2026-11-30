@@ -100,14 +100,14 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             <>
               <strong>Metrics-Only.</strong>{" "}
               {noKey
-                ? "Nothing is sent to any outside service. The report shows measurements only."
-                : "Metrics-Only is on, so nothing is sent to any outside service even though a key is stored."}
+                ? "No key is set, so the AI service is not used. The report shows measurements only."
+                : "Metrics-Only is on, so the AI service is not used even though a key is stored."}
             </>
           ) : (
             <>
               <strong>AI notes are off.</strong>{" "}
-              Add a key below to turn them on. Until then nothing is sent to any outside service and the report
-              shows measurements only.
+              Add a key below to turn them on. Until then the AI service is not used and the report shows
+              measurements only.
             </>
           )}
         </p>
@@ -196,7 +196,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
               void push({ ...base(view), metrics_only: e.target.checked }, "Setting saved.")
             }
           />
-          <span>Metrics-Only (never send anything to an outside service)</span>
+          <span>Metrics-Only (no AI or filler services)</span>
         </label>
       </section>
 
