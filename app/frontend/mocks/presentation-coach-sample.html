@@ -272,6 +272,33 @@ a.d-brand { color: inherit; text-decoration: none; border-radius: 10px; }
   .d-ck-list li { grid-template-columns: 1fr auto; }
 }
 @container (min-width: 900px) { .d-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Option D: Berny peeks over "Choose a recording" when the drop zone is hovered or focused.
+   The clip box ends at the button's middle, so the lower head is hidden behind the button. */
+:root { --fur: #a0705a; --fur-light: #ecc7a6; --ink: #1f2747; --cap: #24305a; --cap-band: #3a4c86; --tassel: #4a6bd0; }
+.d-peek { position: relative; display: flex; margin-top: 70px; }   /* flex: the wrapper hugs the button, so the paws sit on its edge */
+.d-drop .d-peek .btn { position: relative; z-index: 2; margin-top: 0; }
+.d-peek-clip { position: absolute; z-index: 1; left: 50%; bottom: 50%; width: 96px; height: 100px; margin-left: -48px; overflow: hidden; pointer-events: none; }
+.d-peek-head { position: absolute; left: 0; bottom: 0; width: 96px; height: 88px; transform: translateY(105%); }
+.d-peek-paws { position: absolute; z-index: 3; left: 50%; top: 0; width: 108px; height: 20px; margin-left: -54px; opacity: 0; transform: translateY(6px) scaleY(.2); pointer-events: none; }
+.d-drop:hover .d-peek-head, .d-drop:focus-visible .d-peek-head { transform: translateY(0); }
+.d-drop:hover .d-peek-paws, .d-drop:focus-visible .d-peek-paws { opacity: 1; transform: translateY(-9px); }
+.d-ear-l, .d-ear-r { transform-box: fill-box; transform-origin: 50% 90%; }
+.d-eyes { transform-box: fill-box; transform-origin: 50% 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .d-peek-head { transition: transform .32s cubic-bezier(.34, 1.56, .64, 1); }
+  .d-peek-paws { transition: transform .26s cubic-bezier(.34, 1.56, .64, 1) .08s, opacity .12s .08s; }
+  @keyframes d-wig-l { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(-14deg); } 70% { transform: rotate(6deg); } }
+  @keyframes d-wig-r { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(14deg); } 70% { transform: rotate(-6deg); } }
+  @keyframes d-blink { 0%, 90%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+  .d-drop:hover .d-ear-l, .d-drop:focus-visible .d-ear-l { animation: d-wig-l .5s ease-out .3s 1; }
+  .d-drop:hover .d-ear-r, .d-drop:focus-visible .d-ear-r { animation: d-wig-r .5s ease-out .3s 1; }
+  .d-drop:hover .d-eyes, .d-drop:focus-visible .d-eyes { animation: d-blink 1.4s ease-in-out .35s 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-peek-head { transform: translateY(0); opacity: 0; transition: opacity .2s; }
+  .d-peek-paws { transform: translateY(-9px); transition: opacity .2s; }
+  .d-drop:hover .d-peek-head, .d-drop:focus-visible .d-peek-head { opacity: 1; }
+}
 /* Option D: Home as a start screen */
 .d-start { padding-top: 32px; }
 .d-start-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
@@ -743,6 +770,22 @@ function dAnalyse(onDone) {
   };
   setTimeout(tick, 600);
 }
+/* Berny peeking over the upload button: a vector redraw of the logo's head (transparent background).
+   Inline markup, not <use>, so the ears and eyes can be animated from CSS. */
+const BERNY_HEAD = `<g class="d-ear-l"><circle cx="27" cy="40" r="15" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/><circle cx="27" cy="40" r="7" fill="var(--fur-light)"/></g>
+  <g class="d-ear-r"><circle cx="93" cy="40" r="15" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/><circle cx="93" cy="40" r="7" fill="var(--fur-light)"/></g>
+  <ellipse cx="60" cy="70" rx="43" ry="37" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/>
+  <ellipse cx="60" cy="84" rx="17" ry="13" fill="var(--fur-light)"/>
+  <g class="d-eyes"><ellipse cx="43" cy="66" rx="4.6" ry="6" fill="var(--ink)"/><ellipse cx="77" cy="66" rx="4.6" ry="6" fill="var(--ink)"/></g>
+  <ellipse cx="60" cy="78" rx="5.6" ry="4.2" fill="var(--ink)"/>
+  <path d="M53 86 q3.5 4 7 0 q3.5 4 7 0" fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M41 33 h38 v8 q-19 7 -38 0z" fill="var(--cap-band)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M22 27 L62 11 L100 25 L62 40 Z" fill="var(--cap)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M62 25 L33 28 L33 46" fill="none" stroke="var(--tassel)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="30" y="44" width="6" height="9" rx="2" fill="var(--tassel)"/>`;
+const BERNY_PAWS = `<ellipse cx="14" cy="8" rx="12" ry="7" fill="var(--fur)" stroke="var(--ink)" stroke-width="3"/>
+  <ellipse cx="70" cy="8" rx="12" ry="7" fill="var(--fur)" stroke="var(--ink)" stroke-width="3"/>
+  <path d="M9 6v4M14 5v5M19 6v4M65 6v4M70 5v5M75 6v4" stroke="var(--ink)" stroke-width="1.6" stroke-linecap="round"/>`;
 const dLogo = (size = 36) => `<span class="d-logo" role="img" aria-label="Speak Up Berny logo" style="--s:${size}px"></span>`;
 const dTop = cur => `<header class="d-top"><a class="d-brand" data-go="home" href="#" aria-label="Speak Up Berny, home">${dLogo(36)}<span class="wm">Speak Up <em>Berny</em></span></a><nav aria-label="Main">
   <a data-go="home" aria-label="Home" ${cur === "home" ? 'aria-current="page"' : ""}>${ic("house", 16)}<span class="lbl">Home</span></a><a data-noop aria-label="Settings">${ic("settings", 16)}<span class="lbl">Settings</span></a><a class="btn primary" data-go="consent" ${cur === "upload" ? 'aria-current="page"' : ""}>${ic("upload", 16)}<span>Upload a talk</span></a></nav></header>`;
@@ -775,7 +818,7 @@ const D = {
         <span class="d-drop-ico">${ic("cloud-upload", 32)}</span>
         <b>Drop a practice recording here</b>
         <span id="drop-help" class="muted">or choose a file · MP4, MOV, MKV, WEBM, M4A or WAV</span>
-        <span class="btn primary">${ic("upload", 16)}Choose a recording</span>
+        <span class="d-peek"><span class="d-peek-clip" aria-hidden="true"><svg class="d-peek-head" viewBox="0 0 120 110">${BERNY_HEAD}</svg></span><svg class="d-peek-paws" viewBox="0 0 84 16" aria-hidden="true">${BERNY_PAWS}</svg><span class="btn primary">${ic("upload", 16)}Choose a recording</span></span>
         <ol class="d-how" aria-label="What happens next">
           <li>${ic("shield-check", 16)}<span>Consent</span></li>
           <li>${ic("gauge", 16)}<span>Measured locally</span></li>
