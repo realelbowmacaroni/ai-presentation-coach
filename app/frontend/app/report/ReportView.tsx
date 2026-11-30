@@ -173,7 +173,7 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
           />
         ) : (
           <p className="muted">
-            The video was not kept, so selecting an event highlights a time instead of playing it.
+            The video is not available here (it is deleted after measuring unless you chose to keep it), so selecting an event highlights a time instead of playing it.
             {now !== undefined && <> Selected time: {fmtTime(now)}.</>}
           </p>
         )}

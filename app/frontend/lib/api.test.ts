@@ -194,3 +194,9 @@ describe("extractRubric", () => {
     await expect(extractRubric(new File(["x"], "a.pdf"))).rejects.toThrow(/could not be read/);
   });
 });
+describe("mediaUrl", () => {
+  it("builds the session media path on the API base", async () => {
+    const { mediaUrl } = await import("./api");
+    expect(mediaUrl("abc 1")).toMatch(/\/api\/session\/abc%201\/media$/);
+  });
+});
