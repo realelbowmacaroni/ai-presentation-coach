@@ -47,6 +47,35 @@ B1:
 D2:
   min_word_len: 4
 
+S5:
+  window_s: 1.0                  # loudness window
+  silence_dbfs: -45              # below this a window counts as silence, not quiet speech
+  low_level_dbfs: -38            # speech windows below this count toward a low-level stretch
+  min_low_stretch_s: 3           # flag only stretches at least this long
+  clip_level: 0.999              # |sample| at or above this counts as clipped
+  clip_ratio_flag: 0.001         # flag when this share of samples clips
+
+B3:
+  sample_fps: 5
+  bin_s: 5
+  yaw_tolerance_deg: 25          # head turned within this counts as facing the camera
+  pitch_tolerance_deg: 20
+  neutral_pitch_ratio: 0.45      # only used when the transformation matrix is unavailable
+
+slide_sync:
+  window_s: 5                    # transcript window scored against each slide
+  min_confidence: 0.05           # below this, D2/D3 are skipped instead of guessed
+  switch_penalty: 0.3
+  skip_penalty: 0.2
+
+slides:
+  d1b:
+    headline_min_words: 5
+    evidence_min_area_share: 0.15
+    bullet_wall_min_lines: 6
+    bullet_line_max_words: 6
+    background_drawing_max_share: 0.9
+
 llm:
   provider: codex_cli            # codex_cli | openai | claude_cli | anthropic | gemini | openrouter | none (anthropic_api = alias of anthropic)
   model: gpt-5.6-sol             # GPT for AI notes; codex_cli uses the user's ChatGPT sign-in, openai uses their API key
@@ -76,6 +105,10 @@ caveats:
   filler_experimental: "Experimental. Filler counts depend heavily on the speech engine. This one has only been compared with one listener's hand count on two short recordings, which is not a validation. Research does not show a clear effect of fillers on how talks are rated. Whether to work on them is your call."
   gesture_descriptive: "Experimental. Shows when your hands moved, not whether gestures were effective. Detection can fail with podiums, low light or side angles."
   slide_reading: "Experimental. Research on learning (Mayer's redundancy principle) suggests reading slide text aloud word for word can hurt learning. It measured learning, not persuasion, and some overlap is normal. Whether it matters for your audience is your call."
+  loudness_audibility: "Shows how loud the recording was over time, plus any clipped or very quiet stretches. Recording level depends on the microphone and distance, so these are flags about audibility, not about your voice. Whether it matters for your audience is your call."
+  facing_descriptive: "Experimental. Shows when your head was turned toward the camera. This is head direction only, not eye contact, and nothing about who you are or how you feel is inferred. When the camera is not where the audience sits, facing it means less. Whether it matters for your audience is your call."
+  slide_dwell: "Shows how long each slide stayed up, compared with your own typical slide. No study links a particular number of seconds per slide to better talks, so there is no target. Whether it matters for your audience is your call."
+  assertion_evidence: "Experimental. Slides with a full-sentence headline backed by a visual helped learning and recall in classroom studies (Garner & Alley). That research measured learning, not persuasion. Whether it suits this talk is your call."
   ai_label: "AI-written, unvalidated."
 
 # Consent screen copy is filled by task 1.D1.
@@ -102,7 +135,6 @@ copy:
     emotion_inference: "Emotions are not inferred from your face or voice."
     identity_inference: "No face recognition, identity tracking or demographic inference is done."
     persuasion_word_choice: "Word choice and persuasiveness are not scored. No validated automatic measure exists."
-    slide_dwell_time: "How long each slide was on screen is not measured automatically. Use the slide-change times you type in."
     no_video: "Gesture and hand movement ({metric}) were not assessed because no video was provided."
     framing_skip_b1: "Gesture and hand movement ({metric}) were not assessed: your hands were not reliably in the frame ({reason})."
     no_pdf_track_a: "Words per slide ({metric}) were not assessed because no slide deck was provided."
@@ -113,6 +145,7 @@ copy:
     s3_unavailable: "Filler words ({metric}) were not assessed because no verbatim speech engine was available."
     s3_discourse_markers: "Words used as fillers, such as \"right\", \"you know\" or \"like\", were not counted. The filler count covers only um/uh-type sounds. Whether that matters for your talk is your call."
     blocked_detector: "{metric} was not shown because this detector is not reliable enough yet."
+    slide_sync_low_confidence: "Slide-reading overlap and time per slide ({metric}) were not assessed: the speech could not be matched to the slides confidently enough. Typing the slide-change times fixes this."
     analyzer_failed: "{metric} could not be computed in this run."
     analyzer_failed_G: "AI-written observations are not available for this run: the AI service could not be reached or declined the request. All measurements above were computed locally and are unaffected."
     analyzer_failed_S1: "Speaking pace (S1) could not be computed in this run."
@@ -122,3 +155,7 @@ copy:
     analyzer_failed_B1: "Gesture and hand movement (B1) could not be computed in this run."
     analyzer_failed_D1: "Words per slide (D1) could not be computed in this run."
     analyzer_failed_D2: "Slide-reading overlap (D2) could not be computed in this run."
+    analyzer_failed_D1b: "Slide layout (D1b) could not be computed in this run."
+    analyzer_failed_D3: "Time per slide (D3) could not be computed in this run."
+    analyzer_failed_S5: "Loudness (S5) could not be computed in this run."
+    analyzer_failed_B3: "Facing the camera (B3) could not be computed in this run."
