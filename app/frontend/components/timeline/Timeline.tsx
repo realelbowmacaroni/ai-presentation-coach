@@ -28,6 +28,7 @@ export default function Timeline({ events, durationS, onSeek, currentTime }: Tim
   const lanes = useMemo(() => {
     const by = new Map<string, TimelineEvent[]>();
     for (const e of events) {
+      if (e.value?.kind === "summary") continue; // whole-talk summaries belong on the cards, not the timeline
       const list = by.get(e.metric) ?? [];
       list.push(e);
       by.set(e.metric, list);
@@ -37,7 +38,8 @@ export default function Timeline({ events, durationS, onSeek, currentTime }: Tim
     return [...known, ...other].map((metric) => {
       const list = by.get(metric) ?? [];
       const mags = list.map(magnitude).filter((m): m is number => m !== null);
-      return { metric, list, lo: Math.min(...mags), hi: Math.max(...mags) };
+      const isWindow = list.length > 1 && list.every((e) => e.value?.kind === "window");
+      return { metric, list, lo: Math.min(...mags), hi: Math.max(...mags), isWindow };
     });
   }, [events]);
 
@@ -65,11 +67,41 @@ export default function Timeline({ events, durationS, onSeek, currentTime }: Tim
 
   return (
     <div className={styles.timeline} role="group" aria-label="Timeline of timed events">
-      {lanes.map(({ metric, list, lo, hi }) => (
+      {lanes.map(({ metric, list, lo, hi, isWindow }) => (
         <div key={metric} className={styles.lane} data-testid={`lane-${metric}`}>
           <span className={styles.label}>{laneLabel(metric)}</span>
           <div className={styles.track} onClick={seekFromTrack}>
-            {list.map((e) => {
+            {isWindow && (
+              <svg className={styles.line} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <polyline
+                  fill="none"
+                  vectorEffect="non-scaling-stroke"
+                  points={list
+                    .map((e) => {
+                      const m = magnitude(e);
+                      const y = m === null || hi <= lo ? 50 : 90 - ((m - lo) / (hi - lo)) * 80;
+                      return `${pct((e.t_start + e.t_end) / 2, dur)},${y}`;
+                    })
+                    .join(" ")}
+                />
+              </svg>
+            )}
+            {isWindow &&
+              list.map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  className={styles.dot}
+                  style={{ left: `${pct((e.t_start + e.t_end) / 2, dur)}%` }}
+                  aria-label={eventAriaLabel(e)}
+                  title={eventAriaLabel(e)}
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    onSeek(e.t_start);
+                  }}
+                />
+              ))}
+            {!isWindow && list.map((e) => {
               const m = magnitude(e);
               const h = m === null ? 100 : hi > lo ? 30 + ((m - lo) / (hi - lo)) * 70 : 70;
               const left = pct(e.t_start, dur);

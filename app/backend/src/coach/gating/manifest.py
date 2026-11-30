@@ -51,7 +51,9 @@ class ManifestEntry:
 
 
 def _render(copy: Mapping[str, Any], ex: Exclusion) -> str:
-    template = copy.get(ex.key)
+    # A metric-specific override (e.g. ``analyzer_failed_G``) wins over the generic copy.
+    template = copy.get(f"{ex.key}_{ex.metric}") if ex.metric else None
+    template = template or copy.get(ex.key)
     if not template:
         # No copy configured for this key: show the id so nothing is hidden.
         return " ".join(p for p in (ex.key, ex.metric, ex.reason) if p)
