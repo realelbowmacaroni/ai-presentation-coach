@@ -41,7 +41,7 @@ export interface CriteriaDraftAvailable {
 
 export interface CriteriaDraftUnavailable {
   available: false;
-  reason: "metrics_only" | "no_llm" | "failed";
+  reason: "metrics_only" | "no_key" | "provider_error" | "provider_off";
   /** Plain-language explanation, as sent by the server. */
   message: string;
   criteria: [];
@@ -116,6 +116,26 @@ export interface Report {
 export interface Settings {
   keep_media_default: boolean;
   metrics_only: boolean;
+  /** Selected keyed provider id. Optional on writes: omit to leave it unchanged. */
+  llm_provider?: string;
+}
+
+/** One selectable keyed provider, in server order. */
+export interface LlmProviderInfo {
+  id: string;
+  label: string;
+  recommended: boolean;
+  key_set: boolean;
+}
+
+/** GET /api/ai: plain-words copy about what the AI does, served from the config. */
+export interface AiInfo {
+  title: string;
+  lines: string[];
+  provider: string;
+  provider_label: string;
+  provider_line: string;
+  key_set: boolean;
 }
 
 export class ApiError extends Error {
@@ -213,6 +233,10 @@ export async function getReport(sessionId: string): Promise<Report> {
 
 export function getSettings(): Promise<Settings> {
   return request<Settings>("/api/settings");
+}
+
+export function getAiInfo(): Promise<AiInfo> {
+  return request<AiInfo>("/api/ai");
 }
 
 export function updateSettings(next: Settings): Promise<Settings> {

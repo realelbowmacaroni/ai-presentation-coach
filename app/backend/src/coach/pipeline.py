@@ -61,6 +61,8 @@ class Slots:
     slides: SlotE1Slides | None = None
     sync: SlotE2Sync | None = None
     llm: SlotGLLM | None = None
+    llm_reason: str | None = None  # why ``llm`` is None: metrics_only | provider_off | no_key | provider_error
+    llm_provider: str | None = None  # id of the provider chosen for Slot G (no key material)
 
 
 @dataclass
@@ -190,12 +192,14 @@ def run_pipeline(
     observations: list[Observation] = []
     media = [p for p in (inputs.media_path, inputs.pdf_path) if p]
 
-    def attempt(metric: str, fn: Callable[[], Any]) -> Any:
+    def attempt(metric: str, fn: Callable[[], Any], provider: str | None = None) -> Any:
         try:
             return fn()
         except Exception as exc:  # noqa: BLE001 - one analyzer must never abort the run
             log.warning("analyzer %s failed: %s", metric, type(exc).__name__)
-            exclusions.append(mf.Exclusion(mf.ANALYZER_FAILED, metric, type(exc).__name__))
+            exclusions.append(
+                mf.Exclusion(mf.ANALYZER_FAILED, metric, type(exc).__name__, provider)
+            )
             return None
 
     def unavailable(metric: str) -> None:
@@ -306,7 +310,10 @@ def run_pipeline(
         if metrics_only:
             pass
         elif slots.llm is None:
-            unavailable("G")
+            label = _llm_label(slots, config)
+            key = mf.LLM_NO_KEY if slots.llm_reason == "no_key" else mf.ANALYZER_FAILED
+            reason = None if key == mf.LLM_NO_KEY else "no adapter available"
+            exclusions.append(mf.Exclusion(key, "G", reason, label))
         elif transcript is not None:
             progress("llm", 0.9)
             request = LLMRequest(
@@ -316,7 +323,9 @@ def run_pipeline(
                 slide_timeline=tuple(slide_spans),
                 duration_s=dur,
             )
-            result = attempt("G", lambda: slots.llm.run(request))
+            result = attempt(
+                "G", lambda: slots.llm.run(request), provider=_llm_label(slots, config)
+            )
             if result is not None:
                 observations, shadows = _parse_llm(result.payload)
 
@@ -391,37 +400,85 @@ def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowR
 # ------------------------------------------------------------- API entry point
 
 
-def build_llm(config: dict[str, Any], metrics_only: bool) -> SlotGLLM | None:
-    """Slot G adapter, or ``None`` in Metrics-Only mode, when the provider is ``none`` or
-    when it cannot be built. Shared by the pipeline and the criteria-drafting route."""
-    if metrics_only:
-        return None
-    with contextlib.suppress(Exception):
-        from coach.analyzers.llm_byok import ByokLLM
-        from coach.settings.keys import PROVIDERS, KeyStore
+def _llm_label(slots: Slots, config: dict[str, Any]) -> str:
+    """Provider label for manifest lines. Never contains key material."""
+    from coach.settings.keys import provider_label
 
+    pid = slots.llm_provider or getattr(slots.llm, "provider", None)
+    fallback = (((config.get("copy") or {}).get("ai")) or {}).get("provider_fallback", "")
+    return provider_label(config, pid) or str(fallback)
+
+
+_CLI_PROVIDERS = ("claude_cli", "codex_cli")
+
+
+def selected_provider(config: dict[str, Any], store: Any = None) -> str:
+    """Provider for Slot G: the Settings choice if there is one, else ``llm.provider``."""
+    chosen = None
+    with contextlib.suppress(Exception):
+        from coach.settings.keys import KeyStore
+
+        chosen = (store if store is not None else KeyStore()).selected_provider()
+    if chosen:
+        return str(chosen)
+    configured = str((config.get("llm") or {}).get("provider", "none"))
+    return {"anthropic_api": "anthropic"}.get(configured, configured)
+
+
+def resolve_llm(
+    config: dict[str, Any],
+    metrics_only: bool,
+    *,
+    store: Any = None,
+    transport: Any = None,
+) -> tuple[SlotGLLM | None, str | None]:
+    """Slot G adapter plus a reason code when there is none.
+
+    Reasons: ``metrics_only``, ``provider_off`` (provider none), ``no_key`` (no key saved
+    for the selected provider) and ``provider_error`` (the adapter could not be built).
+    Only the selected provider's key and default model are used: never a fallback to
+    another provider or to a local command-line tool.
+    """
+    if metrics_only:
+        return None, "metrics_only"
+    try:
+        from coach.analyzers.llm_byok import ByokLLM
+        from coach.settings.keys import LLM_PROVIDERS, KeyStore
+
+        store = store if store is not None else KeyStore()
         section = config.get("llm") or {}
-        provider = section.get("provider", "claude_cli")
-        provider = {"anthropic_api": "anthropic"}.get(provider, provider)
-        if provider != "none":
-            store = KeyStore()
-            if provider == "codex_cli" and store.get_secret("openai"):
-                provider = "openai"  # a saved OpenAI key takes precedence over the local CLI
-            key = store.get_secret(provider) if provider in PROVIDERS else None
-            params = {
-                k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section
-            }
-            return ByokLLM(
-                provider,
-                str(section.get("model", "")),
-                key,
-                prompt_version=str(section.get("prompt_version", "")),
-                criteria_prompt_version=str(
-                    (config.get("criteria") or {}).get("draft_prompt_version", "")
-                ),
-                params=params,
-            )
-    return None
+        provider = selected_provider(config, store)
+        if provider == "none":
+            return None, "provider_off"
+        key = None
+        if provider in LLM_PROVIDERS:
+            key = store.get_secret(provider)
+            if not key:
+                return None, "no_key"
+        elif provider not in _CLI_PROVIDERS:
+            return None, "provider_error"
+        entry = (section.get("providers") or {}).get(provider) or {}
+        params = {k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section}
+        extra = {"transport": transport} if transport is not None else {}
+        llm = ByokLLM(
+            provider,
+            str(entry.get("model") or section.get("model") or ""),
+            key,
+            prompt_version=str(section.get("prompt_version", "")),
+            criteria_prompt_version=str(
+                (config.get("criteria") or {}).get("draft_prompt_version", "")
+            ),
+            params=params,
+            **extra,
+        )
+        return llm, None
+    except Exception:  # noqa: BLE001 - never surface provider or key details
+        return None, "provider_error"
+
+
+def build_llm(config: dict[str, Any], metrics_only: bool, store: Any = None) -> SlotGLLM | None:
+    """Slot G adapter or ``None`` (see ``resolve_llm`` for the reason)."""
+    return resolve_llm(config, metrics_only, store=store)[0]
 
 
 def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
@@ -446,7 +503,8 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
         from coach.analyzers.slides_pdf import PdfSlides
 
         slots.slides = PdfSlides()  # slots.sync stays None until an automatic syncer exists
-    slots.llm = build_llm(config, metrics_only)
+    slots.llm, slots.llm_reason = resolve_llm(config, metrics_only)
+    slots.llm_provider = selected_provider(config)
     return slots
 
 

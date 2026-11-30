@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from coach.api import criteria, intake, report, settings
 from coach.config import load_config
-from coach.settings.keys import PROVIDERS, KeyStore
+from coach.settings.keys import KeyStore, default_provider
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -19,29 +19,39 @@ DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[4] / "frontend" / "out"
 
 
 class ProviderKeyStore:
-    """Adapts the per-provider BYOK store (settings/keys.py) to the single-key
-    settings router: the key belongs to the configured API provider."""
+    """Adapts the per-provider BYOK store (settings/keys.py) to the settings router.
+
+    The key belongs to the selected provider: the Settings choice if there is one, else
+    ``provider`` (when given), else the config default."""
 
     def __init__(self, store: KeyStore | None = None, provider: str | None = None) -> None:
         self._store = store
         self._provider = provider
 
-    def _backend(self) -> tuple[KeyStore, str]:
-        store = self._store or KeyStore()
-        provider = self._provider
-        if provider is None:
-            configured = str((load_config()[0].get("llm") or {}).get("provider", ""))
-            configured = {"anthropic_api": "anthropic"}.get(configured, configured)
-            provider = configured if configured in PROVIDERS else "anthropic"
-        return store, provider
+    @property
+    def backend(self) -> KeyStore:
+        if self._store is None:
+            self._store = KeyStore()
+        return self._store
+
+    def selected_provider(self) -> str:
+        return (
+            self.backend.selected_provider()
+            or self._provider
+            or default_provider(load_config()[0])
+        )
+
+    def set_selected_provider(self, provider: str) -> None:
+        self.backend.set_selected_provider(provider)
+
+    def key_set(self, provider: str) -> bool:
+        return bool(self.backend.get_secret(provider))
 
     def get_key(self) -> str | None:
-        store, provider = self._backend()
-        return store.get_secret(provider)
+        return self.backend.get_secret(self.selected_provider())
 
     def set_key(self, key: str | None) -> None:
-        store, provider = self._backend()
-        store.set_key(provider, key)
+        self.backend.set_key(self.selected_provider(), key)
 
 
 def default_upload_dir() -> Path:

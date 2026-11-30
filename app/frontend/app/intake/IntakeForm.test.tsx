@@ -298,7 +298,7 @@ describe("IntakeForm", () => {
     it("shows the server message when the route is unavailable", async () => {
       stubRoutes({
         available: false,
-        reason: "no_llm",
+        reason: "no_key",
         message: "Checklist drafting needs the optional AI service, which is not set up.",
         criteria: [],
         ai_tag: "AI-assisted, unvalidated",
