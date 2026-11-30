@@ -427,7 +427,7 @@ class ByokLLM:
         section = cfg.get("llm") or {}
         params = {"timeout_s": section.get("timeout_s", DEFAULTS["timeout_s"])}
         return cls(
-            section.get("provider", "claude_cli"),
+            section.get("provider", "gemini"),
             section.get("model", ""),
             api_key,
             prompt_version=str(section.get("prompt_version", "")),
