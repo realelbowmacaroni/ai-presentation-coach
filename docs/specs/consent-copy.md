@@ -9,7 +9,7 @@ Final wording for the consent screen (`docs/specs/blockers.md`, item 3). The str
 | `egress` | (a) optional third-party egress | Optional: your transcript and metric summaries can go to an AI text model you supply a key for, and audio can go to an outside filler-detection service. Both are off in Metrics only. |
 | `metrics_only_label` | (b) toggle label | Metrics only (no outside services) |
 | `metrics_only_detail` | (b) toggle detail | One click turns off all third-party sending. The report shows measurements only. |
-| `auto_delete` | (c) retention | By default, raw video and audio are deleted after local feature extraction. Only timestamped measurement events and your report are kept. |
+| `auto_delete` | (c) retention | By default, raw video and audio are deleted after local feature extraction. Your report and measurements stay only until you close the app. To keep a copy, use Save as PDF or Download JSON on the report page. |
 | `bans` | (d) section 4.6 bans | No face recognition. / No identity tracking. / No demographic inference. / No emotion inference. / No opaque word-score ratings (LIWC-style). / No leaderboards comparing users. |
 | `no_claims` | profile, not grade | This is a descriptive profile, not a grade. No overall score is given. |
 

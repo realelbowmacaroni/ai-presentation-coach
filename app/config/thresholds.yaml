@@ -99,7 +99,7 @@ copy:
     egress: "Optional: your transcript and metric summaries can go to an AI text model you supply a key for, and audio can go to an outside filler-detection service. Both are off in Metrics only."
     metrics_only_label: "Metrics only (no outside services)"
     metrics_only_detail: "One click turns off all third-party sending. The report shows measurements only."
-    auto_delete: "By default, raw video and audio are deleted after local feature extraction. Only timestamped measurement events and your report are kept."
+    auto_delete: "By default, raw video and audio are deleted after local feature extraction. Your report and measurements stay only until you close the app. To keep a copy, use Save as PDF or Download JSON on the report page."
     bans:
       - "No face recognition."
       - "No identity tracking."

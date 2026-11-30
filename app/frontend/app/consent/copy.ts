@@ -26,7 +26,7 @@ export const FALLBACK_COPY: ConsentCopy = {
   metricsOnlyLabel: "Metrics only (skip AI observations)",
   metricsOnlyDetail: "Nothing is sent to any outside service. The report shows measurements only.",
   autoDelete:
-    "By default the video and PDF are deleted from this computer as soon as processing finishes. The report, transcript and measurements stay until you delete the session.",
+    "By default the video and PDF are deleted from this computer as soon as processing finishes. The report, transcript and measurements stay only until you close the app. To keep a copy, use Save as PDF or Download JSON on the report page.",
   bans: [
     "No face recognition or identification of people.",
     "No demographic or emotion inference.",
