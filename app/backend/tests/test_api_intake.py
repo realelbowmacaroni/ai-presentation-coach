@@ -1,11 +1,17 @@
+import json
 import time
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
+from coach import pipeline
 from coach.api import app as app_mod
 from coach.api.app import create_app
 from coach.config import load_config
+from coach.pipeline import Slots
+from coach.storage.store import EventStore
+from coach.testing import fakes
 
 PDF = b"%PDF-1.4\n%fake\n"
 
@@ -207,3 +213,115 @@ def test_goal_over_configured_limit_is_422_and_runner_not_called(tmp_path):
     assert r.status_code == 422
     assert "too long" in r.json()["detail"]
     assert calls == []
+
+
+# ---- approved criteria (#167) ----
+
+CRIT = load_config()[0]["criteria"]
+
+
+def post_criteria(c, raw, **kw):
+    data = form(**kw)
+    if raw is not None:
+        data["approved_criteria"] = raw
+    return c.post("/api/intake", data=data, files={"video": ("t.mp4", b"v", "video/mp4")})
+
+
+def test_approved_criteria_reach_job_request_stripped(tmp_path):
+    c, _, calls = make(tmp_path)
+    r = post_criteria(c, json.dumps(["  Opens with a question ", "Names the audience"]))
+    assert r.status_code == 200
+    assert calls[0].approved_criteria == ("Opens with a question", "Names the audience")
+
+
+def test_no_criteria_is_empty_tuple_and_goal_never_fills_it(tmp_path):
+    c, _, calls = make(tmp_path)
+    for raw in (None, "", "  ", "[]"):
+        assert post_criteria(c, raw).status_code == 200
+    assert post_criteria(c, None, goal="Open with a hook. Close well.").status_code == 200
+    assert [r.approved_criteria for r in calls] == [()] * 5
+    assert calls[-1].goal == "Open with a hook. Close well."
+
+
+def test_criteria_count_limit_from_config(tmp_path):
+    mx = int(CRIT["max_items"])
+    c, _, calls = make(tmp_path)
+    assert post_criteria(c, json.dumps([f"c{i}" for i in range(mx)])).status_code == 200
+    calls.clear()
+    r = post_criteria(c, json.dumps([f"c{i}" for i in range(mx + 1)]))
+    assert r.status_code == 422 and calls == []
+
+
+def test_criterion_length_limit_from_config(tmp_path):
+    mc = int(CRIT["max_chars_per_item"])
+    c, _, calls = make(tmp_path)
+    assert post_criteria(c, json.dumps(["x" * mc])).status_code == 200
+    calls.clear()
+    assert post_criteria(c, json.dumps(["x" * (mc + 1)])).status_code == 422
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["not json", '{"a": 1}', '"text"', "[1, 2]", '["ok", null]', '["ok", "   "]', '[""]'],
+)
+def test_bad_criteria_shapes_are_422_and_nothing_is_saved(tmp_path, raw):
+    c, _, calls = make(tmp_path)
+    r = post_criteria(c, raw)
+    assert r.status_code == 422 and calls == []
+    assert not (tmp_path / "up").exists() or not any((tmp_path / "up").iterdir())
+
+
+def test_only_approved_items_reach_slot_g(tmp_path, monkeypatch):
+    class RecordingLLM(fakes.FakeLLM):
+        def __init__(self):
+            self.requests = []
+
+        def run(self, request):
+            self.requests.append(request)
+            return super().run(request)
+
+    llm = RecordingLLM()
+    slots = Slots(
+        demuxer=fakes.FakeDemuxer(),
+        transcriber=fakes.FakeTranscriber(),
+        prosody=fakes.FakeProsody(),
+        pose=fakes.FakePose(),
+        slides=fakes.FakeSlides(),
+        sync=fakes.FakeSync(),
+        llm=llm,
+    )
+    monkeypatch.setattr(pipeline, "default_slots", lambda cfg, mo: slots)
+    real = pipeline.run_pipeline
+
+    def with_store(run_id, inp, slots, config, **kw):
+        return real(run_id, inp, slots, config, store=EventStore(tmp_path / "t.db"), **kw)
+
+    monkeypatch.setattr(pipeline, "run_pipeline", with_store)
+
+    seen = []
+
+    def capture(req, progress):
+        seen.append(req)
+        return {"session_id": req.session_id}
+
+    c, _, _ = make(tmp_path, runner=capture)
+    r = post_criteria(
+        c, json.dumps(["Opens with a question"]), goal="Secret rubric text for the speaker"
+    )
+    assert r.status_code == 200
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "video.mp4").write_bytes(b"x")
+    (media / "deck.pdf").write_bytes(b"y")
+    job = replace(
+        seen[0],
+        video_path=media / "video.mp4",
+        pdf_path=media / "deck.pdf",
+        talk_type="deck",
+        metrics_only=False,
+    )
+    assert job.goal == "Secret rubric text for the speaker"
+    pipeline.run(job)
+    assert [r.criteria for r in llm.requests] == [("Opens with a question",)]
+    assert "Secret rubric" not in repr(llm.requests)
