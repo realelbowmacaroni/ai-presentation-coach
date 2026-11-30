@@ -206,3 +206,17 @@ def test_pip_commands_install_pinned_pywebview(tmp_path):
     assert build < inst
     assert "--only-binary=:all:" in cmds[inst] and "--find-links" in cmds[inst]
     assert "--target" in cmds[inst] and "--no-compile" in cmds[inst]
+
+
+def test_locked_coach_install_is_local_wheel_only(monkeypatch, tmp_path):
+    (tmp_path / "requirements.lock").write_text("")
+    monkeypatch.setattr(bundle, "HERE", tmp_path)
+    pins = bundle.load_pins()
+    wheels = tmp_path / "w"
+    cmds = bundle.pip_commands(pins, wheels, tmp_path / "sp", tmp_path / "be")
+    lock_i = next(i for i, c in enumerate(cmds) if "-r" in c)
+    coach_i = next(i for i, c in enumerate(cmds) if "install" in c and c[-1] == "coach")
+    assert lock_i < coach_i
+    coach = cmds[coach_i]
+    assert "--no-index" in coach and "--no-deps" in coach
+    assert coach[coach.index("--find-links") + 1] == str(wheels)
