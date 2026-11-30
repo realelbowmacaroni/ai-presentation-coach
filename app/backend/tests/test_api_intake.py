@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from coach.api import app as app_mod
 from coach.api.app import create_app
+from coach.config import load_config
 
 PDF = b"%PDF-1.4\n%fake\n"
 
@@ -177,3 +178,32 @@ def test_legacy_slide_times_field_is_ignored(tmp_path):
     )
     assert r.status_code == 200
     assert not hasattr(calls[0], "slide_times")
+
+
+def test_goal_missing_or_blank_is_none(tmp_path):
+    c, _, calls = make(tmp_path)
+    f = {"video": ("t.mp4", b"v", "video/mp4")}
+    assert c.post("/api/intake", data=form(), files=f).status_code == 200
+    assert c.post("/api/intake", data=form(goal="   "), files=f).status_code == 200
+    assert [r.goal for r in calls] == [None, None]
+    assert calls[0].talk_type == "voice_only" and calls[0].setting == "class"
+
+
+def test_goal_is_stored_trimmed(tmp_path):
+    c, _, calls = make(tmp_path)
+    f = {"video": ("t.mp4", b"v", "video/mp4")}
+    assert c.post("/api/intake", data=form(goal="  Teach the basics  "), files=f).status_code == 200
+    assert calls[0].goal == "Teach the basics"
+
+
+def test_goal_over_configured_limit_is_422_and_runner_not_called(tmp_path):
+    limit = int(load_config()[0]["intake"]["goal_max_chars"])
+    c, _, calls = make(tmp_path)
+    f = {"video": ("t.mp4", b"v", "video/mp4")}
+    ok = c.post("/api/intake", data=form(goal="x" * limit), files=f)
+    assert ok.status_code == 200
+    calls.clear()
+    r = c.post("/api/intake", data=form(goal="x" * (limit + 1)), files=f)
+    assert r.status_code == 422
+    assert "too long" in r.json()["detail"]
+    assert calls == []

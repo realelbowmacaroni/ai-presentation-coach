@@ -39,6 +39,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
   const [pdf, setPdf] = useState<File | null>(null);
   const [aids, setAids] = useState<VisualAids | null>(null);
   const [setting, setSetting] = useState<Setting>("class");
+  const [goal, setGoal] = useState("");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -93,6 +94,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
         talkType,
         setting,
         deliveryOverride: talkType === "voice_only" ? aids : null,
+        goal,
       });
       setProgress(100);
       onDone?.(res.session_id);
@@ -180,6 +182,21 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
           ))}
         </select>
       </label>
+
+      <div>
+        <label htmlFor="intake-goal">Goal or rubric (optional)</label>
+        <textarea
+          id="intake-goal"
+          name="goal"
+          rows={3}
+          value={goal}
+          onChange={(e) => setGoal(e.target.value)}
+          aria-describedby="intake-goal-hint"
+        />
+        <p id="intake-goal-hint" className="muted">
+          A one-line goal, or paste a rubric. Kept on this computer for now; it is not graded yet.
+        </p>
+      </div>
 
       {busy && <progress className={styles.progress} aria-label="Upload progress" value={progress} max={100} />}
 

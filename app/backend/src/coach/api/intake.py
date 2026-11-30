@@ -17,6 +17,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
+from coach.config import load_config
+
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v", ".webm", ".mkv"})
 MAX_VIDEO_BYTES = 2 * 1024**3
 MAX_PDF_BYTES = 50 * 1024**2
@@ -39,6 +41,7 @@ class JobRequest:
     metrics_only: bool
     t_start_offset_s: float = 0.0
     delivery_override: str | None = None
+    goal: str | None = None
 
 
 ProgressFn = Callable[[str, float], None]
@@ -154,6 +157,7 @@ def intake(
     setting: str = Form("class"),
     t_start_offset_s: float = Form(0.0),
     delivery_override: str | None = Form(None),
+    goal: str | None = Form(None),
 ) -> dict[str, str]:
     if not consent:
         raise HTTPException(400, "Consent of the person recorded is required.")
@@ -167,6 +171,9 @@ def intake(
     delivery_override = (delivery_override or "").strip().lower() or None
     if delivery_override is not None and delivery_override not in DELIVERY_OVERRIDES:
         raise HTTPException(422, "Invalid delivery override.")
+    goal = (goal or "").strip() or None
+    if goal is not None and len(goal) > int(load_config()[0]["intake"]["goal_max_chars"]):
+        raise HTTPException(422, "The goal or rubric is too long.")
     if not (0 <= t_start_offset_s < 86400):
         raise HTTPException(422, "Invalid start offset.")
     ext = Path(video.filename or "").suffix.lower()
@@ -203,6 +210,7 @@ def intake(
             metrics_only=bool(metrics_only),
             t_start_offset_s=float(t_start_offset_s),
             delivery_override=delivery_override,
+            goal=goal,
         )
     )
     return {"session_id": sid}

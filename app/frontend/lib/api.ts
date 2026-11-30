@@ -25,6 +25,8 @@ export interface IntakeRequest {
   setting: Setting;
   /** 1-click override offered when no deck is attached; speech only, zero visual grading. */
   deliveryOverride?: DeliveryOverride | null;
+  /** Optional one-line goal or pasted rubric. Stored only; not graded or sent to a model yet. */
+  goal?: string | null;
 }
 
 export interface IntakeResponse {
@@ -141,6 +143,8 @@ export function submitIntake(req: IntakeRequest): Promise<IntakeResponse> {
   form.set("talk_type", req.talkType);
   form.set("setting", req.setting);
   if (req.deliveryOverride) form.set("delivery_override", req.deliveryOverride);
+  const goal = req.goal?.trim();
+  if (goal) form.set("goal", goal);
   return request<IntakeResponse>("/api/intake", { method: "POST", body: form });
 }
 
