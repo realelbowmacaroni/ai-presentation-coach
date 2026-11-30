@@ -175,8 +175,8 @@ def head_crop_box(
         return None
     side = max(max(sizes) * params.head_crop_margin, params.head_crop_min_px)
     side = min(side, float(min(width, height)))
-    x0 = int(round(min(max(cx - side / 2, 0.0), width - side)))
-    y0 = int(round(min(max(cy - side / 2, 0.0), height - side)))
+    x0 = round(min(max(cx - side / 2, 0.0), width - side))
+    y0 = round(min(max(cy - side / 2, 0.0), height - side))
     s = round(side)
     return x0, y0, x0 + s, y0 + s
 
