@@ -28,5 +28,10 @@
     "pip_abi": "cp312",
     "lock_file": "requirements.lock",
     "note": "PyTorch is not pinned by the backend and is not installed by this script."
+  },
+  "launcher": {
+    "packages": ["pywebview==6.2.1"],
+    "build_from_source": ["proxy_tools==0.1.0"],
+    "note": "Desktop window for the launcher (#141). pywebview uses Edge WebView2 (built into Windows 10/11) through pythonnet. proxy_tools, a pywebview dependency, is published only as a source archive, so it is built into a pure-Python wheel first; everything else installs from binary wheels."
   }
 }

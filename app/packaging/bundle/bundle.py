@@ -166,6 +166,12 @@ def pip_commands(pins: dict, wheel_dir: Path, site_packages: Path, backend: Path
         cmds.append(base + ["install", *target, "--no-deps", "--find-links", str(wheel_dir), "coach"])
     else:
         cmds.append(base + ["install", *target, *plat, "--find-links", str(wheel_dir), spec])
+    ui = pins.get("launcher") or {}
+    if ui.get("build_from_source"):
+        # Pure-Python sdists only (no compiled code), so a host-built wheel is portable.
+        cmds.append(base + ["wheel", "--no-deps", "--wheel-dir", str(wheel_dir), *ui["build_from_source"]])
+    if ui.get("packages"):
+        cmds.append(base + ["install", *target, *plat, "--find-links", str(wheel_dir), *ui["packages"]])
     return cmds
 
 

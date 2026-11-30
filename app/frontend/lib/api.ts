@@ -12,6 +12,9 @@ export type MeasurementStatus = "M1" | "M2";
 export type Display = "measured" | "experimental";
 export type SessionState = "queued" | "running" | "done" | "error";
 
+/** Speech-only override for no-deck talks (Props / Demo / Mixed). */
+export type DeliveryOverride = "props" | "demo" | "mixed";
+
 export interface IntakeRequest {
   video: File;
   pdf?: File | null;
@@ -20,8 +23,10 @@ export interface IntakeRequest {
   metricsOnly?: boolean;
   talkType: TalkType;
   setting: Setting;
-  /** Comma-separated seconds or mm:ss, deck talks only. */
-  slideTimes?: string;
+  /** 1-click override offered when no deck is attached; speech only, zero visual grading. */
+  deliveryOverride?: DeliveryOverride | null;
+  /** Optional one-line goal or pasted rubric. Stored only; not graded or sent to a model yet. */
+  goal?: string | null;
 }
 
 export interface IntakeResponse {
@@ -137,7 +142,9 @@ export function submitIntake(req: IntakeRequest): Promise<IntakeResponse> {
   if (req.metricsOnly) form.set("metrics_only", "1");
   form.set("talk_type", req.talkType);
   form.set("setting", req.setting);
-  form.set("slide_times", req.slideTimes ?? "");
+  if (req.deliveryOverride) form.set("delivery_override", req.deliveryOverride);
+  const goal = req.goal?.trim();
+  if (goal) form.set("goal", goal);
   return request<IntakeResponse>("/api/intake", { method: "POST", body: form });
 }
 

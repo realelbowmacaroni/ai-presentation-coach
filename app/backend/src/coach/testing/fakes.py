@@ -6,6 +6,8 @@ from coach.slots import (
     AudioClip,
     ClipLabel,
     ClipRef,
+    CriteriaDraft,
+    CriteriaDraftRequest,
     DemuxResult,
     FrameRef,
     LandmarkTrack,
@@ -105,4 +107,16 @@ class FakeLLM:
         }
         return LLMResult(
             payload=payload, model="fake-llm", prompt_version="fake-0", params={"temperature": 0}
+        )
+
+    def draft_criteria(self, request: CriteriaDraftRequest) -> CriteriaDraft:
+        pieces = [p.strip() for p in request.goal.replace("\n", ".").split(".") if p.strip()]
+        items = tuple(
+            f"Speaker addresses: {p}"[: request.max_chars_per_item] for p in pieces[:2]
+        ) or ("Speaker states a purpose",)
+        return CriteriaDraft(
+            criteria=items[: request.max_items],
+            model="fake-llm",
+            prompt_version="fake-crit-0",
+            params={"temperature": 0},
         )

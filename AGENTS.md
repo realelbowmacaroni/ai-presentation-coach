@@ -45,6 +45,11 @@ This is a **public repository**. Never write, commit, or push ANY personal or ma
   - `app/` — Placeholder pending architecture sign-off (planned layout: `backend/`, `frontend/`, `config/`, `eval/`, `packaging/`).
 - **Markdown Single Source of Truth:** Treat the Markdown documentation (`README.md`, `docs/architecture/system-flow.md`, `docs/architecture/grading-and-data.md`, `docs/research/references.md`, `docs/specs/`, `docs/collaboration/LOCKS.md`) with GitHub-rendered Mermaid diagrams as the **single source of truth**.
 - **Interactive Explorer Policy:** Keep `docs/architecture/interactive-explorer.html` (and `docs/index.html`) strictly as a **minimal-maintenance static snapshot**. Agents MUST NOT spend tokens updating, refactoring, or syncing `docs/architecture/interactive-explorer.html` unless the owner explicitly asks.
+- **Newest Spec Wins (Spec-Drift Guard):** When the current Markdown spec disagrees with anything older (the original "Part 5 Prototype" spec, earlier commits, code, comments, fixtures, or an issue body), the current spec wins. Anything the current spec replaced was replaced on purpose. For example, typed slide times were dropped for zero manual timestamps because typing times made intake rigid.
+  - Bring back part of an old spec only with a written reason in an issue that the owner approves, and update the Markdown spec in the same PR.
+  - Before building, compare your issue with the current spec docs. If they disagree, or the spec is silent, stop and comment on the issue. Never fill the gap with old-spec behaviour or an invented one.
+  - Deferred or research-gated work (anything in `docs/specs/blockers.md` Part 2, such as the `B2` precision audit or the Track B DTW validation) must not merge until that gate is cleared or the owner's sign-off is recorded on its issue.
+  - Known mismatches are tracked in the pinned `spec-drift` issue (#152). Label any new one `spec-drift` and link it there.
 
 ## 4. UI & Accessibility Standards
 

@@ -8,11 +8,8 @@ import { VISUAL_AIDS, inferTalkType, isMedia, isPdf } from "./infer";
 import type { VisualAids } from "./infer";
 import styles from "./intake.module.css";
 
-/** IntakeRequest plus the visual-aids choice, which lib/api.ts does not send yet. */
-export type IntakeSubmission = IntakeRequest & { visualAids?: VisualAids | null };
-
 export interface IntakeFormProps {
-  submit?: (req: IntakeSubmission) => Promise<IntakeResponse>;
+  submit?: (req: IntakeRequest) => Promise<IntakeResponse>;
   onDone?: (sessionId: string) => void;
 }
 
@@ -33,7 +30,7 @@ export function plainError(err: unknown): string {
   return "Something went wrong while uploading. Nothing was analysed. Please try again.";
 }
 
-function defaultSubmit(req: IntakeSubmission): Promise<IntakeResponse> {
+function defaultSubmit(req: IntakeRequest): Promise<IntakeResponse> {
   return submitIntake(req);
 }
 
@@ -42,6 +39,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
   const [pdf, setPdf] = useState<File | null>(null);
   const [aids, setAids] = useState<VisualAids | null>(null);
   const [setting, setSetting] = useState<Setting>("class");
+  const [goal, setGoal] = useState("");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -95,7 +93,8 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
         consent: true, // the consent screen precedes this page
         talkType,
         setting,
-        visualAids: talkType === "voice_only" ? aids : null,
+        deliveryOverride: talkType === "voice_only" ? aids : null,
+        goal,
       });
       setProgress(100);
       onDone?.(res.session_id);
@@ -183,6 +182,21 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
           ))}
         </select>
       </label>
+
+      <div>
+        <label htmlFor="intake-goal">Goal or rubric (optional)</label>
+        <textarea
+          id="intake-goal"
+          name="goal"
+          rows={3}
+          value={goal}
+          onChange={(e) => setGoal(e.target.value)}
+          aria-describedby="intake-goal-hint"
+        />
+        <p id="intake-goal-hint" className="muted">
+          A one-line goal, or paste a rubric. Kept on this computer for now; it is not graded yet.
+        </p>
+      </div>
 
       {busy && <progress className={styles.progress} aria-label="Upload progress" value={progress} max={100} />}
 

@@ -58,6 +58,18 @@ llm:
 storage:
   keep_media_default: false      # media is deleted after processing unless the user opts in
 
+# Intake form limits.
+intake:
+  goal_max_chars: 2000
+
+# HITL binary checklist (draft before upload; only approved items reach Slot G).
+criteria:
+  max_items: 10
+  max_chars_per_item: 200
+  draft_prompt_version: "crit-0.1"
+  ai_tag: "AI-assisted, unvalidated"
+  unavailable_copy: "The checklist needs the optional AI service, which is off or not set up. Your goal is still saved, and nothing was sent."
+
 presets:
   Class:
     description: "A class presentation."
@@ -102,12 +114,13 @@ copy:
     emotion_inference: "Emotions are not inferred from your face or voice."
     identity_inference: "No face recognition, identity tracking or demographic inference is done."
     persuasion_word_choice: "Word choice and persuasiveness are not scored. No validated automatic measure exists."
-    slide_dwell_time: "How long each slide was on screen is not measured automatically. Use the slide-change times you type in."
+    slide_dwell_time: "How long each slide was on screen is not measured in this version."
     no_video: "Gesture and hand movement ({metric}) were not assessed because no video was provided."
     framing_skip_b1: "Gesture and hand movement ({metric}) were not assessed: your hands were not reliably in the frame ({reason})."
     no_pdf_track_a: "Words per slide ({metric}) were not assessed because no slide deck was provided."
     no_pdf_track_b: "Slide-reading overlap ({metric}) was not assessed because no slide deck was provided."
-    no_slide_times: "Slide-reading overlap ({metric}) was not assessed because no slide-change times were entered."
+    speech_only_override: "Body movement and slide metrics were not assessed because this talk was marked as using props, a demo or a mix, so only your speech was measured."
+    d2_auto_sync_unavailable: "Slide-reading overlap ({metric}) is not measured in this version because automatic slide sync is not included yet."
     voice_only_slides: "Slide metrics ({metric}) do not apply to a voice-only talk."
     metrics_only_llm_off: "Written observations were not generated because Metrics-Only mode sends nothing to outside services."
     s3_unavailable: "Filler words ({metric}) were not assessed because no verbatim speech engine was available."

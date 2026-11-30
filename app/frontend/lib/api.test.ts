@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, getReport, parseReport } from "./api";
+import { ApiError, getReport, parseReport, submitIntake } from "./api";
 
 const base = {
   session_id: "s1",
@@ -47,5 +47,53 @@ describe("getReport", () => {
       vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...base, overall_score: 80, events: [] }) }),
     );
     await expect(getReport("s1")).rejects.toThrow(/overall_score/);
+  });
+});
+
+describe("submitIntake", () => {
+  function stubFetch() {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ session_id: "s" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+  const sentForm = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls[0][1].body as FormData;
+  const req = {
+    video: new File(["v"], "talk.mp4", { type: "video/mp4" }),
+    consent: true,
+    talkType: "voice_only" as const,
+    setting: "class" as const,
+  };
+
+  it("sends delivery_override when set", async () => {
+    const fetchMock = stubFetch();
+    await submitIntake({ ...req, deliveryOverride: "props" });
+    const form = sentForm(fetchMock);
+    expect(form.get("delivery_override")).toBe("props");
+    expect(form.has("slide_times")).toBe(false);
+  });
+
+  it.each([null, undefined])("omits delivery_override when %s", async (value) => {
+    const fetchMock = stubFetch();
+    await submitIntake({ ...req, deliveryOverride: value });
+    const form = sentForm(fetchMock);
+    expect(form.has("delivery_override")).toBe(false);
+    expect(form.has("slide_times")).toBe(false);
+  });
+
+  it("sends a trimmed goal only when it has text", async () => {
+    const fetchMock = stubFetch();
+    await submitIntake({ ...req, goal: "  Explain it simply  " });
+    expect(sentForm(fetchMock).get("goal")).toBe("Explain it simply");
+  });
+
+  it.each([null, undefined, "", "   "])("omits goal when %j", async (value) => {
+    const fetchMock = stubFetch();
+    await submitIntake({ ...req, goal: value });
+    expect(sentForm(fetchMock).has("goal")).toBe(false);
   });
 });

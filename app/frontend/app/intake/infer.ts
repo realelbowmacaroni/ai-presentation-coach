@@ -1,6 +1,6 @@
-import type { TalkType } from "../../lib/api";
+import type { DeliveryOverride, TalkType } from "../../lib/api";
 
-export type VisualAids = "props" | "demo" | "mixed";
+export type VisualAids = DeliveryOverride;
 
 export const VISUAL_AIDS: { value: VisualAids; label: string }[] = [
   { value: "props", label: "Props" },

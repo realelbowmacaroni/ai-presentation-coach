@@ -6,8 +6,7 @@ route can be tested with fakes and the real pipeline can be wired in later.
 
 from __future__ import annotations
 
-import math
-import re
+import json
 import shutil
 import threading
 import uuid
@@ -19,12 +18,14 @@ from typing import Annotated, Any
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
+from coach.config import load_config
+
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v", ".webm", ".mkv"})
 MAX_VIDEO_BYTES = 2 * 1024**3
 MAX_PDF_BYTES = 50 * 1024**2
 TALK_TYPES = ("deck", "voice_only")
 SETTINGS = ("class", "pitch", "lab", "other")
-DELIVERY_OVERRIDES = ("Props", "Demo", "Mixed")
+DELIVERY_OVERRIDES = ("props", "demo", "mixed")
 _CHUNK = 1024 * 1024
 
 
@@ -37,11 +38,12 @@ class JobRequest:
     pdf_path: Path | None
     talk_type: str
     setting: str
-    slide_times: list[float] | None
     keep_media: bool
     metrics_only: bool
     t_start_offset_s: float = 0.0
     delivery_override: str | None = None
+    goal: str | None = None
+    approved_criteria: tuple[str, ...] = ()
 
 
 ProgressFn = Callable[[str, float], None]
@@ -128,26 +130,6 @@ class JobStore:
             shutil.rmtree(d, ignore_errors=True)
 
 
-def parse_slide_times(text: str | None) -> list[float] | None:
-    """'0, 0:40, 1:35' or '0, 40, 95' -> sorted seconds; ValueError on junk."""
-    if not text or not text.strip():
-        return None
-    out: list[float] = []
-    for tok in re.split(r"[,\s;]+", text.strip()):
-        if not tok:
-            continue
-        parts = tok.split(":")
-        if len(parts) > 3:
-            raise ValueError(tok)
-        v = 0.0
-        for p in parts:
-            v = v * 60 + float(p)
-        if v < 0 or not math.isfinite(v):
-            raise ValueError(tok)
-        out.append(v)
-    return sorted(out)
-
-
 def _save(upload: UploadFile, dest: Path, limit: int) -> None:
     size = 0
     with open(dest, "wb") as f:
@@ -159,6 +141,27 @@ def _save(upload: UploadFile, dest: Path, limit: int) -> None:
 
 
 router = APIRouter()
+
+
+def _parse_criteria(raw: str | None) -> tuple[str, ...]:
+    """Approved criteria arrive as a JSON list of strings, checked against config limits."""
+    if raw is None or not raw.strip():
+        return ()
+    limits = load_config()[0]["criteria"]
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise HTTPException(422, "Approved criteria must be a JSON list of strings.") from None
+    if not isinstance(data, list) or not all(isinstance(i, str) for i in data):
+        raise HTTPException(422, "Approved criteria must be a JSON list of strings.")
+    items = tuple(i.strip() for i in data)
+    if any(not i for i in items):
+        raise HTTPException(422, "Approved criteria cannot be empty.")
+    if len(items) > int(limits["max_items"]):
+        raise HTTPException(422, "Too many approved criteria.")
+    if any(len(i) > int(limits["max_chars_per_item"]) for i in items):
+        raise HTTPException(422, "An approved criterion is too long.")
+    return items
 
 
 def _store(request: Request) -> JobStore:
@@ -175,9 +178,10 @@ def intake(
     metrics_only: str | None = Form(None),
     talk_type: str | None = Form(None),
     setting: str = Form("class"),
-    slide_times: str = Form(""),
     t_start_offset_s: float = Form(0.0),
     delivery_override: str | None = Form(None),
+    goal: str | None = Form(None),
+    approved_criteria: str | None = Form(None),
 ) -> dict[str, str]:
     if not consent:
         raise HTTPException(400, "Consent of the person recorded is required.")
@@ -188,10 +192,13 @@ def intake(
         raise HTTPException(422, "Invalid talk type.")
     if setting not in SETTINGS:
         raise HTTPException(422, "Invalid setting.")
-    if delivery_override in ("", None):
-        delivery_override = None
-    elif delivery_override not in DELIVERY_OVERRIDES:
+    delivery_override = (delivery_override or "").strip().lower() or None
+    if delivery_override is not None and delivery_override not in DELIVERY_OVERRIDES:
         raise HTTPException(422, "Invalid delivery override.")
+    goal = (goal or "").strip() or None
+    if goal is not None and len(goal) > int(load_config()[0]["intake"]["goal_max_chars"]):
+        raise HTTPException(422, "The goal or rubric is too long.")
+    criteria = _parse_criteria(approved_criteria)
     if not (0 <= t_start_offset_s < 86400):
         raise HTTPException(422, "Invalid start offset.")
     ext = Path(video.filename or "").suffix.lower()
@@ -199,10 +206,6 @@ def intake(
         raise HTTPException(415, "Unsupported video type.")
     if has_pdf and Path(pdf.filename or "").suffix.lower() != ".pdf":
         raise HTTPException(415, "Deck must be a PDF.")
-    try:
-        times = parse_slide_times(slide_times) if talk_type == "deck" else None
-    except ValueError:
-        raise HTTPException(422, "Could not read the slide-change times.") from None
 
     store = _store(request)
     sid = store.create()
@@ -228,11 +231,12 @@ def intake(
             pdf_path=ppath,
             talk_type=talk_type,
             setting=setting,
-            slide_times=times,
             keep_media=bool(keep_media),
             metrics_only=bool(metrics_only),
             t_start_offset_s=float(t_start_offset_s),
             delivery_override=delivery_override,
+            goal=goal,
+            approved_criteria=criteria,
         )
     )
     return {"session_id": sid}
