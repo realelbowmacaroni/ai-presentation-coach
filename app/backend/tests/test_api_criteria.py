@@ -62,7 +62,7 @@ def test_metrics_only_never_touches_factory_or_llm():
     assert r.status_code == 200
     body = r.json()
     assert body["available"] is False and body["reason"] == "metrics_only"
-    assert body["message"] == LIMITS["unavailable_copy"] and body["criteria"] == []
+    assert body["message"] == LIMITS["unavailable_copy"]["metrics_only"] and body["criteria"] == []
     assert body["ai_tag"] == LIMITS["ai_tag"]
     assert calls["n"] == 0 and llm.requests == []
 
@@ -70,7 +70,7 @@ def test_metrics_only_never_touches_factory_or_llm():
 def test_no_llm_is_unavailable():
     c, calls = make(factory_returns_none=True)
     body = c.post("/api/criteria/draft", json={"goal": "A goal"}).json()
-    assert body["available"] is False and body["reason"] == "no_llm"
+    assert body["available"] is False and body["reason"] == "provider_error"
     assert body["criteria"] == [] and calls["n"] == 1
 
 
@@ -82,7 +82,7 @@ def test_failure_is_unavailable_and_hides_exception_text():
     c, _ = make(Boom())
     r = c.post("/api/criteria/draft", json={"goal": "A goal"})
     assert r.status_code == 200
-    assert r.json()["available"] is False and r.json()["reason"] == "failed"
+    assert r.json()["available"] is False and r.json()["reason"] == "provider_error"
     assert "secret-provider-detail" not in r.text and "sk-123" not in r.text
 
 
@@ -95,7 +95,7 @@ def test_factory_exception_is_failed_too():
 
     app.state.llm_factory = factory
     r = TestClient(app).post("/api/criteria/draft", json={"goal": "x"})
-    assert r.json()["reason"] == "failed" and "keyring" not in r.text
+    assert r.json()["reason"] == "provider_error" and "keyring" not in r.text
 
 
 def test_returned_list_is_cleaned_again():

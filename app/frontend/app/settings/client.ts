@@ -1,13 +1,15 @@
 import { ApiError } from "../../lib/api";
-import type { Settings } from "../../lib/api";
+import type { LlmProviderInfo, Settings } from "../../lib/api";
 
 /** GET /api/settings. The backend stores one key and only ever returns a masked tail. */
 export interface SettingsView extends Settings {
+  /** For the selected provider. */
   api_key_set: boolean;
   api_key_masked: string | null;
+  llm_providers?: LlmProviderInfo[];
 }
 
-/** PUT /api/settings. `api_key`: a string stores it, "" clears it, omitted leaves it. */
+/** PUT /api/settings. `api_key`: a string stores it, "" clears it, omitted leaves it. It is saved under `llm_provider`. */
 export interface SettingsUpdate extends Settings {
   api_key?: string;
 }

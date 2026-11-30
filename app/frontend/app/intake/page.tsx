@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import AiExplainer from "../../components/AiExplainer";
 import { getSettings } from "../../lib/api";
 import IntakeForm from "./IntakeForm";
 
@@ -27,6 +28,7 @@ export default function IntakePage() {
       <p className="note">
         This produces a descriptive profile of your talk. There is no overall score.
       </p>
+      <AiExplainer />
       <IntakeForm
         metricsOnly={metricsOnly}
         onDone={(id) => {

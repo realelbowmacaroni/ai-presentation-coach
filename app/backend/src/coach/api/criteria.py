@@ -1,11 +1,13 @@
 """Criteria draft route: the user's goal becomes yes/no criteria to edit and approve.
 
 Drafting goes through Slot G only. Metrics-Only mode and a missing Slot G return an
-"unavailable" answer without sending anything anywhere. Nothing is scored or stored.
+"unavailable" answer (reason: metrics_only, no_key, provider_error or provider_off)
+without sending anything anywhere. Nothing is scored or stored.
 """
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from typing import Any
 
@@ -15,7 +17,8 @@ from pydantic import BaseModel
 from coach.config import load_config
 from coach.slots import CriteriaDraftRequest, SlotGLLM
 
-LLMFactory = Callable[[dict[str, Any]], SlotGLLM | None]
+# A factory returns the adapter, or ``(adapter, reason)`` as ``pipeline.resolve_llm`` does.
+LLMFactory = Callable[[dict[str, Any]], SlotGLLM | None | tuple[SlotGLLM | None, str | None]]
 
 router = APIRouter()
 
@@ -25,18 +28,33 @@ class DraftBody(BaseModel):
     metrics_only: bool = False
 
 
-def default_llm_factory(config: dict[str, Any]) -> SlotGLLM | None:
-    """Real Slot G adapter, imported late so tests need no providers."""
+def default_llm_factory(
+    config: dict[str, Any], store: Any = None
+) -> tuple[SlotGLLM | None, str | None]:
+    """Real Slot G adapter plus the reason when there is none (imported late)."""
     from coach import pipeline
 
-    return pipeline.build_llm(config, metrics_only=False)
+    return pipeline.resolve_llm(config, False, store=store)
 
 
-def _unavailable(cfg: dict[str, Any], reason: str) -> dict[str, Any]:
+def _provider_label(request: Request, config: dict[str, Any]) -> str:
+    from coach.settings.keys import default_provider, provider_label
+
+    keys = getattr(request.app.state, "key_store", None)
+    provider = None
+    with contextlib.suppress(Exception):
+        provider = keys.selected_provider()  # type: ignore[union-attr]
+    provider = provider or default_provider(config)
+    fallback = (((config.get("copy") or {}).get("ai")) or {}).get("provider_fallback", "")
+    return provider_label(config, provider) or str(fallback)
+
+
+def _unavailable(cfg: dict[str, Any], reason: str, label: str = "") -> dict[str, Any]:
+    messages = cfg["unavailable_copy"]
     return {
         "available": False,
         "reason": reason,
-        "message": cfg["unavailable_copy"],
+        "message": str(messages[reason]).format(provider=label),
         "criteria": [],
         "ai_tag": cfg["ai_tag"],
     }
@@ -64,19 +82,25 @@ def draft(request: Request, body: DraftBody) -> dict[str, Any]:
         raise HTTPException(422, "The goal or rubric is too long.")
     saved = getattr(request.app.state, "settings_state", None)
     if body.metrics_only or bool(getattr(saved, "metrics_only", False)):
-        return _unavailable(cfg, "metrics_only")
+        return _unavailable(cfg, "metrics_only", _provider_label(request, config))
     max_items = int(cfg["max_items"])
     max_chars = int(cfg["max_chars_per_item"])
-    factory: LLMFactory = getattr(request.app.state, "llm_factory", None) or default_llm_factory
+    factory: LLMFactory | None = getattr(request.app.state, "llm_factory", None)
+    label = _provider_label(request, config)
     try:
-        llm = factory(config)
+        if factory is None:
+            backend = getattr(getattr(request.app.state, "key_store", None), "backend", None)
+            made = default_llm_factory(config, backend)
+        else:
+            made = factory(config)
+        llm, reason = made if isinstance(made, tuple) else (made, "provider_error")
         if llm is None:
-            return _unavailable(cfg, "no_llm")
+            return _unavailable(cfg, reason or "provider_error", label)
         result = llm.draft_criteria(CriteriaDraftRequest(goal, max_items, max_chars))
         criteria = _clean(result.criteria, max_items, max_chars)
         version = result.prompt_version
     except Exception:  # noqa: BLE001  never echo provider details
-        return _unavailable(cfg, "failed")
+        return _unavailable(cfg, "provider_error", label)
     return {
         "available": True,
         "criteria": criteria,

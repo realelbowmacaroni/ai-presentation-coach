@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, draftCriteria, getReport, parseReport, submitIntake } from "./api";
+import { ApiError, draftCriteria, getAiInfo, getReport, getSettings, parseReport, submitIntake, updateSettings } from "./api";
 
 const base = {
   session_id: "s1",
@@ -110,6 +110,38 @@ describe("submitIntake", () => {
     const fetchMock = stubFetch();
     await submitIntake({ ...req, approvedCriteria: value });
     expect(sentForm(fetchMock).has("approved_criteria")).toBe(false);
+  });
+});
+
+describe("settings and AI info", () => {
+  it("reads the extended settings and sends llm_provider on update", async () => {
+    const body = {
+      keep_media_default: false,
+      metrics_only: false,
+      llm_provider: "gemini",
+      llm_providers: [{ id: "gemini", label: "Google Gemini", recommended: true, key_set: false }],
+    };
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getSettings()).resolves.toEqual(body);
+    await updateSettings({ keep_media_default: false, metrics_only: false, llm_provider: "openai" });
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe("/api/settings");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toMatchObject({ llm_provider: "openai" });
+  });
+
+  it("fetches /api/ai", async () => {
+    const body = { title: "t", lines: ["a"], provider: "gemini", provider_label: "G", provider_line: "p", key_set: false };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getAiInfo()).resolves.toEqual(body);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/ai");
+  });
+
+  it("rejects /api/ai with ApiError on failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 500 })));
+    await expect(getAiInfo()).rejects.toMatchObject({ status: 500 });
   });
 });
 

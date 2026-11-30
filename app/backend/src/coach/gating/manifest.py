@@ -3,7 +3,7 @@
 Lists every metric family that was not assessed in this run, each with a
 plain-English reason. The reason copy lives in the config under
 ``copy.not_assessed`` (key -> text); this module only decides which keys apply.
-A copy template may use ``{metric}`` and ``{reason}`` placeholders.
+A copy template may use ``{metric}``, ``{reason}`` and ``{provider}`` placeholders.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ VOICE_ONLY_SLIDES = "voice_only_slides"
 SPEECH_ONLY_OVERRIDE = "speech_only_override"
 D2_AUTO_SYNC_UNAVAILABLE = "d2_auto_sync_unavailable"
 METRICS_ONLY_LLM_OFF = "metrics_only_llm_off"
+LLM_NO_KEY = "llm_no_key"
 S3_UNAVAILABLE = "s3_unavailable"
 S3_DISCOURSE_MARKERS = "s3_discourse_markers"
 BLOCKED_DETECTOR = "blocked_detector"
@@ -43,6 +44,7 @@ class Exclusion:
     key: str
     metric: str | None = None
     reason: str | None = None
+    provider: str | None = None  # label of the AI provider, for ``{provider}`` in the copy
 
 
 @dataclass(frozen=True)
@@ -59,7 +61,9 @@ def _render(copy: Mapping[str, Any], ex: Exclusion) -> str:
     if not template:
         # No copy configured for this key: show the id so nothing is hidden.
         return " ".join(p for p in (ex.key, ex.metric, ex.reason) if p)
-    return str(template).format(metric=ex.metric or "", reason=ex.reason or "").strip()
+    return str(template).format(
+        metric=ex.metric or "", reason=ex.reason or "", provider=ex.provider or ""
+    ).strip()
 
 
 def manifest_entries(
