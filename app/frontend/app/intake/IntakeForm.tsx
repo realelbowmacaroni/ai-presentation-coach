@@ -4,7 +4,15 @@ import { useRef, useState } from "react";
 import type { DragEvent, FormEvent } from "react";
 import { ApiError, submitIntake } from "../../lib/api";
 import type { IntakeRequest, IntakeResponse, Setting } from "../../lib/api";
-import { VISUAL_AIDS, inferTalkType, isMedia, isPdf, parseStartOffset } from "./infer";
+import {
+  VISUAL_AIDS,
+  formatBytes,
+  inferTalkType,
+  isMedia,
+  isPdf,
+  parseStartOffset,
+  profileIncludes,
+} from "./infer";
 import type { VisualAids } from "./infer";
 import styles from "./intake.module.css";
 
@@ -16,11 +24,11 @@ export interface IntakeFormProps {
   onDone?: (sessionId: string) => void;
 }
 
-const SETTINGS: { value: Setting; label: string }[] = [
-  { value: "class", label: "Class" },
-  { value: "pitch", label: "Pitch" },
-  { value: "lab", label: "Lab / research" },
-  { value: "other", label: "Other" },
+const SETTINGS: { value: Setting; label: string; hint: string }[] = [
+  { value: "class", label: "Class", hint: "Coursework or lectures" },
+  { value: "pitch", label: "Pitch", hint: "Selling an idea" },
+  { value: "lab", label: "Lab / research", hint: "Talks about findings" },
+  { value: "other", label: "Other", hint: "Anything else" },
 ];
 
 export function plainError(err: unknown): string {
@@ -37,6 +45,24 @@ function defaultSubmit(req: IntakeSubmission): Promise<IntakeResponse> {
   return submitIntake(req);
 }
 
+function VideoIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <rect x="2" y="6" width="14" height="12" rx="2" />
+      <path d="m16 10 6-3v10l-6-3z" />
+    </svg>
+  );
+}
+
+function FileIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+    </svg>
+  );
+}
+
 export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFormProps) {
   const [video, setVideo] = useState<File | null>(null);
   const [pdf, setPdf] = useState<File | null>(null);
@@ -48,11 +74,14 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const videoInput = useRef<HTMLInputElement | null>(null);
+  const pdfInput = useRef<HTMLInputElement | null>(null);
 
   const talkType = inferTalkType(pdf);
 
   function pickVideo(file: File | null) {
-    if (file && !isMedia(file)) {
+    if (!file) return;
+    if (!isMedia(file)) {
       setError("That does not look like a video or audio file.");
       return;
     }
@@ -61,7 +90,8 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
   }
 
   function pickPdf(file: File | null) {
-    if (file && !isPdf(file)) {
+    if (!file) return;
+    if (!isPdf(file)) {
       setError("The optional deck must be a PDF.");
       return;
     }
@@ -123,49 +153,140 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
         </p>
       )}
 
-      <label
-        className={`${styles.drop} ${dragging ? styles.dragging : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
+      <input
+        ref={videoInput}
+        className={styles.hiddenInput}
+        type="file"
+        name="video"
+        aria-label="Video file"
+        tabIndex={-1}
+        accept="video/*,audio/*,.mp4,.mov,.mkv,.webm,.m4a,.wav"
+        onChange={(e) => {
+          pickVideo(e.target.files?.[0] ?? null);
+          e.target.value = "";
         }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-      >
-        <strong>Video file</strong>
-        <span className="muted"> (drop it here or choose one)</span>
-        <input
-          type="file"
-          name="video"
-          accept="video/*,audio/*,.mp4,.mov,.mkv,.webm,.m4a,.wav"
-          onChange={(e) => pickVideo(e.target.files?.[0] ?? null)}
-        />
-        {video && <span>Selected: {video.name}</span>}
-      </label>
+      />
+      <input
+        ref={pdfInput}
+        className={styles.hiddenInput}
+        type="file"
+        name="pdf"
+        aria-label="Deck as PDF"
+        tabIndex={-1}
+        accept="application/pdf,.pdf"
+        onChange={(e) => {
+          pickPdf(e.target.files?.[0] ?? null);
+          e.target.value = "";
+        }}
+      />
 
-      <label className={styles.drop}>
-        <strong>Deck as PDF</strong> <span className="muted">(optional)</span>
-        <input
-          type="file"
-          name="pdf"
-          accept="application/pdf,.pdf"
-          onChange={(e) => pickPdf(e.target.files?.[0] ?? null)}
-        />
-        {pdf && <span>Selected: {pdf.name}</span>}
-      </label>
+      <section className={styles.step} aria-labelledby="intake-recording">
+        <h2 id="intake-recording">Recording</h2>
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+        >
+          {video ? (
+            <div className={`${styles.file} ${dragging ? styles.dragging : ""}`} data-testid="video-card">
+              <span className={styles.ico}>
+                <VideoIcon />
+              </span>
+              <div className={styles.fileText}>
+                <b>{video.name}</b>
+                <small>{formatBytes(video.size)}</small>
+              </div>
+              <button type="button" aria-label="Change video" onClick={() => videoInput.current?.click()}>
+                Change
+              </button>
+            </div>
+          ) : (
+            <div className={`${styles.drop} ${dragging ? styles.dragging : ""}`}>
+              <span className={styles.ico}>
+                <VideoIcon />
+              </span>
+              <div className={styles.fileText}>
+                <b>Drop a video or audio file here</b>
+                <small>MP4, MOV, MKV, WebM, M4A or WAV</small>
+              </div>
+              <button type="button" onClick={() => videoInput.current?.click()}>
+                Choose a video
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
 
-      <p data-testid="talk-type" className="note">
-        {talkType === "deck"
-          ? "Deck talk: a PDF is attached, so slide measurements will be included."
-          : "No-deck talk: no PDF attached, so slide measurements are skipped."}
-      </p>
+      <fieldset className={styles.step}>
+        <legend>
+          Setting <small>Changes which research notes apply</small>
+        </legend>
+        <div className={styles.pick}>
+          {SETTINGS.map((s) => (
+            <label key={s.value} className={styles.card}>
+              <input
+                type="radio"
+                name="setting"
+                value={s.value}
+                checked={setting === s.value}
+                onChange={() => setSetting(s.value)}
+              />
+              <b>{s.label}</b>
+              <span>{s.hint}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <section className={styles.step} aria-labelledby="intake-slides">
+        <h2 id="intake-slides">
+          Slides <small>Optional</small>
+        </h2>
+        {pdf ? (
+          <div className={styles.file} data-testid="pdf-card">
+            <span className={styles.ico}>
+              <FileIcon />
+            </span>
+            <div className={styles.fileText}>
+              <b>{pdf.name}</b>
+              <small>{formatBytes(pdf.size)}</small>
+              <small data-testid="talk-type">Deck talk: a PDF is attached, so slide measurements will be included.</small>
+            </div>
+            <div className={styles.fileActions}>
+              <button type="button" aria-label="Change PDF" onClick={() => pdfInput.current?.click()}>
+                Change
+              </button>
+              <button type="button" aria-label="Remove PDF" onClick={() => setPdf(null)}>
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className={styles.pdf}>
+            <span className="muted" data-testid={video ? "talk-type" : undefined}>
+              {video
+                ? "No-deck talk: no PDF attached, so slide measurements are skipped."
+                : "Add the deck as a PDF to include slide measurements."}
+            </span>
+            <button type="button" onClick={() => pdfInput.current?.click()}>
+              <FileIcon />
+              Add a PDF
+            </button>
+          </div>
+        )}
+      </section>
 
       {talkType === "voice_only" && (
-        <fieldset className={styles.group}>
-          <legend>What did you use besides your voice?</legend>
-          <div className={styles.options} role="radiogroup" aria-label="Visual aids override">
+        <fieldset className={styles.step}>
+          <legend>
+            Besides your voice <small>Optional, only asked without a PDF</small>
+          </legend>
+          <div className={`${styles.pick} ${styles.pickSmall}`}>
             {VISUAL_AIDS.map((o) => (
-              <label key={o.value} className={styles.option}>
+              <label key={o.value} className={styles.card}>
                 <input
                   type="radio"
                   name="aids"
@@ -173,43 +294,50 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
                   checked={aids === o.value}
                   onChange={() => setAids(o.value)}
                 />
-                {o.label}
+                <b>{o.label}</b>
               </label>
             ))}
           </div>
         </fieldset>
       )}
 
-      <label>
-        Setting{" "}
-        <select name="setting" value={setting} onChange={(e) => setSetting(e.target.value as Setting)}>
-          {SETTINGS.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label>
-        Start analysing at (seconds or m:ss){" "}
+      <section className={styles.step}>
+        <h2>
+          <label htmlFor="intake-start">Start analysing at</label> <small>Optional, seconds or m:ss</small>
+        </h2>
         <input
+          id="intake-start"
+          className={styles.text}
           type="text"
           name="t_start_offset_s"
           inputMode="decimal"
-          placeholder="optional, e.g. 45 or 0:45"
+          placeholder="e.g. 45 or 0:45"
+          aria-describedby="intake-start-hint"
           value={startAt}
           onChange={(e) => setStartAt(e.target.value)}
         />
-      </label>
-      <p className="muted">Anything before this time (a warm-up, a countdown) is ignored.</p>
+        <p id="intake-start-hint" className={`muted ${styles.hint}`}>
+          Anything before this time (a warm-up, a countdown) is ignored.
+        </p>
+      </section>
 
       {busy && <progress className={styles.progress} aria-label="Upload progress" value={progress} max={100} />}
 
-      <div>
-        <button type="submit" className="primary" disabled={busy}>
-          {busy ? "Uploading..." : "Analyse talk"}
-        </button>
+      <div className={styles.includes}>
+        <div>
+          <b id="intake-includes">This profile will include</b>
+          <ul aria-labelledby="intake-includes" data-testid="profile-includes">
+            {profileIncludes(Boolean(pdf)).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+        <div className={styles.go}>
+          <button type="submit" className={`primary ${styles.analyse}`} disabled={busy}>
+            {busy ? "Uploading..." : "Analyse talk"}
+            {!busy && <span aria-hidden="true"> →</span>}
+          </button>
+        </div>
       </div>
     </form>
   );
