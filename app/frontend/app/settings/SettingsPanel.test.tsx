@@ -40,13 +40,15 @@ describe("SettingsPanel", () => {
     render(<SettingsPanel api={makeApi({ ...empty, metrics_only: false })} />);
     const banner = await screen.findByTestId("metrics-only-banner");
     expect(banner).toHaveTextContent(/AI notes are off/i);
-    expect(banner).toHaveTextContent(/nothing is sent/i);
+    expect(banner).toHaveTextContent(/AI service is not used/i);
     expect(banner).not.toHaveTextContent(/Metrics-Only/);
   });
 
   it("says Metrics-Only when the setting is actually on", async () => {
     render(<SettingsPanel api={makeApi({ ...empty, metrics_only: true })} />);
-    expect(await screen.findByTestId("metrics-only-banner")).toHaveTextContent(/Metrics-Only\./);
+    const banner = await screen.findByTestId("metrics-only-banner");
+    expect(banner).toHaveTextContent(/Metrics-Only\./);
+    expect(banner).toHaveTextContent(/AI service is not used/i);
   });
 
   it("shows a masked hint, not the key, and no banner when a key is stored", async () => {
@@ -82,7 +84,7 @@ describe("SettingsPanel", () => {
   it("saves the Metrics-Only toggle", async () => {
     const api = makeApi(withKey, { ...withKey, metrics_only: true });
     render(<SettingsPanel api={api} />);
-    fireEvent.click(await screen.findByLabelText(/Metrics-Only \(never send/));
+    fireEvent.click(await screen.findByLabelText(/Metrics-Only \(no AI or filler services/));
     await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ metrics_only: true })));
     expect(await screen.findByTestId("metrics-only-banner")).toBeInTheDocument();
   });

@@ -465,7 +465,8 @@ def _run_codex_cli(prompt: str, model: str, timeout: float) -> str:
         except (OSError, subprocess.TimeoutExpired):
             raise LLMTransportError("local codex command failed") from None
         if p.returncode != 0 or not out.is_file():
-            _log.warning("codex exited %s: %s", p.returncode, (p.stderr or "")[-600:])
+            # Never log CLI output: codex can echo the prompt (the talk transcript) there.
+            _log.warning("codex exited %s (stderr %d chars)", p.returncode, len(p.stderr or ""))
             low = (p.stderr or "").lower()
             if any(m in low for m in _CLI_SIGNIN_MARKERS):
                 raise LLMCliUnavailableError("local codex command is not signed in")

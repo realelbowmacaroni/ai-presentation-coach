@@ -98,6 +98,11 @@ class JobStore:
             self._sessions[sid] = SessionState()
         return sid
 
+    def discard(self, sid: str) -> None:
+        """Forget a session whose upload never reached the pipeline."""
+        with self._lock:
+            self._sessions.pop(sid, None)
+
     def get(self, sid: str) -> SessionState | None:
         with self._lock:
             state = self._sessions.get(sid)
@@ -250,7 +255,13 @@ def intake(
                     raise HTTPException(415, "Deck must be a PDF.")
     except HTTPException:
         shutil.rmtree(d, ignore_errors=True)
+        store.discard(sid)
         raise
+    except OSError:
+        # Disk full or similar: leave nothing behind and no session stuck as queued.
+        shutil.rmtree(d, ignore_errors=True)
+        store.discard(sid)
+        raise HTTPException(507, "The upload could not be saved on this computer.") from None
     # The Settings switch counts too, as in the criteria draft route (#167, #221).
     saved = getattr(request.app.state, "settings_state", None)
     saved_metrics_only = bool(getattr(saved, "metrics_only", False))
