@@ -48,6 +48,17 @@ B1:
   smooth_tau_s: 0.5              # time constant of the motion smoothing
   max_gap_factor: 2.5            # drop intervals longer than this many sample periods
 
+# Tier 2 optional plug-ins (all M2 Experimental). false = skipped and listed under
+# "What We Did Not Assess". Metrics-Only always wins: B2 and the D1b optional VLM never
+# make an outside call in Metrics-Only, whatever is set here. Part of config_hash.
+plugins:
+  S5: true
+  D1b: true
+  D2: true
+  D3: true
+  B2: true
+  B3: true
+
 D2:
   min_word_len: 4
 
@@ -218,6 +229,7 @@ copy:
     blocked_detector: "{metric} was not shown because this detector is not reliable enough yet."
     slide_sync_low_confidence: "Slide-reading overlap and time per slide ({metric}) were not assessed: the speech could not be matched to the slides confidently enough. Typing the slide-change times fixes this."
     analyzer_failed: "{metric} could not be computed in this run."
+    plugin_disabled: "{metric} was not assessed because this optional measurement is switched off in the settings."
     llm_no_key: "AI-written observations were not generated because no API key is saved for {provider}. Add one in Settings to turn them on. Nothing was sent, and all measurements were computed locally."
     analyzer_failed_G: "AI-written observations are not available for this run: {provider} could not be reached or declined the request. All measurements above were computed locally and are unaffected."
     analyzer_failed_S1: "Speaking pace (S1) could not be computed in this run."

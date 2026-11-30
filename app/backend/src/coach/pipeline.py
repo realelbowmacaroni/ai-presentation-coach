@@ -60,6 +60,7 @@ class Slots:
     pose: SlotDPose | None = None
     face: Any = None  # B3 head-orientation adapter (MediaPipe Face Landmarker)
     b2: dict[str, Any] | None = None  # Slot F provider settings for B2 (provider, model, key)
+    d1b_vlm: Any = None  # optional D1b SlideLayoutVLM; never called in Metrics-Only
     slides: SlotE1Slides | None = None
     sync: SlotE2Sync | None = None
     llm: SlotGLLM | None = None
@@ -207,6 +208,17 @@ def run_pipeline(
     def unavailable(metric: str) -> None:
         exclusions.append(mf.Exclusion(mf.ANALYZER_FAILED, metric, "no adapter available"))
 
+    # Tier 2 plug-in toggles (config ``plugins``); a disabled plug-in is skipped and listed.
+    plugin_cfg = config.get("plugins") or {}
+
+    def plugin_on(metric: str) -> bool:
+        if bool(plugin_cfg.get(metric, True)):
+            return True
+        exclusions.append(mf.Exclusion(mf.PLUGIN_DISABLED, metric))
+        return False
+
+    on = {m: plugin_on(m) for m in ("S5", "D1b", "D2", "D3", "B2", "B3")}
+
     try:
         # -------- Slot 0 (fatal: nothing can run without media)
         progress("demux", 0.02)
@@ -255,7 +267,10 @@ def run_pipeline(
         # -------- S5 loudness & audibility (same demuxed audio as Slot C)
         from coach.analyzers import loudness
 
-        events += attempt("S5", lambda: loudness.loudness_events(demux.audio, config, cfg_hash)) or []
+        if on["S5"]:
+            events += (
+                attempt("S5", lambda: loudness.loudness_events(demux.audio, config, cfg_hash)) or []
+            )
 
         # -------- Slot D framing gate + B1 (skipped when the delivery override is set)
         speech_only = inputs.delivery_override is not None
@@ -281,7 +296,7 @@ def run_pipeline(
 
         # -------- Slot F (B2): illustrative-gesture band on flagged clips; never in Metrics-Only
         b1_events = [e for e in events if e.metric == "B1"]
-        if has_video and framing_ok and b1_events and slots.b2 and not inputs.metrics_only:
+        if on["B2"] and has_video and framing_ok and b1_events and slots.b2 and not inputs.metrics_only:
             from coach.analyzers import illustrators
             from coach.slots import ClipRef
 
@@ -306,7 +321,9 @@ def run_pipeline(
             events += attempt("B2", run_b2) or []
 
         # -------- Slot D head orientation (B3): facing the camera, not gaze; no identity
-        if has_video and not speech_only and slots.face is not None:
+        if not on["B3"]:
+            pass
+        elif has_video and not speech_only and slots.face is not None:
             from coach.analyzers import facing
 
             samples = attempt("B3", lambda: slots.face.track(demux.frames))
@@ -328,15 +345,24 @@ def run_pipeline(
                 events += attempt("D1", lambda: slide_events(deck, dur, config, cfg_hash)) or []
                 from coach.analyzers import assertion_evidence as ae
 
-                ae_res = attempt(
-                    "D1b", lambda: ae.analyze_assertion_evidence(inputs.pdf_path, config, cfg_hash)
-                )
-                if ae_res is not None:
-                    events += list(ae_res.events)
-                    if ae_res.exclusion is not None:
-                        exclusions.append(ae_res.exclusion)
-                if slots.sync is None:
-                    exclusions.append(mf.Exclusion(mf.D2_AUTO_SYNC_UNAVAILABLE, "D2"))
+                d2_on, d3_on = on["D2"], on["D3"]
+                if on["D1b"]:
+                    vlm = None if inputs.metrics_only else slots.d1b_vlm  # Metrics-Only: no VLM call
+                    ae_res = attempt(
+                        "D1b",
+                        lambda: ae.analyze_assertion_evidence(
+                            inputs.pdf_path, config, cfg_hash, vlm=vlm
+                        ),
+                    )
+                    if ae_res is not None:
+                        events += list(ae_res.events)
+                        if ae_res.exclusion is not None:
+                            exclusions.append(ae_res.exclusion)
+                if not (d2_on or d3_on):
+                    pass  # both slide-sync plug-ins are off: no sync run
+                elif slots.sync is None:
+                    if d2_on:
+                        exclusions.append(mf.Exclusion(mf.D2_AUTO_SYNC_UNAVAILABLE, "D2"))
                 elif transcript is not None:
                     syncer = slots.sync
                     if hasattr(syncer, "for_run"):
@@ -344,14 +370,19 @@ def run_pipeline(
                     sync = attempt("D2", lambda: syncer.sync(deck, transcript))
                     if sync is not None and sync.spans:
                         slide_spans = sync.spans  # D4 drift stays inside the syncer
-                        events += overlap_events(sync.spans, config, cfg_hash)
-                        from coach.analyzers import slide_dwell
+                        if d2_on:
+                            events += overlap_events(sync.spans, config, cfg_hash)
+                        if d3_on:
+                            from coach.analyzers import slide_dwell
 
-                        starts = [float(s.t_start) for s in sync.spans]
-                        events += (
-                            attempt("D3", lambda: slide_dwell.dwell_events(starts, dur, config, cfg_hash))
-                            or []
-                        )
+                            starts = [float(s.t_start) for s in sync.spans]
+                            events += (
+                                attempt(
+                                    "D3",
+                                    lambda: slide_dwell.dwell_events(starts, dur, config, cfg_hash),
+                                )
+                                or []
+                            )
                     elif getattr(getattr(syncer, "last_result", None), "exclusion_key", None):
                         exclusions.append(mf.Exclusion(syncer.last_result.exclusion_key, "D2"))
 
