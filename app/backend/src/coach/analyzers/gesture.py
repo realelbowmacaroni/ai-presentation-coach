@@ -204,10 +204,14 @@ def analyze_frames(
 
 
 def resolve_models_dir(models_dir: str | os.PathLike[str] | None = None) -> Path:
+    """Explicit argument, then ``COACH_MODELS_DIR``, then the installer's per-user folder."""
     chosen = models_dir or os.environ.get(MODELS_DIR_ENV)
-    if not chosen:
-        raise FileNotFoundError(f"set a models directory or the {MODELS_DIR_ENV} variable")
-    return Path(chosen)
+    if chosen:
+        return Path(chosen)
+    # Imported here: coach.models.download imports MODELS_DIR_ENV from this module.
+    from coach.models.download import default_models_dir
+
+    return default_models_dir()
 
 
 def _lm(p: Any, visibility: float | None = None) -> Landmark:
