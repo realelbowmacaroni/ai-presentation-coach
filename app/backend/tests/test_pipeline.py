@@ -95,7 +95,9 @@ def test_failed_analyzer_listed_not_fatal(upload):
     out = run_pipeline("r1", inputs(upload), full_slots(prosody=Boom()), CFG)
     metrics = {e["metric"] for e in out["events"]}
     assert "S4" not in metrics and {"S1", "S2", "B1"} <= metrics
-    assert any("S4" in line and "RuntimeError" in line for line in out["what_we_did_not_assess"])
+    nas = out["what_we_did_not_assess"]
+    assert any("S4" in line and "could not be computed" in line for line in nas)
+    assert not any("RuntimeError" in line for line in nas)  # no raw exception names for users
     assert not (upload / "video.mp4").exists()
 
 

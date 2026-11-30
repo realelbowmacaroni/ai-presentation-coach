@@ -16,9 +16,11 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
@@ -33,7 +35,9 @@ from coach.schemas import (
 )
 from coach.slots import LLMRequest, LLMResult
 
-PROVIDERS = ("anthropic", "openai", "gemini", "openrouter", "claude_cli")
+PROVIDERS = ("anthropic", "openai", "gemini", "openrouter", "claude_cli", "codex_cli")
+# Reasoning-family OpenAI models accept only the default temperature.
+_FIXED_TEMPERATURE_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
 PROVIDER_ALIASES = {"anthropic_api": "anthropic"}
 DEFAULTS: dict[str, Any] = {"timeout_s": 240, "max_tokens": 4000, "temperature": 0}
 ALLOWED_TOP_KEYS = {"observations", "shadow_ratings", "checklist", "ai_tag"}
@@ -249,7 +253,11 @@ def _build_http(
             {**json_hdr, "authorization": f"Bearer {key}"},
             {
                 "model": model,
-                "temperature": p["temperature"],
+                **(
+                    {}
+                    if provider == "openai" and model.startswith(_FIXED_TEMPERATURE_PREFIXES)
+                    else {"temperature": p["temperature"]}
+                ),
                 "response_format": {"type": "json_object"},
                 "messages": [{"role": "user", "content": prompt}],
             },
@@ -308,6 +316,31 @@ def _run_claude_cli(prompt: str, model: str, timeout: float) -> str:
     return str(env.get("result") or "")
 
 
+def _run_codex_cli(prompt: str, model: str, timeout: float) -> str:
+    """GPT through the local Codex CLI (the user's own ChatGPT sign-in), read-only
+    sandbox, no repository access. Returns the final message text."""
+    exe = shutil.which("codex")
+    if not exe:
+        raise LLMTransportError("local codex command not found")
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "last.txt"
+        cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only",
+               "--output-last-message", str(out), "-C", tmp]
+        if model:
+            cmd += ["--model", model]
+        cmd.append("-")  # prompt on stdin
+        try:
+            p = subprocess.run(
+                cmd, check=False, input=prompt, capture_output=True, text=True,
+                encoding="utf-8", timeout=timeout,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise LLMTransportError("local codex command failed") from None
+        if p.returncode != 0 or not out.is_file():
+            raise LLMTransportError(f"local codex command exited {p.returncode}")
+        return out.read_text(encoding="utf-8")
+
+
 # ------------------------------------------------------------------ adapter
 
 
@@ -337,6 +370,7 @@ class ByokLLM:
         self._key = api_key
         self._transport = transport or default_transport
         self._cli = cli_runner or _run_claude_cli
+        self._codex = cli_runner or _run_codex_cli
 
     @classmethod
     def from_config(
@@ -363,6 +397,8 @@ class ByokLLM:
         timeout = float(self.params["timeout_s"])
         if self.provider == "claude_cli":
             text = self._cli(prompt, self.model, timeout)
+        elif self.provider == "codex_cli":
+            text = self._codex(prompt, self.model, timeout)
         else:
             if not self._key:
                 raise LLMError("no API key provided")

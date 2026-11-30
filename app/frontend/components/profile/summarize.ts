@@ -44,7 +44,10 @@ function nums(evs: ProfileEvent[], key: string): number[] {
     .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
 }
 
-function describe(metric: string, evs: ProfileEvent[], durationS?: number): { headline: string; text: string } {
+function describe(metric: string, all: ProfileEvent[], durationS?: number): { headline: string; text: string } {
+  // Whole-talk summary rows describe the metric; per-window counts use the timed events only.
+  const timed = all.filter((e) => e.value?.kind !== "summary");
+  const evs = timed.length ? timed : all;
   const min = durationS && durationS > 0 ? durationS / 60 : null;
   if (metric === "S1") {
     const w = nums(evs, "wpm");

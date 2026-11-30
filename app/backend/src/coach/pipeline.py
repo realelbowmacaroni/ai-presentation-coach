@@ -425,7 +425,10 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
             provider = section.get("provider", "claude_cli")
             provider = {"anthropic_api": "anthropic"}.get(provider, provider)
             if provider != "none":
-                key = KeyStore().get_secret(provider) if provider in PROVIDERS else None
+                store = KeyStore()
+                if provider == "codex_cli" and store.get_secret("openai"):
+                    provider = "openai"  # a saved OpenAI key takes precedence over the local CLI
+                key = store.get_secret(provider) if provider in PROVIDERS else None
                 params = {
                     k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section
                 }

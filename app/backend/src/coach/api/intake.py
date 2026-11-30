@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v", ".webm", ".mkv"})
 MAX_VIDEO_BYTES = 2 * 1024**3
@@ -248,3 +249,14 @@ def status(request: Request, session_id: str) -> dict[str, Any]:
         "stage": state.stage,
         "error": state.error,
     }
+
+
+@router.get("/session/{session_id}/media")
+def media(request: Request, session_id: str) -> FileResponse:
+    """Stream the kept video for report playback. 404 when it was not kept
+    (the default) or has already been deleted."""
+    state = _store(request).get(session_id)
+    req = getattr(state, "request", None) if state is not None else None
+    if req is None or not req.keep_media or not req.video_path.is_file():
+        raise HTTPException(404, "The video for this session was not kept.")
+    return FileResponse(req.video_path)
