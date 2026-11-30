@@ -9,13 +9,16 @@ import styles from "./consent.module.css";
 
 export interface ConsentFormProps {
   copy: ConsentCopy;
+  savedMetricsOnly?: boolean;
   save?: (choice: ConsentChoice) => Promise<void>;
   onDone?: (choice: ConsentChoice) => void;
 }
 
-export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone }: ConsentFormProps) {
+export default function ConsentForm({ copy, savedMetricsOnly = false, save = (c) => postConsent(c), onDone }: ConsentFormProps) {
   const [acknowledged, setAcknowledged] = useState(false);
-  const [metricsOnly, setMetricsOnly] = useState(false);
+  // The saved setting seeds the box (it can arrive after first render) until the user touches it.
+  const [userChoice, setUserChoice] = useState<boolean | null>(null);
+  const metricsOnly = userChoice ?? savedMetricsOnly;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,7 +58,7 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
             name="metrics_only"
             aria-label={copy.metricsOnlyLabel}
             checked={metricsOnly}
-            onChange={(e) => setMetricsOnly(e.target.checked)}
+            onChange={(e) => setUserChoice(e.target.checked)}
           />
           <span id="metrics-only-label">{copy.metricsOnlyLabel}</span>
         </label>

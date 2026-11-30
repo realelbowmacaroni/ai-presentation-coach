@@ -8,6 +8,7 @@ on:
 
 jobs:
   test:
+    name: backend
     runs-on: windows-latest
     defaults:
       run:
