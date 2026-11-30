@@ -2,7 +2,7 @@
 
 Segment selection: up to N ten-second segments with the highest B1 movement energy.
 For each, a few frames plus the matching transcript passage go to a multimodal model
-(BYOK OpenAI vision, or the local ``codex`` command with image attachments), which
+(BYOK Gemini or OpenAI vision, or the local ``codex`` command with image attachments), which
 labels the segment ``illustrator``, ``other`` or ``unclear``. Only a coarse band
 (none, some, many, or insufficient) is reported: illustrators are about 6.5% of
 movements and the best known classifier is right on about 80% of segments, so no
@@ -43,7 +43,7 @@ METRIC = "B2"
 EVIDENCE_TIER = "E1"
 CAVEAT_KEY = "illustrator_band"
 PROMPT_VERSION = "b2-0.1"
-PROVIDERS = ("openai", "codex_cli")
+PROVIDERS = ("gemini", "openai", "codex_cli")
 LABELS = ("illustrator", "other", "unclear")
 BANDS = ("none", "some", "many", "insufficient")
 
@@ -228,6 +228,26 @@ def build_openai_request(
     )
 
 
+def build_gemini_request(
+    model: str, key: str, prompt: str, frames: Sequence[bytes]
+) -> tuple[str, dict[str, str], dict[str, Any]]:
+    """Gemini ``generateContent``: the prompt then one inline JPEG part per frame. The key
+    goes in the ``x-goog-api-key`` header, never in the URL."""
+    parts: list[dict[str, Any]] = [{"text": prompt}]
+    parts += [
+        {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(f).decode("ascii")}}
+        for f in frames
+    ]
+    return (
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        {"content-type": "application/json", "x-goog-api-key": key},
+        {
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"responseMimeType": "application/json"},
+        },
+    )
+
+
 def _run_codex_cli_images(prompt: str, model: str, timeout: float, frames: list[bytes]) -> str:
     """Local Codex CLI (the user's own sign-in), read-only sandbox, frames attached with
     ``-i``. Frames live in a temporary folder that is removed when the call ends."""
@@ -330,9 +350,16 @@ class IllustratorClassifier:
             return self._codex(prompt, self.model, timeout, frames)
         if not self._key:
             raise LLMError("no API key provided")
-        url, headers, body = build_openai_request(self.model, self._key, prompt, frames)
+        if self.provider == "gemini":
+            url, headers, body = build_gemini_request(self.model, self._key, prompt, frames)
+        else:
+            url, headers, body = build_openai_request(self.model, self._key, prompt, frames)
         data = self._transport(url, headers, body, timeout)
         try:
+            if self.provider == "gemini":
+                return "".join(
+                    part.get("text", "") for part in data["candidates"][0]["content"]["parts"]
+                )
             return data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise LLMOutputError("unexpected provider response shape") from None

@@ -25,10 +25,15 @@ def ks(tmp_path):
     return KeyStore(tmp_path / "appdata", use_keyring=False)
 
 
-def test_default_slots_b2_only_for_illustrator_providers(cfg, ks):
+def test_default_slots_b2_wired_for_illustrator_providers(cfg, ks):
     ks.set_key("gemini", KEY)
     slots = pipeline.default_slots(cfg, False, key_store=ks)
-    assert slots.llm.provider == "gemini" and slots.b2 is None
+    assert slots.llm.provider == "gemini" and slots.b2["provider"] == "gemini"
+    assert slots.b2["key"] == KEY
+    assert slots.b2["model"] == cfg["llm"]["providers"]["gemini"]["model"]
+    ks.set_key("anthropic", KEY)
+    ks.set_selected_provider("anthropic")
+    assert pipeline.default_slots(cfg, False, key_store=ks).b2 is None
     ks.set_key("openai", KEY)
     ks.set_selected_provider("openai")
     slots = pipeline.default_slots(cfg, False, key_store=ks)
