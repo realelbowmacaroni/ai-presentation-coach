@@ -8,9 +8,12 @@ export type TimelineEvent = Pick<SessionEvent, "id" | "metric" | "t_start" | "t_
 export const LANES: { metric: string; label: string }[] = [
   { metric: "S1", label: "Pace" },
   { metric: "S4", label: "Pitch" },
+  { metric: "S5", label: "Loudness" },
   { metric: "B1", label: "Gesture" },
+  { metric: "B3", label: "Facing" },
   { metric: "S2", label: "Pauses" },
   { metric: "S3", label: "Fillers" },
+  { metric: "D3", label: "Slides" },
 ];
 
 export function laneLabel(metric: string): string {
@@ -42,6 +45,12 @@ export function describeEvent(e: TimelineEvent): string {
       return num(v.energy) !== null ? `gesture movement ${v.energy}` : "gesture movement";
     case "S4":
       return "pitch variation window";
+    case "S5":
+      return num(v.rms_dbfs) !== null ? `level ${v.rms_dbfs} dBFS` : "loudness window";
+    case "B3":
+      return num(v.facing_share) !== null ? `facing the camera ${Math.round((v.facing_share as number) * 100)}%` : "facing window";
+    case "D3":
+      return num(v.dwell_s) !== null ? `slide ${v.slide}: ${v.dwell_s} s` : "slide";
     default:
       return "event";
   }
@@ -59,6 +68,9 @@ export function eventAriaLabel(e: TimelineEvent): string {
 export function magnitude(e: TimelineEvent): number | null {
   if (e.metric === "S1") return num(e.value?.wpm);
   if (e.metric === "B1") return num(e.value?.energy);
+  if (e.metric === "S5") return num(e.value?.rms_dbfs);
+  if (e.metric === "B3") return num(e.value?.facing_share);
+  if (e.metric === "D3") return num(e.value?.dwell_s);
   if (e.metric === "S4") {
     return num(e.value?.sd_semitones) ?? num(e.value?.value);
   }

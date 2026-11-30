@@ -18,7 +18,7 @@ export interface Summary {
 }
 
 /** Card order, as in the prototype report. */
-export const METRIC_ORDER = ["S1", "S2", "S4", "D1", "S3", "B1", "D2"];
+export const METRIC_ORDER = ["S1", "S2", "S4", "S5", "D1", "D3", "S3", "B1", "B3", "B2", "D2", "D1b"];
 
 export const METRIC_TITLES: Record<string, string> = {
   S1: "Speaking pace",
@@ -28,6 +28,11 @@ export const METRIC_TITLES: Record<string, string> = {
   B1: "Gesture activity",
   D1: "Slide text density",
   D2: "Slide reading overlap",
+  S5: "Loudness & audibility",
+  B3: "Facing the camera",
+  B2: "Illustrative gestures",
+  D3: "Time per slide",
+  D1b: "Slide layout (headline + visual)",
 };
 
 export function fmtTime(t: number): string {
@@ -105,6 +110,49 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
         text: `Pitch varied with a standard deviation of about ${round(mean(s), 2)} semitones around your own median, across ${s.length} windows.`,
       };
     }
+  }
+  const sum = all.find((e) => e.value?.kind === "summary")?.value ?? {};
+  const pct = (v: unknown) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "–");
+  if (metric === "S5") {
+    const flags = Array.isArray(sum.flags) ? (sum.flags as string[]) : [];
+    const stretches = Array.isArray(sum.low_level_stretches) ? sum.low_level_stretches.length : 0;
+    return {
+      headline: `median ${sum.median_speech_dbfs ?? "–"} dBFS while speaking`,
+      text:
+        `Speech level ranged from about ${sum.p10_speech_dbfs ?? "–"} to ${sum.p90_speech_dbfs ?? "–"} dBFS (peak ${sum.peak_dbfs ?? "–"} dBFS). ` +
+        (flags.length
+          ? `Flags: ${flags.includes("clipping") ? "some clipping" : ""}${flags.length > 1 ? ", " : ""}${flags.includes("low_level") ? `${stretches} very quiet stretch${stretches === 1 ? "" : "es"}` : ""}.`
+          : "No clipping and no long very quiet stretches were found."),
+    };
+  }
+  if (metric === "B3") {
+    return {
+      headline: `${pct(sum.facing_share)} of the time facing the camera`,
+      text: `When a face was visible, the head was turned toward the camera ${pct(sum.facing_share)} of the time. No face was visible in ${pct(sum.no_face_share)} of sampled frames. This is head direction only, not eye contact.`,
+    };
+  }
+  if (metric === "B2") {
+    const band = String(sum.band ?? "insufficient");
+    return {
+      headline: band === "insufficient" ? "not enough clear clips" : `${band} illustrating gestures`,
+      text:
+        band === "insufficient"
+          ? `${sum.segments_checked ?? 0} of your most active clips were checked, but too few could be labelled clearly to give a band.`
+          : `Among ${sum.segments_checked ?? 0} of your most active ${sum.segment_s ?? 10}-second clips, the share labelled as illustrating gestures falls in the "${band}" band.`,
+    };
+  }
+  if (metric === "D3") {
+    return {
+      headline: `${sum.n_slides ?? "–"} slides, typical ${sum.median_dwell_s ?? "–"} s each`,
+      text: `Your typical slide stayed up about ${sum.median_dwell_s ?? "–"} s. The longest was slide ${sum.longest_slide ?? "–"} and the shortest slide ${sum.shortest_slide ?? "–"}, compared with your own typical slide.`,
+    };
+  }
+  if (metric === "D1b") {
+    const counts = (sum.counts ?? {}) as Record<string, number>;
+    return {
+      headline: `${counts.assertion_evidence ?? 0} of ${sum.slides_total ?? "–"} slides use a headline + visual`,
+      text: `Layout labels: ${Object.entries(counts).map(([k, n]) => `${k.replace("_", " ")}: ${n}`).join(", ") || "none"}.`,
+    };
   }
   return {
     headline: `${evs.length} events`,

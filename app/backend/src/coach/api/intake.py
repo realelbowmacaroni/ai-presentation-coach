@@ -6,6 +6,7 @@ route can be tested with fakes and the real pipeline can be wired in later.
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 import shutil
@@ -18,6 +19,8 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
+
+_log = logging.getLogger(__name__)
 
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v", ".webm", ".mkv"})
 MAX_VIDEO_BYTES = 2 * 1024**3
@@ -115,6 +118,8 @@ class JobStore:
                 result = self.runner(request, progress)
                 self._update(sid, status="done", stage="done", progress=1.0, result=result)
             except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
+                # Server log only (never shown to the user); messages carry no local paths.
+                _log.warning("job %s failed: %s: %s", sid[:8], type(exc).__name__, str(exc)[:300])
                 self._update(sid, status="error", stage="failed", error=type(exc).__name__)
             finally:
                 self._cleanup(request)

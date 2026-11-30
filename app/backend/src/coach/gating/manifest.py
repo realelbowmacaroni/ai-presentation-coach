@@ -18,7 +18,6 @@ ALWAYS_EXCLUDED = (
     "emotion_inference",
     "identity_inference",
     "persuasion_word_choice",
-    "slide_dwell_time",
 )
 
 NO_VIDEO = "no_video"

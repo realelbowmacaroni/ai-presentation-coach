@@ -59,6 +59,7 @@ class Slots:
     prosody: SlotCProsody | None = None
     pose: SlotDPose | None = None
     face: Any = None  # B3 head-orientation adapter (MediaPipe Face Landmarker)
+    b2: dict[str, Any] | None = None  # Slot F provider settings for B2 (provider, model, key)
     slides: SlotE1Slides | None = None
     sync: SlotE2Sync | None = None
     llm: SlotGLLM | None = None
@@ -268,6 +269,32 @@ def run_pipeline(
                         attempt("B1", lambda: gesture.build_events(track, params, version, cfg_hash))
                         or []
                     )
+
+        # -------- Slot F (B2): illustrative-gesture band on flagged clips; never in Metrics-Only
+        b1_events = [e for e in events if e.metric == "B1"]
+        if has_video and framing_ok and b1_events and slots.b2 and not inputs.metrics_only:
+            from coach.analyzers import illustrators
+            from coach.slots import ClipRef
+
+            def run_b2() -> list[Event]:
+                src = illustrators.VideoFrameSource(inputs.media_path)
+                off = inputs.t_start_offset_s
+                words = transcript.words if transcript is not None else ()
+                try:
+                    clf = illustrators.IllustratorClassifier(
+                        slots.b2["provider"],
+                        slots.b2["model"],
+                        frame_source=lambda t, px: src(t + off, px),
+                        passage_source=lambda a, b: illustrators.passage_for(words, ClipRef(a, b)),
+                        api_key=slots.b2.get("key"),
+                        consent=True,  # intake requires consent before any upload is processed
+                        params=illustrators.B2Params.from_config(config),
+                    )
+                    return illustrators.analyze(b1_events, clf, config, cfg_hash, dur)
+                finally:
+                    src.close()
+
+            events += attempt("B2", run_b2) or []
 
         # -------- Slot D head orientation (B3): facing the camera, not gaze; no identity
         if has_video and slots.face is not None:
@@ -489,6 +516,15 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
                 params = {
                     k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section
                 }
+                with contextlib.suppress(Exception):
+                    from coach.analyzers import illustrators as _il
+
+                    if provider in _il.PROVIDERS:
+                        slots.b2 = {
+                            "provider": provider,
+                            "model": str((config.get("B2") or {}).get("model") or section.get("model", "")),
+                            "key": key,
+                        }
                 slots.llm = ByokLLM(
                     provider,
                     str(section.get("model", "")),
