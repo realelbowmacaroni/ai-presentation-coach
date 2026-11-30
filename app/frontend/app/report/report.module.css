@@ -276,8 +276,19 @@
     display: none !important;
   }
 
+  /* Chrome overlaps grid rows that split across printed pages, which drew the
+     Observations panel over the slide cards. Print as normal block flow instead. */
   .report {
-    gap: 0.8rem;
+    display: block;
+  }
+
+  .report > * + * {
+    margin-top: 0.8rem;
+  }
+
+  .aiItem,
+  .notAssessed li {
+    break-inside: avoid;
   }
 
   .report h2 {

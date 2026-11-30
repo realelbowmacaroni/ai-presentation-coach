@@ -11,12 +11,19 @@
   margin: 0.4rem 0;
 }
 
+/* Title wraps on its own line(s); the badges stay top-right on the same row,
+   even for long titles such as "Loudness & audibility". */
 .head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.4rem;
+  gap: 0.4rem 0.8rem;
+}
+
+.head h3 {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .head h3 {
@@ -26,7 +33,9 @@
 
 .badges {
   display: inline-flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.3rem;
 }
 
