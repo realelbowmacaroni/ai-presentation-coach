@@ -152,6 +152,57 @@ def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     return _view(request)
 
 
+def _test_result(cfg: dict[str, Any], reason: str, label: str) -> dict[str, Any]:
+    return {
+        "ok": reason == "ok",
+        "reason": reason,
+        "message": str(cfg["copy"][reason]).format(provider=label),
+    }
+
+
+@router.post("/settings/test-key")
+def post_test_key(request: Request) -> dict[str, Any]:
+    """Make one tiny request with the saved key of the selected provider.
+
+    Nothing from the user's recordings is sent, Metrics-Only blocks the call before any
+    adapter is built, and neither the key nor the provider's answer is returned or logged.
+    """
+    from coach.analyzers import llm_byok as byok
+
+    config = load_config()[0]
+    section = config.get("llm") or {}
+    cfg = section["test_key"]
+    keys = _keys(request)
+    provider = keys.selected_provider()
+    label = provider_label(config, provider) or ""
+    if _state(request).metrics_only:
+        return _test_result(cfg, "metrics_only", label)
+    key = keys.get_key()
+    if not key or provider not in {e["id"] for e in llm_provider_entries(config)}:
+        return _test_result(cfg, "no_key", label)
+    entry = (section.get("providers") or {}).get(provider) or {}
+    try:
+        llm = byok.ByokLLM(
+            provider,
+            str(entry.get("model") or section.get("model") or ""),
+            key,
+            params={
+                "timeout_s": cfg["timeout_s"],
+                "max_tokens": cfg["max_tokens"],
+                "temperature": section.get("temperature", 0),
+            },
+            retry={"attempts": 1},
+            transport=getattr(request.app.state, "llm_transport", None),
+        )
+        llm._complete(str(cfg["prompt"]))
+    except byok.LLMOutputError:
+        pass  # the provider answered, so the key was accepted
+    except Exception as exc:  # noqa: BLE001  never echo provider details or the key
+        reason = byok.classify_error(exc)
+        return _test_result(cfg, reason if reason in cfg["copy"] else "provider_error", label)
+    return _test_result(cfg, "ok", label)
+
+
 _CONSENT_FIELDS = {
     "version": "version",
     "title": "title",

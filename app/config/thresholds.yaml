@@ -133,6 +133,20 @@ llm:
   timeout_s: 240
   max_tokens: 4000
   temperature: 0
+  # Settings > Test key: one tiny request with the saved key (no transcript, no user data).
+  # {provider} is the label of the provider chosen in Settings.
+  test_key:
+    prompt: "Reply with the single word OK."
+    timeout_s: 30
+    max_tokens: 64
+    copy:
+      ok: "Key works. {provider} accepted a tiny test request. Nothing from your recordings was sent."
+      metrics_only: "Metrics-Only is on, so nothing is sent to any outside service and the key was not tested. Turn Metrics-Only off to test it."
+      no_key: "No key is saved for {provider}, so there is nothing to test. Save a key first."
+      provider_busy: "{provider} is busy right now, so the key could not be checked. Try again in a minute."
+      out_of_credit: "The key was accepted, but your {provider} account has no API credit left. Add credit in the provider's billing page, or switch provider."
+      bad_key: "{provider} did not accept this key. Check it and save it again."
+      provider_error: "The key could not be checked because {provider} could not be reached or declined the request."
 
 storage:
   keep_media_default: false      # media is deleted after processing unless the user opts in

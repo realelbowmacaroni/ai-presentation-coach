@@ -158,4 +158,57 @@ describe("SettingsPanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not be saved/);
     expect(document.body.innerHTML).not.toContain(SECRET);
   });
+
+  describe("Test key", () => {
+    const okResult = { ok: true, reason: "ok", message: "Key works. Google Gemini accepted a tiny test request." };
+
+    function apiWithTest(initial: SettingsView, result = okResult) {
+      return { ...makeApi(initial), testKey: vi.fn().mockResolvedValue(result) };
+    }
+
+    it("is hidden until a key is stored", async () => {
+      render(<SettingsPanel api={apiWithTest(empty)} />);
+      await screen.findByTestId("stored-key");
+      expect(screen.queryByRole("button", { name: "Test key" })).toBeNull();
+    });
+
+    it("runs the test and shows the plain result without the key", async () => {
+      const api = apiWithTest(withKey);
+      render(<SettingsPanel api={api} />);
+      const btn = await screen.findByRole("button", { name: "Test key" });
+      expect(btn).toBeEnabled();
+      fireEvent.click(btn);
+      expect(await screen.findByTestId("test-key-result")).toHaveTextContent(/Key works/);
+      expect(api.testKey).toHaveBeenCalledTimes(1);
+      expect(document.body.innerHTML).not.toContain(SECRET);
+    });
+
+    it("shows the reason when the test fails", async () => {
+      const api = apiWithTest(withKey, {
+        ok: false,
+        reason: "bad_key",
+        message: "Google Gemini did not accept this key.",
+      });
+      render(<SettingsPanel api={api} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Test key" }));
+      expect(await screen.findByTestId("test-key-result")).toHaveTextContent(/did not accept/);
+    });
+
+    it("says it could not test when the request itself fails", async () => {
+      const api = { ...makeApi(withKey), testKey: vi.fn().mockRejectedValue(new Error("x")) };
+      render(<SettingsPanel api={api} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Test key" }));
+      expect(await screen.findByTestId("test-key-result")).toHaveTextContent(/could not be tested/);
+    });
+
+    it("is disabled with a reason in Metrics-Only and makes no call", async () => {
+      const api = apiWithTest({ ...withKey, metrics_only: true });
+      render(<SettingsPanel api={api} />);
+      const btn = await screen.findByRole("button", { name: "Test key" });
+      expect(btn).toBeDisabled();
+      expect(screen.getByTestId("test-key-off")).toHaveTextContent(/Metrics-Only is on/);
+      fireEvent.click(btn);
+      expect(api.testKey).not.toHaveBeenCalled();
+    });
+  });
 });
