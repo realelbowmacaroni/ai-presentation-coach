@@ -158,6 +158,13 @@ _PLAIN_REASONS = {
 }
 
 
+_LLM_REASON_KEYS = {
+    "provider_busy": mf.LLM_PROVIDER_BUSY,
+    "out_of_credit": mf.LLM_OUT_OF_CREDIT,
+    "bad_key": mf.LLM_BAD_KEY,
+}
+
+
 def _plain_reason(exc: Exception) -> str:
     """One plain sentence fragment for the manifest; never a path or exception text."""
     return _PLAIN_REASONS.get(type(exc).__name__, "an unexpected error occurred while running it")
@@ -405,9 +412,24 @@ def run_pipeline(
                 slide_timeline=tuple(slide_spans),
                 duration_s=dur,
             )
-            result = attempt(
-                "G", lambda: slots.llm.run(request), provider=_llm_label(slots, config)
-            )
+            llm_label = _llm_label(slots, config)
+            try:
+                result = slots.llm.run(request)
+            except Exception as exc:  # noqa: BLE001 - AI notes are optional; never abort the run
+                from coach.analyzers.llm_byok import classify_error
+
+                cls = classify_error(exc)
+                failure = exc
+                specific = _LLM_REASON_KEYS.get(cls)
+                if specific is None:
+                    def _reraise() -> None:
+                        raise failure
+
+                    result = attempt("G", _reraise, provider=llm_label)
+                else:
+                    log.warning("analyzer G failed: %s", cls)
+                    exclusions.append(mf.Exclusion(specific, "G", None, llm_label))
+                    result = None
             if result is not None:
                 observations, shadows = _parse_llm(result.payload)
 
@@ -554,7 +576,9 @@ def resolve_llm(
             return None, "provider_error"
         entry = (section.get("providers") or {}).get(provider) or {}
         params = {k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section}
-        extra = {"transport": transport} if transport is not None else {}
+        extra: dict[str, Any] = {"transport": transport} if transport is not None else {}
+        extra["fallback_model"] = entry.get("fallback_model")
+        extra["retry"] = section.get("retry")
         llm = ByokLLM(
             provider,
             str(entry.get("model") or section.get("model") or ""),
