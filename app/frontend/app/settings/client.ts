@@ -7,6 +7,8 @@ export interface SettingsView extends Settings {
   api_key_set: boolean;
   api_key_masked: string | null;
   llm_providers?: LlmProviderInfo[];
+  /** One plain line for a keyless (local command) provider; from thresholds.yaml. */
+  cli_note?: string | null;
 }
 
 /** PUT /api/settings. `api_key`: a string stores it, "" clears it, omitted leaves it. It is saved under `llm_provider`. */

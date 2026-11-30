@@ -133,6 +133,8 @@ export interface LlmProviderInfo {
   label: string;
   recommended: boolean;
   key_set: boolean;
+  /** False for the opt-in local command provider: it uses the signed-in command, not a key. */
+  needs_key?: boolean;
 }
 
 /** GET /api/ai: plain-words copy about what the AI does, served from the config. */

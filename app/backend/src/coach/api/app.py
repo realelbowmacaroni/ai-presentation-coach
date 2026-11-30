@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from coach.api import criteria, intake, report, settings
 from coach.config import load_config
-from coach.settings.keys import KeyStore, default_provider
+from coach.settings.keys import KeyStore, default_provider, is_cli_provider
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -62,13 +62,18 @@ class ProviderKeyStore:
         self.backend.set_selected_provider(provider)
 
     def key_set(self, provider: str) -> bool:
+        if is_cli_provider(provider):
+            return False  # the local command needs no key
         return bool(self.backend.get_secret(provider))
 
     def get_key(self) -> str | None:
-        return self.backend.get_secret(self.selected_provider())
+        provider = self.selected_provider()
+        return None if is_cli_provider(provider) else self.backend.get_secret(provider)
 
     def set_key(self, key: str | None) -> None:
-        self.backend.set_key(self.selected_provider(), key)
+        provider = self.selected_provider()
+        if not is_cli_provider(provider):
+            self.backend.set_key(provider, key)
 
 
 def default_upload_dir() -> Path:

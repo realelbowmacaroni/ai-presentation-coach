@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import shutil
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -162,6 +163,7 @@ _LLM_REASON_KEYS = {
     "provider_busy": mf.LLM_PROVIDER_BUSY,
     "out_of_credit": mf.LLM_OUT_OF_CREDIT,
     "bad_key": mf.LLM_BAD_KEY,
+    "cli_unavailable": mf.LLM_CLI_UNAVAILABLE,
 }
 
 
@@ -400,8 +402,13 @@ def run_pipeline(
             pass
         elif slots.llm is None:
             label = _llm_label(slots, config)
-            key = mf.LLM_NO_KEY if slots.llm_reason == "no_key" else mf.ANALYZER_FAILED
-            reason = None if key == mf.LLM_NO_KEY else "no adapter available"
+            if slots.llm_reason == "no_key":
+                key = mf.LLM_NO_KEY
+            elif slots.llm_reason == "cli_unavailable":
+                key = mf.LLM_CLI_UNAVAILABLE
+            else:
+                key = mf.ANALYZER_FAILED
+            reason = None if key in (mf.LLM_NO_KEY, mf.LLM_CLI_UNAVAILABLE) else "no adapter available"
             exclusions.append(mf.Exclusion(key, "G", reason, label))
         elif transcript is not None:
             progress("llm", 0.9)
@@ -548,13 +555,17 @@ def resolve_llm(
     *,
     store: Any = None,
     transport: Any = None,
+    cli_runner: Any = None,
+    cli_which: Callable[[str], str | None] | None = None,
 ) -> tuple[SlotGLLM | None, str | None]:
     """Slot G adapter plus a reason code when there is none.
 
     Reasons: ``metrics_only``, ``provider_off`` (provider none), ``no_key`` (no key saved
     for the selected provider) and ``provider_error`` (the adapter could not be built).
-    Only the selected provider's key and default model are used: never a fallback to
-    another provider or to a local command-line tool.
+    ``cli_unavailable``: the opt-in Codex CLI is selected but not installed. Only the
+    selected provider's key and default model are used: never a fallback to another
+    provider or to a local command-line tool. The Codex CLI is only ever used when it is
+    switched on by its environment variable and chosen in Settings.
     """
     if metrics_only:
         return None, "metrics_only"
@@ -574,11 +585,22 @@ def resolve_llm(
                 return None, "no_key"
         elif provider not in _CLI_PROVIDERS:
             return None, "provider_error"
-        entry = (section.get("providers") or {}).get(provider) or {}
+        elif provider == "codex_cli":
+            from coach.settings.keys import cli_providers_enabled
+
+            if not cli_providers_enabled(config):
+                return None, "provider_error"
+            if cli_runner is None and (cli_which or shutil.which)("codex") is None:
+                return None, "cli_unavailable"
+        entry = (section.get("providers") or {}).get(provider) or (
+            section.get("cli_providers") or {}
+        ).get(provider) or {}
         params = {k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section}
         extra: dict[str, Any] = {"transport": transport} if transport is not None else {}
         extra["fallback_model"] = entry.get("fallback_model")
         extra["retry"] = section.get("retry")
+        if cli_runner is not None:
+            extra["cli_runner"] = cli_runner
         llm = ByokLLM(
             provider,
             str(entry.get("model") or section.get("model") or ""),

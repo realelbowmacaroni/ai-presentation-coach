@@ -211,4 +211,43 @@ describe("SettingsPanel", () => {
       expect(api.testKey).not.toHaveBeenCalled();
     });
   });
+
+  describe("opt-in Codex CLI provider", () => {
+    const cli = {
+      id: "codex_cli",
+      label: "Codex CLI (testing)",
+      recommended: false,
+      key_set: false,
+      needs_key: false,
+    };
+    const note = "Uses the codex command already signed in on this computer, so no key is needed.";
+    const cliView: SettingsView = {
+      ...empty,
+      llm_provider: "codex_cli",
+      llm_providers: [...providers, cli],
+      cli_note: note,
+    };
+
+    it("lists the provider when the backend offers it", async () => {
+      render(<SettingsPanel api={makeApi({ ...empty, llm_providers: [...providers, cli] })} />);
+      expect(await screen.findByRole("option", { name: "Codex CLI (testing)" })).toBeInTheDocument();
+    });
+
+    it("does not list it when the backend does not", async () => {
+      render(<SettingsPanel api={makeApi(empty)} />);
+      await screen.findByLabelText("AI provider");
+      expect(screen.queryByRole("option", { name: /Codex CLI/ })).toBeNull();
+    });
+
+    it("hides the key field, explains the CLI and offers a connection test", async () => {
+      const api = { ...makeApi(cliView), testKey: vi.fn() };
+      render(<SettingsPanel api={api} />);
+      expect(await screen.findByTestId("cli-note")).toHaveTextContent(note);
+      expect(screen.queryByLabelText(/API key/)).toBeNull();
+      expect(screen.queryByTestId("stored-key")).toBeNull();
+      expect(screen.queryByRole("button", { name: /Save key|Replace key|Clear key/ })).toBeNull();
+      expect(screen.queryByTestId("metrics-only-banner")).toBeNull();
+      expect(screen.getByRole("button", { name: "Test connection" })).toBeEnabled();
+    });
+  });
 });
