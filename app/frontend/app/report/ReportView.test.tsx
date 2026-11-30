@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import ReportView from "./ReportView";
 import { parsePayload } from "./payload";
 
@@ -85,5 +85,49 @@ describe("ReportView delete", () => {
     screen.getByRole("button", { name: "Delete this session" }).click();
     expect(onDelete).toHaveBeenCalledOnce();
     confirm.mockRestore();
+  });
+});
+
+describe("ReportView header and tiles", () => {
+  it("shows the chips row: not a grade, setting, slides, talk length", () => {
+    render(<ReportView report={parsePayload(raw)} />);
+    const chips = within(screen.getByTestId("report-chips"));
+    expect(chips.getByText("Not a grade · no overall score")).toBeInTheDocument();
+    expect(chips.getByText("Class")).toBeInTheDocument();
+    expect(chips.getByText("No slides")).toBeInTheDocument();
+    // Talk length is the latest event end (the S1 window ends at 0:30).
+    expect(chips.getByText("0:30")).toBeInTheDocument();
+  });
+
+  it("labels a deck talk as Slides", () => {
+    render(<ReportView report={parsePayload({ ...raw, talk_type: "deck" })} />);
+    expect(within(screen.getByTestId("report-chips")).getByText("Slides")).toBeInTheDocument();
+  });
+
+  it("renders one tile per shown metric and scrolls to its card on click", () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    render(<ReportView report={parsePayload(raw)} />);
+    expect(screen.getByRole("heading", { name: "Measurements" })).toBeInTheDocument();
+    const tile = screen.getByTestId("tile-S1");
+    expect(within(tile).getByText("106")).toBeInTheDocument();
+    expect(within(tile).getByText("words per minute")).toBeInTheDocument();
+    expect(within(tile).getByText("E4")).toBeInTheDocument();
+    expect(within(tile).getByText("M2")).toBeInTheDocument();
+    expect(screen.queryByTestId("tile-S3")).toBeNull();
+    fireEvent.click(tile);
+    expect(scroll).toHaveBeenCalled();
+    expect(scroll.mock.contexts[0]).toBe(document.getElementById("metric-S1"));
+    Element.prototype.scrollIntoView = original;
+  });
+
+  it("explains the badges in a collapsible how-to", () => {
+    render(<ReportView report={parsePayload(raw)} />);
+    const how = screen.getByText("How to read this profile").closest("details")!;
+    expect(how).not.toHaveAttribute("open");
+    for (const k of ["E1:", "E2:", "E3:", "E4:", "M1:", "M2:", "M3:"]) {
+      expect(within(how).getByText(new RegExp(`^${k}`))).toBeInTheDocument();
+    }
   });
 });
