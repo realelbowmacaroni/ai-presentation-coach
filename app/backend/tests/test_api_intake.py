@@ -350,3 +350,26 @@ def test_only_approved_items_reach_slot_g(tmp_path, monkeypatch):
     pipeline.run(job)
     assert [r.criteria for r in llm.requests] == [("Opens with a question",)]
     assert "Secret rubric" not in repr(llm.requests)
+
+
+def _save_settings(c, metrics_only):
+    r = c.put("/api/settings", json={"keep_media_default": False, "metrics_only": metrics_only})
+    assert r.status_code == 200 and r.json()["metrics_only"] is metrics_only
+
+
+def test_saved_metrics_only_setting_applies_to_uploads(tmp_path):
+    # #221: the Settings switch must stop Slot G even when the form omits the field.
+    c, _, calls = make(tmp_path)
+    _save_settings(c, True)
+    r = c.post("/api/intake", data=form(), files={"video": ("talk.mp4", b"vid", "video/mp4")})
+    assert r.status_code == 200
+    assert calls[0].metrics_only is True
+
+
+def test_uploads_send_by_default_only_when_both_switches_are_off(tmp_path):
+    c, _, calls = make(tmp_path)
+    _save_settings(c, False)
+    files = {"video": ("talk.mp4", b"vid", "video/mp4")}
+    c.post("/api/intake", data=form(), files=files)
+    c.post("/api/intake", data=form(metrics_only="1"), files=files)
+    assert [req.metrics_only for req in calls] == [False, True]

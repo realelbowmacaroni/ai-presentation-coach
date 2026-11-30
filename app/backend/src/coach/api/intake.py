@@ -224,6 +224,9 @@ def intake(
     except HTTPException:
         shutil.rmtree(d, ignore_errors=True)
         raise
+    # The Settings switch counts too, as in the criteria draft route (#167, #221).
+    saved = getattr(request.app.state, "settings_state", None)
+    saved_metrics_only = bool(getattr(saved, "metrics_only", False))
     store.submit(
         JobRequest(
             session_id=sid,
@@ -232,7 +235,7 @@ def intake(
             talk_type=talk_type,
             setting=setting,
             keep_media=bool(keep_media),
-            metrics_only=bool(metrics_only),
+            metrics_only=bool(metrics_only) or saved_metrics_only,
             t_start_offset_s=float(t_start_offset_s),
             delivery_override=delivery_override,
             goal=goal,
