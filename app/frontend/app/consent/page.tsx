@@ -21,7 +21,8 @@ export default function ConsentPage() {
   }, []);
 
   return (
-    <main>
+    <main className="narrow">
+      <p className="eyebrow">Before you upload</p>
       <h1>{copy.title}</h1>
       <ConsentForm
         copy={copy}

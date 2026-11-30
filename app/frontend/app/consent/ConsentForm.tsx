@@ -73,7 +73,7 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
         </ul>
       </section>
 
-      <label className={styles.row}>
+      <label className={`${styles.row} ${styles.ack}`}>
         <input
           type="checkbox"
           name="acknowledge"
@@ -85,8 +85,8 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
       </label>
 
       <div>
-        <button type="submit" className="primary" disabled={!acknowledged || busy}>
-          Continue
+        <button type="submit" className={`primary ${styles.go}`} disabled={!acknowledged || busy}>
+          Continue <span aria-hidden="true">→</span>
         </button>
       </div>
     </form>
