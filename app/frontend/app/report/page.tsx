@@ -78,7 +78,7 @@ function ReportLoader() {
     );
   }
   if (state.kind === "error") return <p role="alert">{state.message}</p>;
-  return <ReportView report={state.report} mediaUrl={`/api/session/${encodeURIComponent(id)}/media`} />;
+  return <ReportView report={state.report} caveats={state.report.caveats} mediaUrl={`/api/session/${encodeURIComponent(id)}/media`} />;
 }
 
 export default function ReportPage() {
