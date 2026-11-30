@@ -146,7 +146,6 @@ def test_run_matches_api_runner_signature(upload, monkeypatch):
         pdf_path=Path(upload / "deck.pdf"),
         talk_type="deck",
         setting="class",
-        slide_times=None,
         keep_media=False,
         metrics_only=True,
     )
