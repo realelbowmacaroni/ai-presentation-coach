@@ -62,7 +62,8 @@ def draft(request: Request, body: DraftBody) -> dict[str, Any]:
         raise HTTPException(422, "Enter a goal or rubric first.")
     if len(goal) > int(config["intake"]["goal_max_chars"]):
         raise HTTPException(422, "The goal or rubric is too long.")
-    if body.metrics_only:
+    saved = getattr(request.app.state, "settings_state", None)
+    if body.metrics_only or bool(getattr(saved, "metrics_only", False)):
         return _unavailable(cfg, "metrics_only")
     max_items = int(cfg["max_items"])
     max_chars = int(cfg["max_chars_per_item"])

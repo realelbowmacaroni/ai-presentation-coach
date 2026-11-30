@@ -124,3 +124,14 @@ def test_goal_at_limit_is_accepted():
     c, _ = make(RecordingLLM())
     r = c.post("/api/criteria/draft", json={"goal": "x" * GOAL_MAX})
     assert r.status_code == 200 and r.json()["available"] is True
+
+def test_saved_metrics_only_setting_blocks_drafting_server_side():
+    from types import SimpleNamespace
+
+    llm = RecordingLLM()
+    c, calls = make(llm)
+    c.app.state.settings_state = SimpleNamespace(metrics_only=True)
+    r = c.post("/api/criteria/draft", json={"goal": "A goal", "metrics_only": False})
+    assert r.status_code == 200
+    assert r.json()["available"] is False and r.json()["reason"] == "metrics_only"
+    assert calls["n"] == 0 and llm.requests == []
