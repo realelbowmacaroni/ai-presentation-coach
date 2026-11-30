@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.request
 import webbrowser
+from collections.abc import MutableMapping
 from pathlib import Path
 
 HOST = "127.0.0.1"  # loopback only; never 0.0.0.0
@@ -130,8 +131,13 @@ def run_window(webview, url: str, proc, poll_s: float = 0.5) -> None:
     report the failure instead of leaving a dead window open.
     """
     settings = getattr(webview, "settings", None)
-    if isinstance(settings, dict):
-        settings["ALLOW_DOWNLOADS"] = True  # report "Download JSON"
+    # pywebview's settings is an ImmutableDict (a UserDict, not a dict): it
+    # accepts existing keys but raises KeyError on new ones.
+    if isinstance(settings, MutableMapping):
+        try:
+            settings["ALLOW_DOWNLOADS"] = True  # report "Download JSON"
+        except (KeyError, TypeError):
+            pass  # key unsupported by this pywebview; downloads stay off
     window = webview.create_window(
         WINDOW_TITLE,
         url,

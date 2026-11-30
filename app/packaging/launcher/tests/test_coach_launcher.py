@@ -1,6 +1,7 @@
 import socket
 import subprocess
 import sys
+from collections import UserDict
 from pathlib import Path
 
 import pytest
@@ -248,6 +249,34 @@ def test_run_window_creates_loopback_window_and_allows_downloads():
     assert title == cl.WINDOW_TITLE and url.startswith("http://127.0.0.1:4321/")
     assert kw["width"] and kw["min_size"]
     assert wv.settings["ALLOW_DOWNLOADS"] is True
+
+
+class StrictSettings(UserDict):
+    """Like pywebview's ImmutableDict: existing keys settable, new keys rejected."""
+
+    def __init__(self, initial):
+        super().__init__()
+        self.data.update(initial)  # seed without going through __setitem__
+
+    def __setitem__(self, key, value):
+        if key not in self.data:
+            raise KeyError(key)
+        self.data[key] = value
+
+
+def test_run_window_enables_downloads_on_userdict_settings():
+    wv = FakeWebview()
+    wv.settings = StrictSettings({"ALLOW_DOWNLOADS": False})
+    cl.run_window(wv, cl.ui_url(4321), FakeProc(code=None))
+    assert wv.settings["ALLOW_DOWNLOADS"] is True
+
+
+def test_run_window_survives_settings_without_downloads_key():
+    wv = FakeWebview()
+    wv.settings = StrictSettings({})
+    cl.run_window(wv, cl.ui_url(4321), FakeProc(code=None))
+    assert wv.created is not None
+    assert "ALLOW_DOWNLOADS" not in wv.settings
 
 
 def test_run_window_closes_window_when_server_dies():
