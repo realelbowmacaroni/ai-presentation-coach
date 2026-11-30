@@ -102,18 +102,24 @@ export default function Home() {
             {reports === null && <p className="muted">Loading…</p>}
             {reports !== null && reports.length === 0 && (
               <p className="muted">
-                No profiles yet. You get a timeline, measurements with their evidence labels, and
-                AI notes kept apart.
+                No profiles from this session yet. Profiles stay only until you close the app. You
+                get a timeline, measurements with their evidence labels, and AI notes kept apart.
               </p>
             )}
             {reports !== null && reports.length > 0 && (
-              <ul className={styles.reports}>
-                {reports.map((r) => (
-                  <li key={r.id}>
-                    <Link href={`/report/?session=${r.id}`}>{r.label}</Link>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className={styles.reports}>
+                  {reports.map((r) => (
+                    <li key={r.id}>
+                      <Link href={`/report/?session=${r.id}`}>{r.label}</Link>
+                    </li>
+                  ))}
+                </ul>
+                <p className={`muted ${styles.reportsNote}`}>
+                  These stay only until you close the app. To keep a copy, use Save as PDF or
+                  Download JSON on the report page.
+                </p>
+              </>
             )}
           </section>
 
@@ -126,7 +132,7 @@ export default function Home() {
               </li>
               <li>
                 <span>Recording</span>
-                <b>{privacy?.keepMedia ? "Kept until you delete it" : "Deleted after measuring"}</b>
+                <b>{privacy?.keepMedia ? "Kept on this computer" : "Deleted after measuring"}</b>
               </li>
               <li>
                 <span>Metrics-only mode</span>
