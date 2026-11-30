@@ -99,7 +99,9 @@ def test_events_are_schema_valid_and_m2(tmp_path):
 
 
 def test_missing_config_keys_give_no_label(tmp_path):
-    res = analyze_assertion_evidence(_deck(tmp_path), CFG, HASH)
+    # The shipped config now carries slides.d1b (#134); drop it to exercise the missing-keys path.
+    no_d1b = {**CFG, "slides": {k: v for k, v in (CFG.get("slides") or {}).items() if k != "d1b"}}
+    res = analyze_assertion_evidence(_deck(tmp_path), no_d1b, HASH)
     assert not res.skipped
     assert all(s.label is None for s in res.slides)
     assert res.deck_share is None
