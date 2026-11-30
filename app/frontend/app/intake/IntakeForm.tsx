@@ -8,11 +8,8 @@ import { VISUAL_AIDS, inferTalkType, isMedia, isPdf } from "./infer";
 import type { VisualAids } from "./infer";
 import styles from "./intake.module.css";
 
-/** IntakeRequest plus the visual-aids choice, which lib/api.ts does not send yet. */
-export type IntakeSubmission = IntakeRequest & { visualAids?: VisualAids | null };
-
 export interface IntakeFormProps {
-  submit?: (req: IntakeSubmission) => Promise<IntakeResponse>;
+  submit?: (req: IntakeRequest) => Promise<IntakeResponse>;
   onDone?: (sessionId: string) => void;
 }
 
@@ -33,7 +30,7 @@ export function plainError(err: unknown): string {
   return "Something went wrong while uploading. Nothing was analysed. Please try again.";
 }
 
-function defaultSubmit(req: IntakeSubmission): Promise<IntakeResponse> {
+function defaultSubmit(req: IntakeRequest): Promise<IntakeResponse> {
   return submitIntake(req);
 }
 
@@ -95,7 +92,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
         consent: true, // the consent screen precedes this page
         talkType,
         setting,
-        visualAids: talkType === "voice_only" ? aids : null,
+        deliveryOverride: talkType === "voice_only" ? aids : null,
       });
       setProgress(100);
       onDone?.(res.session_id);
