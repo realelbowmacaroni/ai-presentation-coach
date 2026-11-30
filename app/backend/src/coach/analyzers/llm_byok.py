@@ -382,7 +382,7 @@ def _run_codex_cli(prompt: str, model: str, timeout: float) -> str:
         except (OSError, subprocess.TimeoutExpired):
             raise LLMTransportError("local codex command failed") from None
         if p.returncode != 0 or not out.is_file():
-            _log.warning("codex exited %s: %s", p.returncode, (p.stderr or "")[-600:])
+            _log.warning("codex exited %s", p.returncode)  # never stderr: it can echo the prompt
             raise LLMTransportError(f"local codex command exited {p.returncode}")
         return out.read_text(encoding="utf-8")
 

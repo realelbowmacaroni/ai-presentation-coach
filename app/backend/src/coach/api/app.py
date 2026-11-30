@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import os
 import tempfile
+from collections.abc import Collection
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from coach.api import criteria, intake, report, settings
@@ -15,7 +18,59 @@ from coach.settings.keys import KeyStore, default_provider
 
 HOST = "127.0.0.1"
 PORT = 8000
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# The FastAPI TestClient default Host. Accepted by the factory default only so the many
+# route tests that use ``TestClient(create_app(...))`` keep working; ``main()`` serves
+# with LOOPBACK_HOSTS alone. A browser cannot be made to send this Host to the app.
+TEST_CLIENT_HOST = "testserver"
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[4] / "frontend" / "out"
+
+
+def _host_name(netloc: str) -> str:
+    """Host part of a ``Host`` header or URL authority: lowercase, no port, no brackets."""
+    netloc = netloc.strip().lower()
+    if netloc.startswith("["):
+        return netloc[1:].partition("]")[0]
+    if netloc.count(":") == 1:
+        return netloc.partition(":")[0]
+    return netloc
+
+
+def _origin_host(origin: str) -> str | None:
+    """Host of an ``Origin`` header, or None when it is not an http(s) origin (e.g. ``null``)."""
+    try:
+        parts = urlsplit(origin.strip())
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            return None
+        return (parts.hostname or "").lower() or None
+    except ValueError:
+        return None
+
+
+def _reject(detail: str) -> JSONResponse:
+    return JSONResponse({"detail": detail}, status_code=403)
+
+
+def _install_local_only_guard(app: FastAPI, allowed_hosts: Collection[str]) -> None:
+    """Refuse requests that did not come from this machine's own pages (#274).
+
+    Host must be a loopback name (any port), which blocks DNS rebinding. A state-changing
+    request that carries an Origin must name a loopback origin (any port, so the Next.js
+    dev server on another loopback port still works), which blocks cross-site form posts.
+    Requests without an Origin (curl, the desktop launcher) are not browser cross-site ones.
+    """
+    allowed = frozenset(h.lower() for h in allowed_hosts)
+
+    @app.middleware("http")
+    async def local_only(request: Request, call_next):  # type: ignore[no-untyped-def]
+        if _host_name(request.headers.get("host", "")) not in allowed:
+            return _reject("This app only answers requests from this computer.")
+        if request.method not in _SAFE_METHODS:
+            origin = request.headers.get("origin")
+            if origin is not None and _origin_host(origin) not in allowed:
+                return _reject("Requests from other sites are not allowed.")
+        return await call_next(request)
 
 
 class ExportedSite(StaticFiles):
@@ -81,8 +136,10 @@ def create_app(
     static_dir: Path | None = None,
     run_async: bool = True,
     key_store: settings.KeyStore | None = None,
+    allowed_hosts: Collection[str] = LOOPBACK_HOSTS | {TEST_CLIENT_HOST},
 ) -> FastAPI:
     app = FastAPI(title="AI Presentation Coach")
+    _install_local_only_guard(app, allowed_hosts)
     app.state.host = HOST
     app.state.jobs = intake.JobStore(
         upload_dir or default_upload_dir(),
@@ -107,7 +164,7 @@ def create_app(
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(create_app(), host=HOST, port=PORT)
+    uvicorn.run(create_app(allowed_hosts=LOOPBACK_HOSTS), host=HOST, port=PORT)
 
 
 if __name__ == "__main__":
