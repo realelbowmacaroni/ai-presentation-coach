@@ -134,12 +134,33 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
   if (metric === "B2") {
     const band = String(sum.band ?? "insufficient");
     return {
-      headline: band === "insufficient" ? "not enough clear clips" : `${band} illustrating gestures`,
+      headline: band === "insufficient" ? "not enough clear clips" : `band: ${band}`,
       text:
         band === "insufficient"
           ? `${sum.segments_checked ?? 0} of your most active clips were checked, but too few could be labelled clearly to give a band.`
           : `Among ${sum.segments_checked ?? 0} of your most active ${sum.segment_s ?? 10}-second clips, the share labelled as illustrating gestures falls in the "${band}" band.`,
     };
+  }
+  if (metric === "D1") {
+    const w = evs.filter((e) => typeof e.value?.words === "number");
+    if (w.length) {
+      const words = w.map((e) => e.value.words as number);
+      const most = w[words.indexOf(Math.max(...words))];
+      return {
+        headline: `${round(mean(words), 1)} words per slide (mean)`,
+        text: `Across ${w.length} slides: ${w.map((e) => `slide ${e.value.slide}: ${e.value.words}`).join(", ")}. The densest is slide ${most.value.slide}.`,
+      };
+    }
+  }
+  if (metric === "D2") {
+    const o = evs.filter((e) => typeof e.value?.overlap_share === "number");
+    if (o.length) {
+      const shares = o.map((e) => e.value.overlap_share as number);
+      return {
+        headline: `${pct(mean(shares))} of slide words also spoken (mean)`,
+        text: `Share of each slide's content words that were also spoken while it was up: ${o.map((e) => `slide ${e.value.slide}: ${pct(e.value.overlap_share)}`).join(", ")}.`,
+      };
+    }
   }
   if (metric === "D3") {
     return {
