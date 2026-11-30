@@ -6,9 +6,11 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const submitIntake = vi.fn();
+const getSettings = vi.fn();
 vi.mock("../../lib/api", async (orig) => ({
   ...(await orig<typeof import("../../lib/api")>()),
   submitIntake: (...args: unknown[]) => submitIntake(...args),
+  getSettings: (...args: unknown[]) => getSettings(...args),
 }));
 
 function chooseVideoAndSubmit() {
@@ -23,6 +25,8 @@ describe("IntakePage", () => {
   beforeEach(() => {
     push.mockReset();
     submitIntake.mockReset();
+    getSettings.mockReset();
+    getSettings.mockResolvedValue({ keep_media_default: false, metrics_only: false });
   });
 
   it("goes to the report after a successful upload", async () => {
@@ -38,5 +42,16 @@ describe("IntakePage", () => {
     chooseVideoAndSubmit();
     await screen.findByRole("alert");
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("passes the saved Metrics-Only setting to the form and the upload", async () => {
+    getSettings.mockResolvedValue({ keep_media_default: false, metrics_only: true });
+    submitIntake.mockResolvedValue({ session_id: "s1" });
+    render(<IntakePage />);
+    await screen.findByTestId("criteria-metrics-only");
+    expect(screen.queryByRole("button", { name: /suggest checklist/i })).toBeNull();
+    chooseVideoAndSubmit();
+    await waitFor(() => expect(submitIntake).toHaveBeenCalled());
+    expect(submitIntake.mock.calls[0][0]).toMatchObject({ metricsOnly: true, approvedCriteria: null });
   });
 });
