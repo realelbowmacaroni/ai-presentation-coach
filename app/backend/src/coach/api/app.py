@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from coach.api import intake, report, settings
+from coach.api import criteria, intake, report, settings
 from coach.config import load_config
 from coach.settings.keys import PROVIDERS, KeyStore
 
@@ -65,6 +65,7 @@ def create_app(
     app.include_router(intake.router, prefix="/api")
     app.include_router(report.router, prefix="/api")
     app.include_router(settings.router, prefix="/api")
+    app.include_router(criteria.router, prefix="/api")
     app.state.key_store = key_store or ProviderKeyStore()
     # --- end router registration ---
 
