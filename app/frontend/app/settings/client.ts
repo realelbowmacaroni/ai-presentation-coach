@@ -14,9 +14,17 @@ export interface SettingsUpdate extends Settings {
   api_key?: string;
 }
 
+/** POST /api/settings/test-key. `message` is plain words from thresholds.yaml; never the key. */
+export interface KeyTestResult {
+  ok: boolean;
+  reason: string;
+  message: string;
+}
+
 export interface SettingsApi {
   load: () => Promise<SettingsView>;
   save: (update: SettingsUpdate) => Promise<SettingsView>;
+  testKey?: () => Promise<KeyTestResult>;
 }
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
@@ -35,6 +43,11 @@ export const httpSettingsApi: SettingsApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(update),
     }),
+  testKey: async () => {
+    const res = await fetch(`${BASE}/api/settings/test-key`, { method: "POST" });
+    if (!res.ok) throw new ApiError("Request failed: /api/settings/test-key", res.status);
+    return (await res.json()) as KeyTestResult;
+  },
 };
 
 /** Show at most the last four characters of whatever the backend sent. */
