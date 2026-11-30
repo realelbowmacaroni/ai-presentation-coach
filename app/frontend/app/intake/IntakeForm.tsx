@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, FormEvent } from "react";
 import { ApiError, extractRubric, submitIntake } from "../../lib/api";
+import { clearPendingUpload, peekPendingUpload } from "../../lib/pendingUpload";
 import type { IntakeRequest, IntakeResponse, Setting } from "../../lib/api";
 import {
   VISUAL_AIDS,
@@ -63,7 +64,12 @@ function FileIcon() {
 }
 
 export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly = false }: IntakeFormProps) {
-  const [video, setVideo] = useState<File | null>(null);
+  // A recording dropped on the home page arrives here after the consent step.
+  const [video, setVideo] = useState<File | null>(() => {
+    const dropped = peekPendingUpload();
+    return dropped && isMedia(dropped) ? dropped : null;
+  });
+  useEffect(() => clearPendingUpload, []);
   const [pdf, setPdf] = useState<File | null>(null);
   const [aids, setAids] = useState<VisualAids | null>(null);
   const [setting, setSetting] = useState<Setting>("class");

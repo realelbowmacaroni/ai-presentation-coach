@@ -43,8 +43,12 @@ function downloadJson(report: ReportPayload) {
   URL.revokeObjectURL(url);
 }
 
+/** Notes shown before "Show all". */
+const NOTES_SHOWN = 3;
+
 export default function ReportView({ report, caveats, mediaUrl }: ReportViewProps) {
   const video = useRef<HTMLVideoElement>(null);
+  const [allNotes, setAllNotes] = useState(false);
   const [mediaOk, setMediaOk] = useState(!!mediaUrl);
   const [now, setNow] = useState<number | undefined>(undefined);
   const [mediaDur, setMediaDur] = useState(0);
@@ -211,11 +215,24 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
 
       {report.observations.length > 0 && (
         <section id="observations" className={styles.aiPanel} aria-labelledby="obs-h">
-          <h2 id="obs-h">Observations</h2>
+          <h2 id="obs-h">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 8V4H8" />
+              <rect width="16" height="12" x="4" y="8" rx="2" />
+              <path d="M2 14h2" />
+              <path d="M20 14h2" />
+              <path d="M15 13v2" />
+              <path d="M9 13v2" />
+            </svg>
+            Notes
+          </h2>
           <p className={styles.aiTag}>{report.ai_tag ?? AI_TAG}</p>
           <ul className={styles.obs}>
             {report.observations.map((o, i) => (
-              <li key={`${o.area}-${i}`} className={styles.aiItem}>
+              <li
+                key={`${o.area}-${i}`}
+                className={`${styles.aiItem} ${!allNotes && i >= NOTES_SHOWN ? styles.collapsed : ""}`}
+              >
                 <span className="muted">{o.area.replace(/_/g, " ")}</span>{" "}
                 <button type="button" className={styles.ts} onClick={() => seek(o.t_start)}>
                   {fmtTime(o.t_start)}
@@ -225,6 +242,13 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
               </li>
             ))}
           </ul>
+          {report.observations.length > NOTES_SHOWN && (
+            <p className={styles.moreNotes} data-print-hide>
+              <button type="button" className="linkish" onClick={() => setAllNotes((v) => !v)} aria-expanded={allNotes}>
+                {allNotes ? "Show fewer notes" : `Show all ${report.observations.length} notes`}
+              </button>
+            </p>
+          )}
         </section>
       )}
 

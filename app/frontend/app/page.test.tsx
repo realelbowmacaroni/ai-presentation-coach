@@ -1,5 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { peekPendingUpload, setPendingUpload } from "../lib/pendingUpload";
 import Home from "./page";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 describe("Home", () => {
   beforeEach(() => {
@@ -18,7 +22,8 @@ describe("Home", () => {
 
   it("has a start button, says there is no overall score, and lists past reports", async () => {
     render(<Home />);
-    expect(screen.getByRole("link", { name: /start a practice talk/i })).toHaveAttribute(
+    expect(screen.getByRole("heading", { name: /ready when you are/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /choose a recording/i })).toHaveAttribute(
       "href",
       expect.stringMatching(/^\/consent/),
     );
@@ -28,15 +33,30 @@ describe("Home", () => {
     expect(await screen.findByText("On")).toBeInTheDocument();
   });
 
-  it("explains M2 status in the badge legend", () => {
+  it("offers the bundled sample profile with figures from the sample", () => {
     render(<Home />);
-    expect(screen.getByText("M2: implemented, not yet validated.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Badges in your report" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "New here?" })).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: /open the sample profile/i });
+    for (const l of links) {
+      expect(l).toHaveAttribute("href", expect.stringMatching(/^\/report\/?\?sample=1$/));
+    }
+    expect(screen.getByText(/Sample · not a real result/)).toBeInTheDocument();
+    expect(screen.getByText("wpm")).toBeInTheDocument();
+  });
+
+  it("carries a dropped recording to the upload form after consent", () => {
+    setPendingUpload(null);
+    render(<Home />);
+    const zone = screen.getByRole("link", { name: /choose a recording/i });
+    const file = new File(["x"], "talk.mp4", { type: "video/mp4" });
+    fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+    expect(peekPendingUpload()).toBe(file);
+    expect(push).toHaveBeenCalledWith("/consent/");
   });
 
   it("links to settings", () => {
     render(<Home />);
-    expect(screen.getByRole("link", { name: /settings/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /change in settings/i })).toHaveAttribute(
       "href",
       expect.stringMatching(/^\/settings\/?$/),
     );

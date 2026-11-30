@@ -191,3 +191,53 @@
 .badges p {
   margin-bottom: 8px;
 }
+
+/* Berny's rotating one-liner under the greeting. */
+.note {
+  margin: 0.4rem 0 0;
+  font-size: 0.92rem;
+  color: var(--accent);
+  min-height: 1.4em;
+}
+
+/* The upload area accepts a dropped recording. */
+.dragging {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+}
+
+/* "New here?" sample profile preview. */
+.mini {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.8rem 0.9rem;
+  margin: 0.2rem 0 0.6rem;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.35));
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.mini:hover,
+.mini:focus-visible {
+  border-color: var(--accent);
+}
+
+.miniTag {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, inherit);
+}
+
+.miniStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  font-size: 0.9rem;
+}
+
+.miniStats b {
+  font-size: 1.15rem;
+}
