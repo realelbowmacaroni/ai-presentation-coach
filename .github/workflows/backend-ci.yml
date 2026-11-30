@@ -2,9 +2,9 @@ name: backend-ci
 
 on:
   push:
-    branches: [dev]
+    branches: [dev, dev-phase-1]
   pull_request:
-    branches: [dev]
+    branches: [dev, dev-phase-1]
 
 jobs:
   test:
@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install -e .[dev]
+        run: pip install -e .[dev,pdf]
       - name: Ruff
         run: ruff check
       - name: Pytest
