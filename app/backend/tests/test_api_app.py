@@ -30,3 +30,15 @@ def test_app_registers_criteria_draft_and_respects_saved_metrics_only(tmp_path):
     assert r.status_code == 200
     assert r.json()["available"] is False and r.json()["reason"] == "metrics_only"
     assert calls == []
+
+
+def test_static_export_rsc_prefetch_path_is_served(tmp_path):
+    site = tmp_path / "out"
+    (site / "settings" / "__next.settings").mkdir(parents=True)
+    (site / "settings" / "__next.settings" / "__PAGE__.txt").write_text("rsc")
+    (site / "settings" / "index.html").write_text("<html></html>")
+    c = TestClient(create_app(upload_dir=tmp_path / "up", static_dir=site))
+    assert c.get("/settings/__next.settings.__PAGE__.txt").text == "rsc"
+    assert c.get("/settings/__next.settings/__PAGE__.txt").text == "rsc"
+    assert c.get("/settings/__next.nope.__PAGE__.txt").status_code == 404
+    assert c.get("/settings/").status_code == 200

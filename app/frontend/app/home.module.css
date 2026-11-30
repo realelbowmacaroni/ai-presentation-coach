@@ -37,6 +37,7 @@
   }
 }
 
+/* A link card into the consent flow, not a drop zone, so it has no dashed border. */
 .drop {
   display: flex;
   flex-direction: column;
@@ -46,7 +47,7 @@
   text-align: center;
   min-height: 380px;
   padding: 32px 24px;
-  border: 2px dashed var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--sunk);
   color: var(--fg);
@@ -131,7 +132,6 @@
 
 .sunk {
   background: var(--sunk);
-  border-color: transparent;
 }
 
 .facts {

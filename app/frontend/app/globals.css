@@ -75,6 +75,10 @@
   }
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -180,9 +184,15 @@ textarea {
   font: inherit;
   color: var(--fg);
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 10px;
+  padding: 0.5rem 0.7rem;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+  padding: 0;
 }
 
 :root {
@@ -305,5 +315,5 @@ main.narrow {
 }
 
 main.wide {
-  max-width: 68rem;
+  max-width: 72rem;
 }

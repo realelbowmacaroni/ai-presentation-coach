@@ -96,17 +96,28 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
 
       {(noKey || view.metrics_only) && (
         <p data-testid="metrics-only-banner" className="note">
-          <strong>Metrics-Only.</strong>{" "}
-          {noKey
-            ? "No key is set, so nothing is sent to any outside service. The report shows measurements only."
-            : "Metrics-Only is on, so nothing is sent to any outside service even though a key is stored."}
+          {view.metrics_only ? (
+            <>
+              <strong>Metrics-Only.</strong>{" "}
+              {noKey
+                ? "Nothing is sent to any outside service. The report shows measurements only."
+                : "Metrics-Only is on, so nothing is sent to any outside service even though a key is stored."}
+            </>
+          ) : (
+            <>
+              <strong>AI notes are off.</strong>{" "}
+              Add a key below to turn them on. Until then nothing is sent to any outside service and the report
+              shows measurements only.
+            </>
+          )}
         </p>
       )}
 
-      <form className={styles.form} onSubmit={onSave}>
+      <form className={`card ${styles.form}`} onSubmit={onSave} aria-labelledby="ai-key-h">
+        <h2 id="ai-key-h">AI notes</h2>
         {providers.length > 0 && (
-          <label>
-            AI provider{" "}
+          <label className={styles.field}>
+            <span>AI provider</span>
             <select
               name="llm_provider"
               value={provider}
@@ -134,8 +145,8 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
           )}
         </p>
 
-        <label>
-          {providerLabel ? `${providerLabel} API key` : "API key"}{" "}
+        <label className={styles.field}>
+          <span>{providerLabel ? `${providerLabel} API key` : "API key"}</span>
           <input
             type="password"
             name="api_key"
@@ -147,12 +158,13 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
         </label>
 
         <div className={styles.actions}>
-          <button type="submit" className="primary" disabled={busy || !draft.trim()}>
+          <button type="submit" className={`primary ${styles.go}`} disabled={busy || !draft.trim()}>
             {keySet ? "Replace key" : "Save key"}
           </button>
           {!onSaved && keySet && (
             <button
               type="button"
+              className={styles.go}
               disabled={busy}
               onClick={() => void push(base(view), "Provider saved.")}
             >
@@ -162,6 +174,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
           {keySet && (
             <button
               type="button"
+              className={styles.go}
               disabled={busy}
               onClick={() => void push({ ...base(view), api_key: "" }, "Key cleared.")}
             >
@@ -172,17 +185,20 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
         <p className="muted">The key is sent once to your local backend and is never shown again.</p>
       </form>
 
-      <label className={styles.row}>
-        <input
-          type="checkbox"
-          checked={view.metrics_only}
-          disabled={busy}
-          onChange={(e) =>
-            void push({ ...base(view), metrics_only: e.target.checked }, "Setting saved.")
-          }
-        />
-        <span>Metrics-Only (never send anything to an outside service)</span>
-      </label>
+      <section className={`card ${styles.form}`} aria-labelledby="privacy-h">
+        <h2 id="privacy-h">Privacy</h2>
+        <label className={styles.row}>
+          <input
+            type="checkbox"
+            checked={view.metrics_only}
+            disabled={busy}
+            onChange={(e) =>
+              void push({ ...base(view), metrics_only: e.target.checked }, "Setting saved.")
+            }
+          />
+          <span>Metrics-Only (never send anything to an outside service)</span>
+        </label>
+      </section>
 
       <AiExplainer key={explainerKey} />
     </div>

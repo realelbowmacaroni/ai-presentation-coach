@@ -153,6 +153,16 @@ def overlap_events(spans: Iterable[Any], cfg: dict[str, Any], h: str) -> list[Ev
 
 # ------------------------------------------------------------------ orchestrator
 
+_PLAIN_REASONS = {
+    "ModelNotInstalledError": "a required model is not installed (run the model installer, then try again)",
+}
+
+
+def _plain_reason(exc: Exception) -> str:
+    """One plain sentence fragment for the manifest; never a path or exception text."""
+    return _PLAIN_REASONS.get(type(exc).__name__, "an unexpected error occurred while running it")
+
+
 
 def run_pipeline(
     run_id: str,
@@ -178,9 +188,10 @@ def run_pipeline(
             return fn()
         except Exception as exc:  # noqa: BLE001 - one analyzer must never abort the run
             log.warning("analyzer %s failed: %s", metric, type(exc).__name__)
-            exclusions.append(
-                mf.Exclusion(mf.ANALYZER_FAILED, metric, type(exc).__name__, provider)
-            )
+            reason = _plain_reason(exc)
+            # A shared step (e.g. the transcript behind S1/S2/S3) lists each metric it feeds.
+            for m in metric.split("/"):
+                exclusions.append(mf.Exclusion(mf.ANALYZER_FAILED, m, reason, provider))
             return None
 
     def unavailable(metric: str) -> None:

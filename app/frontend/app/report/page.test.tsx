@@ -44,9 +44,8 @@ describe("report page polling", () => {
     loadReport.mockResolvedValue({});
     render(<ReportPage />);
     await tick(0);
-    expect(screen.getByText(/stage: transcribe/)).toBeInTheDocument();
-    expect(screen.getByText(/\(40%\)/)).toBeInTheDocument();
-    expect(screen.getByText(/can take several minutes/)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
+    expect(screen.getByText(/writing down what you said/i)).toHaveAttribute("aria-current", "step");
     expect(loadReport).not.toHaveBeenCalled();
     await tick(3000);
     expect(loadReport).toHaveBeenCalledWith("s1");
@@ -63,12 +62,23 @@ describe("report page polling", () => {
     );
   });
 
-  it("shows the server error text in an alert", async () => {
-    getSessionStatus.mockResolvedValue({ status: "error", progress: 0.2, stage: "asr", error: "Transcription failed." });
+  it("maps a job error name to a plain sentence in an alert", async () => {
+    getSessionStatus.mockResolvedValue({ status: "error", progress: 0.2, stage: "failed", error: "ModelNotInstalledError" });
     render(<ReportPage />);
     await tick(0);
-    expect(screen.getByRole("alert")).toHaveTextContent("Transcription failed.");
+    expect(screen.getByRole("alert")).toHaveTextContent(/speech models are not installed/i);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("ModelNotInstalledError");
     expect(loadReport).not.toHaveBeenCalled();
+  });
+
+  it("says the report is gone on a 404 without retrying", async () => {
+    getSessionStatus.mockRejectedValue(Object.assign(new Error("nope"), { status: 404 }));
+    render(<ReportPage />);
+    await tick(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(/no longer available.*until the app closes/i);
+    expect(screen.getByRole("link", { name: /upload a talk again/i })).toBeInTheDocument();
+    await tick(10000);
+    expect(getSessionStatus).toHaveBeenCalledTimes(1);
   });
 
   it("does not treat a null error field on a running status as a failure", async () => {

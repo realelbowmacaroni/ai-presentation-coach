@@ -59,3 +59,17 @@ describe("toTiles", () => {
     for (const t of tiles) expect(t.sub.length).toBeGreaterThan(0);
   });
 });
+
+describe("toTiles with a null value", () => {
+  it("shows Not measured and the reason, not a dash", () => {
+    const e = {
+      id: "B3-0", metric: "B3", t_start: 0, t_end: 60,
+      value: { kind: "summary", facing_share: null, no_face_share: 1 },
+      evidence_tier: "E4", measurement_status: "M2", display: "experimental", caveat_key: null,
+    } as unknown as ProfileEvent;
+    const [t] = toTiles(summarize([e], 60));
+    expect(t.value).toBe("Not measured");
+    expect(t.unit).toBe("");
+    expect(t.sub).toBe("No face was found in the sampled frames.");
+  });
+});

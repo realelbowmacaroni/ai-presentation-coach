@@ -1,9 +1,13 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import Progress from "./Progress";
 import ReportView from "./ReportView";
+import { REPORT_GONE } from "./errors";
 import { getSessionStatus } from "../../lib/api";
+import type { SessionStatus } from "../../lib/api";
 import { loadReport } from "./payload";
 import type { ReportPayload } from "./payload";
 
@@ -12,7 +16,9 @@ const MAX_STATUS_FAILURES = 4;
 
 type LoaderState =
   | { kind: "loading" }
-  | { kind: "working"; stage: string | null; progress: number }
+  | { kind: "working"; status: SessionStatus }
+  | { kind: "failed"; status: SessionStatus }
+  | { kind: "gone" }
   | { kind: "error"; message: string }
   | { kind: "ready"; report: ReportPayload };
 
@@ -40,14 +46,19 @@ function ReportLoader() {
           if (s.status === "done") {
             fetchReport();
           } else if (s.status === "error") {
-            setState({ kind: "error", message: s.error || "The analysis did not finish." });
+            setState({ kind: "failed", status: s });
           } else {
-            setState({ kind: "working", stage: s.stage, progress: s.progress });
+            setState({ kind: "working", status: s });
             timer = setTimeout(poll, POLL_MS);
           }
         })
-        .catch(() => {
+        .catch((e: unknown) => {
           if (!live) return;
+          // An unknown session id: reports last only until the app closes, so do not retry.
+          if ((e as { status?: number } | null)?.status === 404) {
+            setState({ kind: "gone" });
+            return;
+          }
           failures += 1;
           if (failures >= MAX_STATUS_FAILURES) {
             setState({ kind: "error", message: "The analysis status could not be checked." });
@@ -66,15 +77,15 @@ function ReportLoader() {
 
   if (!id) return <p className="muted">No session was chosen.</p>;
   if (state.kind === "loading") return <p className="muted">Loading report...</p>;
-  if (state.kind === "working") {
-    const pct = Math.round(Math.min(1, Math.max(0, state.progress)) * 100);
+  if (state.kind === "working" || state.kind === "failed") return <Progress status={state.status} />;
+  if (state.kind === "gone") {
     return (
-      <div role="status" className="muted">
-        <p>
-          Analysing your talk... {state.stage ? `stage: ${state.stage} ` : ""}({pct}%)
-        </p>
-        <p>The first run on a computer without a graphics card can take several minutes.</p>
-      </div>
+      <section role="alert" className="card">
+        <p>{REPORT_GONE}</p>
+        <Link href="/consent/" className="pill">
+          Upload a talk again
+        </Link>
+      </section>
     );
   }
   if (state.kind === "error") return <p role="alert">{state.message}</p>;

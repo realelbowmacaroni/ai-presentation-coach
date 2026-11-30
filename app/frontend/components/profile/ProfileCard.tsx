@@ -70,7 +70,7 @@ export default function ProfileCard({ summary, caveat }: ProfileCardProps) {
       <p className={styles.value}>{headline}</p>
       <p>{text}</p>
       {caveat && <p className="caveat">{caveat}</p>}
-      {!caveat?.includes(YOUR_CALL) && <p className="muted">{YOUR_CALL}</p>}
+      {!/your call/i.test(caveat ?? "") && <p className="muted">{YOUR_CALL}</p>}
     </article>
   );
 }

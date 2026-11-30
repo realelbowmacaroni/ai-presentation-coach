@@ -47,12 +47,28 @@ describe("ProfileCards", () => {
   it("shows tier badges with tooltips and the section 3.7 closing line on every card", () => {
     const { container } = render(<ProfileCards events={events} caveats={caveats} />);
     for (const card of Array.from(container.querySelectorAll("article"))) {
-      expect(card.textContent).toContain("Whether it matters for your audience is your call.");
+      expect(card.textContent).toMatch(/is your call./);
       const tier = card.querySelector("abbr.badge:not([data-testid])");
       expect(tier).not.toBeNull();
       expect(tier?.getAttribute("title") ?? "").toMatch(/\.$/);
       expect(tier?.getAttribute("title") ?? "").not.toMatch(/correlational/i);
     }
+  });
+
+  it("shows the closing line once: not again when the caveat already ends with it", () => {
+    const own = "Context here. Whether it matters for your audience is your call.";
+    const e = [events.find((x) => x.metric === "S1")!];
+    const key = (e[0] as unknown as { caveat_key: string }).caveat_key;
+    const { container } = render(<ProfileCards events={e} caveats={{ [key]: own }} />);
+    expect(container.textContent?.match(/is your call/g)).toHaveLength(1);
+    const { container: c2 } = render(<ProfileCards events={e} caveats={{ [key]: "Context only." }} />);
+    expect(c2.textContent?.match(/is your call/g)).toHaveLength(1);
+  });
+
+  it("uses sub-headings when group labels are given, so headings do not repeat", () => {
+    render(<ProfileCards events={events} groupLabels={{ measured: "Measured on your slides", experimental: "Other" }} />);
+    expect(screen.getByRole("heading", { level: 3, name: "Measured on your slides" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Measured" })).toBeNull();
   });
 
   it("renders the API-supplied caveat text for each card", () => {

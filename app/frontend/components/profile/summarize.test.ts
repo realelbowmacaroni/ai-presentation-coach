@@ -61,3 +61,24 @@ describe("summarize count plurals", () => {
     expect(text("B1", [ev("B1", 0, { energy: 0.5 }), ev("B1", 1, { energy: 0.7 })])).toContain("across 2 five-second bins,");
   });
 });
+
+describe("summarize null values", () => {
+  const b3 = (v: Record<string, unknown>) => summarize([ev("B3", 0, { kind: "summary", ...v })], 60)[0];
+
+  it("says Not measured with the reason instead of a dash", () => {
+    const s = b3({ facing_share: null, no_face_share: 1 });
+    expect(s.headline).toBe("Not measured");
+    expect(s.text).toMatch(/^No face was found in the sampled frames\./);
+    expect(`${s.headline} ${s.text}`).not.toContain("–");
+  });
+
+  it("still reports a real value", () => {
+    expect(b3({ facing_share: 0.74, no_face_share: 0.1 }).headline).toBe("74% of the time facing the camera");
+  });
+
+  it("covers other metrics with a missing value", () => {
+    const s5 = summarize([ev("S5", 0, { kind: "summary" })], 60)[0];
+    expect(s5.headline).toBe("Not measured");
+    expect(s5.text).not.toContain("–");
+  });
+});
