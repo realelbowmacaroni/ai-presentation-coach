@@ -128,4 +128,4 @@ def test_new_copy_has_no_judgement_or_manual_timestamp_wording():
         text = copy[key].lower()
         for banned in ("good", "bad", "poor", "aim for", "type in", "enter"):
             assert banned not in text, (key, banned)
-    assert cfg["intake"]["goal_max_chars"] == 2000
+    assert cfg["intake"]["goal_max_chars"] == 8000

@@ -155,7 +155,7 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
         <button type="button" onClick={suggest} disabled={!hasGoal || loading}>
           {loading ? "Drafting..." : "Suggest checklist"}
         </button>
-        {!hasGoal && <span className="muted"> Type a goal above first.</span>}
+        {!hasGoal && <span className="muted"> Type or attach a goal or rubric above first.</span>}
       </div>
 
       {unavailable && (

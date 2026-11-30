@@ -181,6 +181,27 @@ export function draftCriteria(goal: string, metricsOnly: boolean): Promise<Crite
   });
 }
 
+/**
+ * Read the text out of a rubric file (.txt, .md, .pdf). The server does this locally and keeps
+ * nothing. A rejected file throws an Error carrying the server's own message.
+ */
+export async function extractRubric(file: File): Promise<{ text: string; chars: number }> {
+  const form = new FormData();
+  form.set("file", file);
+  const res = await fetch(`${BASE}/api/criteria/extract`, { method: "POST", body: form });
+  if (!res.ok) {
+    let detail: unknown;
+    try {
+      detail = ((await res.json()) as { detail?: unknown }).detail;
+    } catch {
+      detail = undefined;
+    }
+    throw new Error(
+      typeof detail === "string" && detail ? detail : "The rubric file could not be read. Try another file or paste the text.",
+    );
+  }
+  return (await res.json()) as { text: string; chars: number };
+}
 export function getSessionStatus(sessionId: string): Promise<SessionStatus> {
   return request<SessionStatus>(`/api/session/${encodeURIComponent(sessionId)}/status`);
 }
