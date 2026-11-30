@@ -18,6 +18,23 @@ PORT = 8000
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[4] / "frontend" / "out"
 
 
+class ExportedSite(StaticFiles):
+    """Static files for a Next.js export. The browser asks for a page's RSC prefetch as
+    ``/settings/__next.settings.__PAGE__.txt`` but the export writes it as
+    ``/settings/__next.settings/__PAGE__.txt``; map one to the other instead of 404ing."""
+
+    async def get_response(self, path, scope):  # type: ignore[no-untyped-def]
+        # ``path`` is relative and uses the OS separator.
+        rel = Path(path)
+        name = rel.name
+        if name.startswith("__next.") and name.endswith(".txt") and not (Path(self.directory) / rel).is_file():
+            head, _, last = name[:-4].rpartition(".")
+            alt = rel.parent / head / f"{last}.txt"
+            if head.startswith("__next.") and last and (Path(self.directory) / alt).is_file():
+                path = str(alt)
+        return await super().get_response(path, scope)
+
+
 class ProviderKeyStore:
     """Adapts the per-provider BYOK store (settings/keys.py) to the settings router.
 
@@ -83,7 +100,7 @@ def create_app(
 
     static = static_dir if static_dir is not None else DEFAULT_STATIC_DIR
     if static.is_dir():  # mounted last so API routes win
-        app.mount("/", StaticFiles(directory=static, html=True), name="frontend")
+        app.mount("/", ExportedSite(directory=static, html=True), name="frontend")
     return app
 
 
