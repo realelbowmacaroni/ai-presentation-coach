@@ -17,6 +17,8 @@ export interface TimelineProps {
 }
 
 const MIN_WIDTH_PCT = 0.4;
+/** Per-slide deck measurements: shown on the deck card; the "Slides" lane (D3) shows timing. */
+const NOT_TIMED = new Set(["D1", "D1b", "D2", "B2"]);
 
 function pct(t: number, dur: number): number {
   return Math.max(0, Math.min(100, (t / dur) * 100));
@@ -29,6 +31,7 @@ export default function Timeline({ events, durationS, onSeek, currentTime }: Tim
     const by = new Map<string, TimelineEvent[]>();
     for (const e of events) {
       if (e.value?.kind === "summary") continue; // whole-talk summaries belong on the cards, not the timeline
+      if (NOT_TIMED.has(e.metric)) continue; // per-slide deck metrics live on the deck card
       const list = by.get(e.metric) ?? [];
       list.push(e);
       by.set(e.metric, list);
