@@ -274,7 +274,7 @@ a.d-brand { color: inherit; text-decoration: none; border-radius: 10px; }
 @container (min-width: 900px) { .d-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* Option D: Berny peeks over "Choose a recording" when the drop zone is hovered or focused.
    The clip box ends at the button's middle, so the lower head is hidden behind the button. */
-:root { --fur: #a0705a; --fur-light: #ecc7a6; --ink: #1f2747; --cap: #24305a; --cap-band: #3a4c86; --tassel: #4a6bd0; }
+:root { --fur: #9b6a4f; --fur-light: #f2d2b4; --ink: #1d2442; --cap: #1f2a4f; --cap-band: #3a4f93; --tassel: #6b9be8; --tongue: #f08f95; }
 .d-peek { position: relative; display: flex; margin-top: 70px; }   /* flex: the wrapper hugs the button, so the paws sit on its edge */
 .d-drop .d-peek .btn { position: relative; z-index: 2; margin-top: 0; }
 .d-peek-clip { position: absolute; z-index: 1; left: 50%; bottom: 50%; width: 96px; height: 100px; margin-left: -48px; overflow: hidden; pointer-events: none; }
@@ -416,6 +416,191 @@ a.d-brand { color: inherit; text-decoration: none; border-radius: 10px; }
   .d-tile:hover { transform: translateY(-2px); }
   .d-pick button { transition: border-color .15s, background-color .15s; }
   .ph { transition: left .25s ease; }
+}
+
+/* ================= Option D polish (2026-11-30) =================
+   Palette taken from the Speak Up Berny logo: ink navy for text, logo blue as the accent, Berny's fur
+   brown for "Experimental". Rounded Nunito headings echo the wordmark. Fewer same-looking boxes on the
+   report: tiles sit on a tinted ground, the spotlight is the one raised card, notes keep their dashed
+   AI frame, and the footer is plain columns. Scoped to .opt-d so options A-C are unchanged. */
+.opt-d {
+  --surface: #ffffff; --sunk: #f5f6fb; --line: #e3e4ee; --line-strong: #c8cad9;
+  --fg: #1b1f30; --muted: #5a6075; --accent: #4560c9; --accent-fg: #ffffff; --accent-soft: #eaeefc;
+  --warm: #8a5a43; --warm-soft: #f7ede6; --focus: #4560c9; --brand-blue: #4560c9;
+  --shadow-sm: 0 1px 2px rgba(27, 31, 48, .06), 0 2px 6px rgba(27, 31, 48, .05);
+  --shadow-md: 0 2px 4px rgba(27, 31, 48, .05), 0 12px 28px -12px rgba(27, 31, 48, .22);
+  --r-sm: 10px; --r-md: 14px; --r-lg: 20px;
+  color: var(--fg); background: var(--surface);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .opt-d {
+    --surface: #161925; --sunk: #11131c; --line: #272b3b; --line-strong: #3a4056;
+    --fg: #eceef6; --muted: #a2a7bb; --accent: #93abf5; --accent-fg: #0e1120; --accent-soft: #1e2748;
+    --warm: #e2b597; --warm-soft: #31241d; --focus: #93abf5; --brand-blue: #93abf5;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3); --shadow-md: 0 14px 32px -14px rgba(0, 0, 0, .7);
+  }
+}
+:root[data-theme="dark"] .opt-d {
+  --surface: #161925; --sunk: #11131c; --line: #272b3b; --line-strong: #3a4056;
+  --fg: #eceef6; --muted: #a2a7bb; --accent: #93abf5; --accent-fg: #0e1120; --accent-soft: #1e2748;
+  --warm: #e2b597; --warm-soft: #31241d; --focus: #93abf5; --brand-blue: #93abf5;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3); --shadow-md: 0 14px 32px -14px rgba(0, 0, 0, .7);
+}
+/* Type: rounded headings like the wordmark, Plex for reading, tabular numbers */
+.opt-d h1, .opt-d h2, .opt-d h3 { font-family: "Nunito", "IBM Plex Sans", system-ui, sans-serif; font-weight: 800; letter-spacing: -.01em; text-wrap: balance; }
+.opt-d h1 { font-weight: 900; }
+.opt-d .d-start-head h1 { font-size: 34px; line-height: 1.1; }
+.opt-d .d-rep-head h1, .opt-d .d-up h1, .opt-d .d-progress h1 { font-size: 32px; line-height: 1.12; }
+.opt-d .d-section-h h2 { font-size: 20px; }
+.opt-d .d-tile .v, .opt-d .d-mini-stats b, .opt-d .d-pct, .opt-d [data-clock] { font-variant-numeric: tabular-nums; }
+.opt-d .muted, .opt-d .d-reassure { color: var(--muted); }
+/* Buttons: one shape, clear press and focus states */
+.opt-d .btn { border-radius: 999px; font-weight: 600; padding: 10px 18px; border-color: var(--line-strong); background: var(--surface); color: var(--fg); box-shadow: var(--shadow-sm); }
+.opt-d .btn:hover { border-color: var(--accent); color: var(--accent); }
+.opt-d .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+.opt-d .btn.primary:hover { color: var(--accent-fg); filter: brightness(1.06); }
+.opt-d .btn:active { transform: translateY(1px); }
+.opt-d .btn:focus-visible, .opt-d a:focus-visible, .opt-d input:focus-visible, .opt-d textarea:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.opt-d .d-eyebrow { background: var(--accent-soft); color: var(--accent); letter-spacing: .1em; }
+/* Top bar */
+.opt-d .d-top { padding: 12px 28px; background: color-mix(in srgb, var(--surface) 88%, var(--sunk)); border-bottom-color: var(--line); }
+.opt-d .d-top nav a:not(.btn) { padding: 7px 10px; border-radius: 999px; }
+.opt-d .d-top nav a:not(.btn):hover { background: var(--sunk); color: var(--fg); }
+.opt-d .d-top nav a[aria-current]:not(.btn) { background: var(--accent-soft); color: var(--accent); }
+/* Home */
+.opt-d .d-drop { border-color: color-mix(in srgb, var(--accent) 35%, var(--line-strong)); border-radius: var(--r-lg); background:
+  radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--accent-soft) 90%, transparent), transparent 70%), var(--sunk); }
+.opt-d .d-drop:hover, .opt-d .d-drop:focus-visible { border-color: var(--accent); }
+.opt-d .d-card { border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-sm); border-color: var(--line); }
+.opt-d .d-card-sample { background: var(--sunk); box-shadow: none; }
+.opt-d .d-mini { border-radius: var(--r-md); box-shadow: var(--shadow-sm); }
+/* Report: one raised card (spotlight); tiles on a tinted ground; footer as plain columns */
+.opt-d .d-chips span { border-color: var(--line); background: var(--surface); }
+.opt-d .d-chips span.strong { background: var(--fg); color: var(--surface); border-color: var(--fg); }
+.opt-d .d-legend { border-radius: var(--r-md); background: var(--sunk); border-color: transparent; }
+.opt-d .d-strip { background: var(--surface); border-color: var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
+.opt-d .d-strip .tl-lane { background: var(--sunk); border-radius: 6px; }
+.opt-d .ev.bar { background: var(--accent); }
+.opt-d .ev.bar.exp { background: var(--warm); }
+.opt-d .ev.span { background: var(--accent-soft); border-color: var(--accent); }
+.opt-d .ev.tick { background: repeating-linear-gradient(to bottom, var(--warm) 0 4px, transparent 4px 7px); }
+.opt-d .ph { background: var(--fg); box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 70%, transparent); }
+.opt-d .d-player { background: var(--fg); color: var(--surface); }
+.opt-d .d-tiles { gap: 10px; }
+.opt-d .d-tile { background: var(--sunk); border: 1px solid transparent; border-radius: var(--r-md); padding: 14px 14px 12px; }
+.opt-d .d-tile:hover { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-sm); }
+.opt-d .d-tile[aria-pressed="true"] { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-md); }
+.opt-d .d-tile .k { color: var(--muted); }
+.opt-d .d-tile .kl animate-icons { color: var(--accent); }
+.opt-d .d-tile .v { font-size: 26px; letter-spacing: -.03em; }
+.opt-d .d-spot { background: var(--surface); border-color: var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-md); padding: 22px 24px; }
+.opt-d .d-spot .big { font-family: "Nunito", "IBM Plex Sans", sans-serif; font-weight: 800; font-size: 28px; }
+.opt-d .d-spot .cav { border-left-color: var(--accent); background: var(--sunk); padding: 10px 12px; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.opt-d .d-ai { border-radius: var(--r-lg); background: var(--warm-soft); border-color: color-mix(in srgb, var(--warm) 70%, transparent); }
+.opt-d .d-ai h3 animate-icons { color: var(--warm); }
+.opt-d .ai-tag { color: var(--warm); border-color: var(--warm); background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.opt-d .d-foot { gap: 28px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.opt-d .d-foot > div { background: none; padding: 0; border-radius: 0; }
+.opt-d .d-del { border-top-color: var(--line); }
+.opt-d .badge { border-radius: 6px; }
+.opt-d .badge.measured { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.opt-d .badge.experimental { background: var(--warm-soft); color: var(--warm); border-color: var(--warm); }
+/* Upload and consent: numbered steps, calmer fields */
+.opt-d .d-up { counter-reset: dstep; }
+.opt-d .d-up .d-step > h2 { font-size: 17px; align-items: center; }
+.opt-d .d-up .d-step > h2::before { counter-increment: dstep; content: counter(dstep); display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font: 700 12px "IBM Plex Mono", monospace; flex: none; }
+.opt-d .d-file { border-radius: var(--r-md); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.opt-d .d-pick button { border-radius: var(--r-md); border-color: var(--line); background: var(--surface); box-shadow: var(--shadow-sm); }
+.opt-d .d-pick button:hover { border-color: var(--line-strong); }
+.opt-d .d-pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.opt-d .d-pdf, .opt-d .d-ck { border-radius: var(--r-md); }
+.opt-d .d-goal, .opt-d .d-ck-list input { border-color: var(--line-strong); border-radius: var(--r-sm); }
+.opt-d .d-goal:focus, .opt-d .d-ck-list input:focus { border-color: var(--accent); }
+.opt-d .d-includes { border-radius: var(--r-lg); background: var(--sunk); border: 1px solid var(--line); }
+.opt-d .d-switch, .opt-d .d-check { border-radius: var(--r-md); background: var(--surface); }
+.opt-d .d-progress .d-bar { height: 10px; background: var(--sunk); }
+.opt-d .d-progress .d-bar i { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #ffffff)); }
+.opt-d .d-steps li.now { background: var(--accent-soft); }
+@container (max-width: 480px) {
+  .opt-d .d-start-head h1 { font-size: 26px; }
+  .opt-d .d-rep-head h1, .opt-d .d-up h1, .opt-d .d-progress h1 { font-size: 26px; }
+  .opt-d .d-top { padding: 10px 14px; }
+  .opt-d .d-strip { padding: 12px 10px; border-radius: var(--r-md); }
+  .opt-d .d-spot { padding: 16px; }
+  .opt-d .d-tile .v { font-size: 22px; }
+  .opt-d .d-foot { gap: 18px; }
+}
+
+/* ================= Option D: Berny on the start screen ================= */
+.opt-d .d-start-head { display: block; margin-bottom: 22px; }
+.b-hero { display: flex; align-items: flex-end; gap: 14px; }
+.b-btn { flex: none; width: 136px; padding: 0; border: 0; cursor: pointer; border-radius: 50%;
+  background: radial-gradient(circle at 50% 58%, var(--accent-soft) 0 58%, color-mix(in srgb, var(--accent-soft) 40%, transparent) 64%, transparent 70%); }
+.b-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 4px; }
+.b-fig { display: block; width: 100%; height: auto; overflow: visible; }
+.b-bubble { position: relative; flex: 1 1 auto; min-width: 0; max-width: 660px; margin-bottom: 22px; padding: 16px 20px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-md); }
+.b-bubble::before { content: ""; position: absolute; left: -9px; bottom: 30px; width: 16px; height: 16px; background: var(--surface);
+  border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
+.b-bubble h1 { margin: 0 0 4px; }
+.b-sub { margin: 0; color: var(--muted); font-size: 16px; }
+.b-note { display: flex; gap: 8px; align-items: baseline; margin: 12px 0 0; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 14px; color: var(--fg); min-height: 2.6em; }
+.b-note::before { content: "Berny's note"; flex: none; font: 600 10.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 3px 8px; }
+.b-hero.drag .b-bubble { border-color: var(--accent); }
+.b-hero.drag .b-note { color: var(--accent); font-weight: 600; }
+.b-hero.drag .b-bubble::before { border-color: var(--accent); }
+.opt-d .d-drop.dragging { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.b-ear-l, .b-ear-r, .b-eyes, .b-paw-l, .b-sound path { transform-box: fill-box; }
+.b-ear-l, .b-ear-r { transform-origin: 50% 90%; }
+.b-eyes { transform-origin: 50% 50%; }
+.b-paw-l { transform-origin: 50% 100%; }
+.b-sound path { opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes b-bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+  @keyframes b-blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.1); } }
+  @keyframes b-wave { 0% { transform: none; } 22% { transform: translate(-4px, -30px) rotate(-16deg); } 38% { transform: translate(-4px, -30px) rotate(14deg); }
+    54% { transform: translate(-4px, -30px) rotate(-16deg); } 70% { transform: translate(-4px, -30px) rotate(10deg); } 100% { transform: none; } }
+  @keyframes b-ear-l { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(-14deg); } 70% { transform: rotate(6deg); } }
+  @keyframes b-ear-r { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(14deg); } 70% { transform: rotate(-6deg); } }
+  @keyframes b-sound { 0%, 100% { opacity: .35; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.1); } }
+  .b-bob { animation: b-bob 3.2s ease-in-out infinite alternate; }
+  .b-eyes { animation: b-blink 5.5s ease-in-out 1.6s infinite; }
+  .b-paw-l { animation: b-wave 1.5s ease-in-out .35s 1; }
+  .b-sound path { animation: b-sound .5s ease-in-out .5s 2; }
+  .b-sound path:nth-child(2) { animation-delay: .6s; } .b-sound path:nth-child(3) { animation-delay: .7s; }
+  .b-btn:hover .b-ear-l, .b-hero.ear .b-ear-l { animation: b-ear-l .5s ease-out 1; }
+  .b-btn:hover .b-ear-r, .b-hero.ear .b-ear-r { animation: b-ear-r .5s ease-out 1; }
+  .b-btn:hover .b-sound path { animation: b-sound .5s ease-in-out 2; }
+  .b-look { transition: transform .15s ease-out; }
+  .b-note { transition: opacity .18s, transform .18s; }
+  .b-note.out { opacity: 0; transform: translateY(4px); }
+  .b-hero.drag .b-fig { transform: translateY(4px) rotate(2deg); }
+  .b-fig { transition: transform .2s ease-out; }
+  .b-bubble { animation: d-rise .45s ease-out .1s both; }
+}
+@container (max-width: 560px) {
+  .b-hero { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .b-btn { width: 104px; margin-left: 6px; }
+  .b-bubble { margin-bottom: 0; padding: 14px 16px 12px; width: 100%; }
+  .b-bubble::before { left: 42px; top: -9px; bottom: auto; border-left: 1px solid var(--line); border-top: 1px solid var(--line); border-bottom: 0; }
+  .b-hero.drag .b-bubble::before { border-color: var(--accent); }
+  .b-note { flex-direction: column; gap: 6px; }
+}
+/* Berny's faces: neutral by default, happy only for the hello, a click, and a file dragged over.
+   Never tied to measurements or results. */
+.d-face-h, .b-face-h { opacity: 0; }
+.b-hero.drag .b-face-h { opacity: 1; }
+.b-hero.drag .b-face-n { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes b-happy { 0%, 100% { opacity: 0; } 12%, 85% { opacity: 1; } }
+  @keyframes b-neutral { 0%, 100% { opacity: 1; } 12%, 85% { opacity: 0; } }
+  .b-face-h { animation: b-happy 1.9s ease .35s 1; }
+  .b-face-n { animation: b-neutral 1.9s ease .35s 1; }
+  .b-hero.ear .b-face-h { animation: b-happy 1.3s ease 1; }
+  .b-hero.ear .b-face-n { animation: b-neutral 1.3s ease 1; }
+  .b-hero.drag .b-face-h, .b-hero.drag .b-face-n { animation: none; }
 }
 
 /* Sample page chrome */
@@ -612,6 +797,7 @@ function dPlayIcons(root) {
   root.addEventListener("focusin", play);
   new MutationObserver(() => requestAnimationFrame(() => { dIntro(root); dStackNotes(root); })).observe(root, { childList: true });
   new ResizeObserver(() => dStackNotes(root)).observe(root);
+  dBernyWire(root);
   root.addEventListener("change", e => dOnChange(root, e));
   root.addEventListener("input", e => dOnInput(root, e));
   root.addEventListener("click", e => dOnClick(root, e));
@@ -772,20 +958,114 @@ function dAnalyse(onDone) {
 }
 /* Berny peeking over the upload button: a vector redraw of the logo's head (transparent background).
    Inline markup, not <use>, so the ears and eyes can be animated from CSS. */
-const BERNY_HEAD = `<g class="d-ear-l"><circle cx="27" cy="40" r="15" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/><circle cx="27" cy="40" r="7" fill="var(--fur-light)"/></g>
-  <g class="d-ear-r"><circle cx="93" cy="40" r="15" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/><circle cx="93" cy="40" r="7" fill="var(--fur-light)"/></g>
-  <ellipse cx="60" cy="70" rx="43" ry="37" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/>
-  <ellipse cx="60" cy="84" rx="17" ry="13" fill="var(--fur-light)"/>
-  <g class="d-eyes"><ellipse cx="43" cy="66" rx="4.6" ry="6" fill="var(--ink)"/><ellipse cx="77" cy="66" rx="4.6" ry="6" fill="var(--ink)"/></g>
-  <ellipse cx="60" cy="78" rx="5.6" ry="4.2" fill="var(--ink)"/>
-  <path d="M53 86 q3.5 4 7 0 q3.5 4 7 0" fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round"/>
-  <path d="M41 33 h38 v8 q-19 7 -38 0z" fill="var(--cap-band)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M22 27 L62 11 L100 25 L62 40 Z" fill="var(--cap)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M62 25 L33 28 L33 46" fill="none" stroke="var(--tassel)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="30" y="44" width="6" height="9" rx="2" fill="var(--tassel)"/>`;
+/* Berny's head, redrawn from the logo and the expression sheet: a wide head with a flatter base, round
+   ears with the inner ear set toward the face, a large peach muzzle, a rounded-triangle nose, the logo's
+   small "w" smile, a flat mortarboard with a lighter band and a light-blue tassel over the left ear.
+   Two faces: neutral (default) and happy (^^ eyes, open mouth) for friendly moments only. The sad or
+   worried faces from the sheet are not used: next to results they would read as a judgement.
+   viewBox 0 0 120 110. The prefix keeps class names separate for the peek ("d") and the home figure ("b"). */
+function bernyHead(p) {
+  return `<g class="${p}-ear-l"><circle cx="23" cy="36" r="17.5" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/><circle cx="26.5" cy="39.5" r="9" fill="var(--fur-light)"/></g>
+  <g class="${p}-ear-r"><circle cx="97" cy="36" r="17.5" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/><circle cx="93.5" cy="39.5" r="9" fill="var(--fur-light)"/></g>
+  <path d="M60 32 C91 32 110 48 110 71 C110 93 90 105 60 105 C30 105 10 93 10 71 C10 48 29 32 60 32 Z" fill="var(--fur)" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M60 70 C74 70 83 77 83 87 C83 97 73 102 60 102 C47 102 37 97 37 87 C37 77 46 70 60 70 Z" fill="var(--fur-light)"/>
+  <path d="M53.5 77 C57 74.5 63 74.5 66.5 77 C66 81 63 83.5 60 84 C57 83.5 54 81 53.5 77 Z" fill="var(--ink)"/>
+  <g class="${p}-face-n">
+    <g class="${p}-look"><g class="${p}-eyes"><ellipse cx="40" cy="69" rx="4.4" ry="5.8" fill="var(--ink)"/><ellipse cx="80" cy="69" rx="4.4" ry="5.8" fill="var(--ink)"/></g></g>
+    <path d="M53.5 88 q3.25 3.6 6.5 0 q3.25 3.6 6.5 0" fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g class="${p}-face-h">
+    <path d="M34.5 70 q5.5 -7 11 0 M74.5 70 q5.5 -7 11 0" fill="none" stroke="var(--ink)" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M51.5 87 h17 q-1.5 11 -8.5 11 q-7 0 -8.5 -11 z" fill="var(--ink)"/>
+    <path d="M54.5 94.5 q5.5 -4.5 11 0 q-2 3 -5.5 3 q-3.5 0 -5.5 -3 z" fill="var(--tongue)"/>
+  </g>
+  <path d="M43 26 h36 v10 q-18 6.5 -36 0 z" fill="var(--cap-band)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M22 21 L62 7 L101 20 L62 33 Z" fill="var(--cap)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M30 20 L30 38" fill="none" stroke="var(--tassel)" stroke-width="4.6" stroke-linecap="round"/>
+  <path d="M30 36 c3.6 0 4.6 3.4 4.6 7.6 c0 4.6 -2.2 7.4 -4.6 7.4 c-2.4 0 -4.6 -2.8 -4.6 -7.4 c0 -4.2 1 -7.6 4.6 -7.6 z" fill="var(--tassel)" stroke="var(--ink)" stroke-width="1.6"/>`;
+}
+const BERNY_HEAD = bernyHead("d");
 const BERNY_PAWS = `<ellipse cx="14" cy="8" rx="12" ry="7" fill="var(--fur)" stroke="var(--ink)" stroke-width="3"/>
   <ellipse cx="70" cy="8" rx="12" ry="7" fill="var(--fur)" stroke="var(--ink)" stroke-width="3"/>
   <path d="M9 6v4M14 5v5M19 6v4M65 6v4M70 5v5M75 6v4" stroke="var(--ink)" stroke-width="1.6" stroke-linecap="round"/>`;
+/* Berny on the start screen: a bust with a mic (same drawing style as the peek), a speech bubble with
+   short notes about how the app works (facts only: no praise, no scores, no coaching tips), and small
+   reactions: a wave when Home opens, an occasional blink, eyes that follow the pointer, and a line when a
+   file is dragged over the drop zone. All motion is off under prefers-reduced-motion. */
+const BERNY_NOTES = [
+  "I measure on this computer, and your recording is deleted afterwards.",
+  "I describe what happened. I never give an overall score.",
+  "Every measurement shows how strong the research behind it is.",
+  "Got slides? You can add a PDF on the next step.",
+  "Metrics only mode keeps everything away from outside services."
+];
+let dNote = 0;
+const BERNY_FIGURE = `<svg class="b-fig" viewBox="0 0 150 150" aria-hidden="true">
+  <g class="b-bob">
+    <path class="b-body" d="M22 150 C22 112 44 98 75 98 C106 98 128 112 128 150 Z" fill="var(--fur)" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round"/>
+    
+    <g transform="translate(15 0)">${bernyHead("b")}</g>
+    <g class="b-mic"><rect x="104" y="104" width="7" height="26" rx="3" fill="var(--ink)" transform="rotate(-18 107 117)"/>
+      <circle cx="113" cy="100" r="9" fill="var(--ink)"/><circle cx="111" cy="98" r="3" fill="#ffffff" opacity=".35"/></g>
+    <g class="b-paw-r"><ellipse cx="106" cy="122" rx="11" ry="9" fill="var(--fur)" stroke="var(--ink)" stroke-width="4"/></g>
+    <g class="b-paw-l"><ellipse cx="34" cy="122" rx="11" ry="9" fill="var(--fur)" stroke="var(--ink)" stroke-width="4"/></g>
+    <g class="b-sound" fill="none" stroke="var(--tassel)" stroke-width="4" stroke-linecap="round"><path d="M128 84 l8 -6"/><path d="M131 97 h10"/><path d="M128 110 l8 5"/></g>
+  </g></svg>`;
+function dBerny() {
+  return `<div class="b-hero">
+    <button class="b-btn" type="button" data-berny aria-label="Show another note from Berny">${BERNY_FIGURE}</button>
+    <div class="b-bubble">
+      <h1>Ready when you are! Let's see your talk.</h1>
+      <p class="b-sub">I'll give you an in-depth look at your practice run: every pause, filler word and pace change, placed where it happened, with the research behind it. What to do next is your call.</p>
+      <p class="b-note" data-note>${BERNY_NOTES[dNote]}</p>
+    </div></div>`;
+}
+function dSetNote(root, text) {
+  const n = root.querySelector("[data-note]"); if (!n) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { n.textContent = text; return; }
+  n.classList.add("out");
+  setTimeout(() => { n.textContent = text; n.classList.remove("out"); }, 180);
+}
+function dBernyWire(root) {
+  /* Eyes follow the pointer (max 3 px), only on the start screen. */
+  let raf = 0;
+  root.addEventListener("pointermove", e => {
+    if (raf || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const look = root.querySelector(".b-look"), fig = root.querySelector(".b-fig");
+      if (!look || !fig || root.querySelector(".b-hero.drag")) return;
+      const r = fig.getBoundingClientRect(), cx = r.left + r.width * .5, cy = r.top + r.height * .45;
+      const dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy) || 1;
+      look.style.transform = `translate(${(dx / d) * Math.min(3, d / 40)}px, ${(dy / d) * Math.min(3, d / 40)}px)`;
+    });
+  });
+  /* Click Berny: next note. */
+  root.addEventListener("click", e => {
+    if (!e.target.closest("[data-berny]")) return;
+    dNote = (dNote + 1) % BERNY_NOTES.length; dSetNote(root, BERNY_NOTES[dNote]);
+    const hero = root.querySelector(".b-hero"); hero?.classList.remove("ear"); void hero?.offsetWidth; hero?.classList.add("ear");
+  });
+  /* Drag a file over the drop zone: Berny looks down and says where to drop it. */
+  const dragState = (on) => {
+    const hero = root.querySelector(".b-hero"), drop = root.querySelector(".d-drop");
+    if (!hero || !drop) return;
+    hero.classList.toggle("drag", on); drop.classList.toggle("dragging", on);
+    const look = root.querySelector(".b-look"); if (look) look.style.transform = on ? "translate(1px, 3px)" : "";
+    dSetNote(root, on ? "Drop it here and I'll take a look." : BERNY_NOTES[dNote]);
+  };
+  root.addEventListener("dragenter", e => { if (e.target.closest?.(".d-drop") && !root.querySelector(".b-hero.drag")) dragState(true); });
+  root.addEventListener("dragover", e => { if (e.target.closest?.(".d-drop")) e.preventDefault(); });
+  root.addEventListener("dragleave", e => { const d = root.querySelector(".d-drop"); if (d && !d.contains(e.relatedTarget)) dragState(false); });
+  root.addEventListener("drop", e => { if (e.target.closest?.(".d-drop")) { e.preventDefault(); dragState(false); e.target.closest(".d-drop").click(); } });
+  /* Rotate the note every 7 s while Home is open, paused while the pointer is on the bubble or Berny. */
+  setInterval(() => {
+    const hero = root.querySelector(".b-hero");
+    if (!hero || hero.matches(":hover") || hero.classList.contains("drag") || document.hidden) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    dNote = (dNote + 1) % BERNY_NOTES.length; dSetNote(root, BERNY_NOTES[dNote]);
+  }, 7000);
+}
 const dLogo = (size = 36) => `<span class="d-logo" role="img" aria-label="Speak Up Berny logo" style="--s:${size}px"></span>`;
 const dTop = cur => `<header class="d-top"><a class="d-brand" data-go="home" href="#" aria-label="Speak Up Berny, home">${dLogo(36)}<span class="wm">Speak Up <em>Berny</em></span></a><nav aria-label="Main">
   <a data-go="home" aria-label="Home" ${cur === "home" ? 'aria-current="page"' : ""}>${ic("house", 16)}<span class="lbl">Home</span></a><a data-noop aria-label="Settings">${ic("settings", 16)}<span class="lbl">Settings</span></a><a class="btn primary" data-go="consent" ${cur === "upload" ? 'aria-current="page"' : ""}>${ic("upload", 16)}<span>Upload a talk</span></a></nav></header>`;
@@ -807,11 +1087,7 @@ const D = {
      the sample profile is a small first-run aid, and the mode/privacy state is visible. The API can
      list saved sessions, but only by id, so a "recent profiles" list is not shown yet. */
   home: () => { dWasReport = false; dEnter("home"); return `${dTop("home")}<main class="d-wrap d-start">
-    <header class="d-start-head">
-      ${dLogo(64)}
-      <div><h1>Hi, I'm Berny. Show me your talk.</h1>
-      <p class="muted">Upload a recording and I'll describe what happened, moment by moment.</p></div>
-    </header>
+    <header class="d-start-head">${dBerny()}</header>
     <div class="d-start-grid">
       <a class="d-drop" data-go="consent" data-anim href="#" aria-describedby="drop-help">
         ${dWave()}
