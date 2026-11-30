@@ -22,6 +22,8 @@ export interface IntakeRequest {
   setting: Setting;
   /** Comma-separated seconds or mm:ss, deck talks only. */
   slideTimes?: string;
+  /** Analysis starts this many seconds into the recording (skips warm-up talk). */
+  tStartOffsetS?: number;
 }
 
 export interface IntakeResponse {
@@ -138,6 +140,7 @@ export function submitIntake(req: IntakeRequest): Promise<IntakeResponse> {
   form.set("talk_type", req.talkType);
   form.set("setting", req.setting);
   form.set("slide_times", req.slideTimes ?? "");
+  if (req.tStartOffsetS) form.set("t_start_offset_s", String(req.tStartOffsetS));
   return request<IntakeResponse>("/api/intake", { method: "POST", body: form });
 }
 

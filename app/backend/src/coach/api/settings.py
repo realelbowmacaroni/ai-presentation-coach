@@ -13,6 +13,8 @@ from typing import Any, Protocol
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
+from coach.settings.keys import LLM_CHOICES
+
 router = APIRouter()
 
 
@@ -21,10 +23,22 @@ class KeyStore(Protocol):
 
     def set_key(self, key: str | None) -> None: ...
 
+    # Optional: stores that remember which AI provider the key is for.
+    def get_provider(self) -> str | None: ...
+
+    def set_provider(self, provider: str | None) -> None: ...
+
 
 class MemoryKeyStore:
     def __init__(self) -> None:
         self._key: str | None = None
+        self._provider: str | None = None
+
+    def get_provider(self) -> str | None:
+        return self._provider
+
+    def set_provider(self, provider: str | None) -> None:
+        self._provider = provider
 
     def get_key(self) -> str | None:
         return self._key
@@ -53,6 +67,7 @@ class SettingsIn(BaseModel):
     keep_media_default: bool
     metrics_only: bool
     api_key: str | None = None  # write-only; empty string clears it
+    llm_provider: str | None = None  # which provider the key is for, or "codex_cli" (no key)
 
 
 def _state(request: Request) -> SettingsState:
@@ -81,6 +96,8 @@ def _view(request: Request) -> dict[str, Any]:
     return {
         "keep_media_default": s.keep_media_default,
         "metrics_only": s.metrics_only,
+        "llm_provider": getattr(_keys(request), "get_provider", lambda: None)(),
+        "llm_providers": list(LLM_CHOICES),
         "api_key_set": bool(key),
         "api_key_masked": mask_key(key),
     }
@@ -111,6 +128,12 @@ def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     s = _state(request)
     s.keep_media_default = body.keep_media_default
     s.metrics_only = body.metrics_only
+    if body.llm_provider is not None:
+        if body.llm_provider not in LLM_CHOICES:
+            raise HTTPException(422, "Unknown AI provider.")
+        setter = getattr(_keys(request), "set_provider", None)
+        if setter is not None:
+            setter(body.llm_provider)
     if body.api_key is not None:
         _keys(request).set_key(body.api_key.strip() or None)
     return _view(request)

@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from coach.api import intake, report, settings
 from coach.config import load_config
-from coach.settings.keys import PROVIDERS, KeyStore
+from coach.settings.keys import CODEX_CLI, LLM_CHOICES, PROVIDERS, KeyStore
 from coach.storage.results import ResultStore
 
 HOST = "127.0.0.1"
@@ -29,7 +29,7 @@ class ProviderKeyStore:
 
     def _backend(self) -> tuple[KeyStore, str]:
         store = self._store or KeyStore()
-        provider = self._provider
+        provider = self._provider or store.get_llm_provider()
         if provider is None:
             configured = str((load_config()[0].get("llm") or {}).get("provider", ""))
             configured = {"anthropic_api": "anthropic"}.get(configured, configured)
@@ -38,11 +38,25 @@ class ProviderKeyStore:
 
     def get_key(self) -> str | None:
         store, provider = self._backend()
-        return store.get_secret(provider)
+        return store.get_secret(provider) if provider in PROVIDERS else None
 
     def set_key(self, key: str | None) -> None:
         store, provider = self._backend()
-        store.set_key(provider, key)
+        if provider in PROVIDERS:  # Codex CLI needs no key
+            store.set_key(provider, key)
+
+    def get_provider(self) -> str | None:
+        """The chosen AI provider; falls back to the first one with a saved key."""
+        store, _ = self._backend()
+        chosen = self._provider or store.get_llm_provider()
+        if chosen:
+            return chosen
+        saved = [p for p in LLM_CHOICES if p != CODEX_CLI and store.get_secret(p)]
+        return saved[0] if saved else None
+
+    def set_provider(self, provider: str | None) -> None:
+        store, _ = self._backend()
+        store.set_llm_provider(provider)
 
 
 def default_upload_dir() -> Path:

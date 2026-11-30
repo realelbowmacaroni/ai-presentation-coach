@@ -20,6 +20,10 @@ from typing import Any
 from coach.storage.store import user_data_dir
 
 PROVIDERS = ("openai", "gemini", "anthropic", "openrouter", "asr_api")
+# Providers that can write the AI notes, in the order used when more than one key is saved.
+LLM_PROVIDERS = ("openai", "anthropic", "gemini", "openrouter")
+CODEX_CLI = "codex_cli"  # no key: the local Codex CLI with the user's ChatGPT sign-in
+LLM_CHOICES = (*LLM_PROVIDERS, CODEX_CLI)
 SERVICE = "ai-presentation-coach"
 MASK_PREFIX = "****"
 
@@ -143,9 +147,27 @@ class KeyStore:
     def ui_status(self) -> dict[str, Any]:
         return {
             "keys": {p: self.get_masked(p) for p in PROVIDERS},
+            "llm_provider": self.get_llm_provider(),
             "metrics_only": self.is_metrics_only(),
             "metrics_only_toggle": self.metrics_only_toggle(),
         }
+
+    # ------------------------------------------------- preferred AI provider
+
+    def get_llm_provider(self) -> str | None:
+        """The provider the user picked for the AI notes, or None when unset."""
+        value = self._read(self._settings_path).get("llm_provider")
+        return value if value in LLM_CHOICES else None
+
+    def set_llm_provider(self, provider: str | None) -> None:
+        if provider is not None and provider not in LLM_CHOICES:
+            raise KeyStoreError(f"unknown AI provider (expected one of {', '.join(LLM_CHOICES)})")
+        data = self._read(self._settings_path)
+        if provider is None:
+            data.pop("llm_provider", None)
+        else:
+            data["llm_provider"] = provider
+        self._write(self._settings_path, data)
 
     # ----------------------------------------------------- metrics-only
 
