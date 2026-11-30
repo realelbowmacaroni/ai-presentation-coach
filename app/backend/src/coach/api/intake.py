@@ -6,8 +6,6 @@ route can be tested with fakes and the real pipeline can be wired in later.
 
 from __future__ import annotations
 
-import math
-import re
 import shutil
 import threading
 import uuid
@@ -24,7 +22,7 @@ MAX_VIDEO_BYTES = 2 * 1024**3
 MAX_PDF_BYTES = 50 * 1024**2
 TALK_TYPES = ("deck", "voice_only")
 SETTINGS = ("class", "pitch", "lab", "other")
-DELIVERY_OVERRIDES = ("Props", "Demo", "Mixed")
+DELIVERY_OVERRIDES = ("props", "demo", "mixed")
 _CHUNK = 1024 * 1024
 
 
@@ -37,7 +35,6 @@ class JobRequest:
     pdf_path: Path | None
     talk_type: str
     setting: str
-    slide_times: list[float] | None
     keep_media: bool
     metrics_only: bool
     t_start_offset_s: float = 0.0
@@ -128,26 +125,6 @@ class JobStore:
             shutil.rmtree(d, ignore_errors=True)
 
 
-def parse_slide_times(text: str | None) -> list[float] | None:
-    """'0, 0:40, 1:35' or '0, 40, 95' -> sorted seconds; ValueError on junk."""
-    if not text or not text.strip():
-        return None
-    out: list[float] = []
-    for tok in re.split(r"[,\s;]+", text.strip()):
-        if not tok:
-            continue
-        parts = tok.split(":")
-        if len(parts) > 3:
-            raise ValueError(tok)
-        v = 0.0
-        for p in parts:
-            v = v * 60 + float(p)
-        if v < 0 or not math.isfinite(v):
-            raise ValueError(tok)
-        out.append(v)
-    return sorted(out)
-
-
 def _save(upload: UploadFile, dest: Path, limit: int) -> None:
     size = 0
     with open(dest, "wb") as f:
@@ -175,7 +152,6 @@ def intake(
     metrics_only: str | None = Form(None),
     talk_type: str | None = Form(None),
     setting: str = Form("class"),
-    slide_times: str = Form(""),
     t_start_offset_s: float = Form(0.0),
     delivery_override: str | None = Form(None),
 ) -> dict[str, str]:
@@ -188,9 +164,8 @@ def intake(
         raise HTTPException(422, "Invalid talk type.")
     if setting not in SETTINGS:
         raise HTTPException(422, "Invalid setting.")
-    if delivery_override in ("", None):
-        delivery_override = None
-    elif delivery_override not in DELIVERY_OVERRIDES:
+    delivery_override = (delivery_override or "").strip().lower() or None
+    if delivery_override is not None and delivery_override not in DELIVERY_OVERRIDES:
         raise HTTPException(422, "Invalid delivery override.")
     if not (0 <= t_start_offset_s < 86400):
         raise HTTPException(422, "Invalid start offset.")
@@ -199,10 +174,6 @@ def intake(
         raise HTTPException(415, "Unsupported video type.")
     if has_pdf and Path(pdf.filename or "").suffix.lower() != ".pdf":
         raise HTTPException(415, "Deck must be a PDF.")
-    try:
-        times = parse_slide_times(slide_times) if talk_type == "deck" else None
-    except ValueError:
-        raise HTTPException(422, "Could not read the slide-change times.") from None
 
     store = _store(request)
     sid = store.create()
@@ -228,7 +199,6 @@ def intake(
             pdf_path=ppath,
             talk_type=talk_type,
             setting=setting,
-            slide_times=times,
             keep_media=bool(keep_media),
             metrics_only=bool(metrics_only),
             t_start_offset_s=float(t_start_offset_s),
