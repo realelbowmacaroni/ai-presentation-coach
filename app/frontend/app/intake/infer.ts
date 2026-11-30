@@ -52,6 +52,6 @@ export function profileIncludes(hasPdf: boolean): string[] {
   return [
     "Pace, pauses, pitch and loudness",
     "Filler words, gesture and facing the camera (experimental)",
-    hasPdf ? "Slides: words per slide and how much of each slide you speak to, from your PDF" : "Not slides: no PDF attached",
+    hasPdf ? "Slides: words per slide and how much of each slide you speak to, from your PDF" : "No slide measures: no PDF attached",
   ];
 }

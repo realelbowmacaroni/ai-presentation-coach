@@ -302,3 +302,7 @@ main.narrow {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+
+main.wide {
+  max-width: 68rem;
+}

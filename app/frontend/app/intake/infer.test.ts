@@ -23,8 +23,8 @@ describe("infer helpers", () => {
   });
 
   it("lists slide measures only when a PDF is attached", () => {
-    expect(profileIncludes(false)).toContain("Not slides: no PDF attached");
+    expect(profileIncludes(false)).toContain("No slide measures: no PDF attached");
     expect(profileIncludes(true).some((l) => l.startsWith("Slides:"))).toBe(true);
-    expect(profileIncludes(true)).not.toContain("Not slides: no PDF attached");
+    expect(profileIncludes(true)).not.toContain("No slide measures: no PDF attached");
   });
 });
