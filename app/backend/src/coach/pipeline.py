@@ -409,8 +409,16 @@ def run_pipeline(
             exclusions.append(mf.Exclusion(key, "G", reason, label))
         elif transcript is not None:
             progress("llm", 0.9)
+            from coach.analyzers.llm_byok import DEFAULTS as _llm_defaults
+            from coach.analyzers.llm_byok import build_timed_transcript
+
+            llm_cfg = {**_llm_defaults, **(config.get("llm") or {})}
             request = LLMRequest(
-                transcript=transcript.text,
+                transcript=build_timed_transcript(
+                    transcript.words,
+                    int(llm_cfg["transcript_line_words"]),
+                    float(llm_cfg["transcript_pause_s"]),
+                ),
                 metrics=_metrics_for_llm(events),
                 criteria=inputs.criteria,
                 slide_timeline=tuple(slide_spans),
@@ -564,7 +572,13 @@ def resolve_llm(
         elif provider not in _CLI_PROVIDERS:
             return None, "provider_error"
         entry = (section.get("providers") or {}).get(provider) or {}
-        params = {k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section}
+        params = {k: section[k] for k in (
+            "timeout_s",
+            "max_tokens",
+            "temperature",
+            "quote_time_tolerance_s",
+            "quote_min_words",
+        ) if k in section}
         extra = {"transport": transport} if transport is not None else {}
         llm = ByokLLM(
             provider,

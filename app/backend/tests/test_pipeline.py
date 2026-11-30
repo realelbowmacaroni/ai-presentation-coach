@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -343,3 +344,12 @@ def test_build_llm_builds_adapter_with_criteria_version(tmp_path):
         store=KeyStore(tmp_path, use_keyring=False),
     )
     assert llm is not None and llm.criteria_prompt_version == "crit-7"
+
+
+def test_slot_g_request_transcript_has_time_prefixed_lines(upload, tmp_path):
+    llm = RecordingLLM()
+    run_pipeline("r1", inputs(upload), full_slots(llm=llm), CFG, store=EventStore(tmp_path / "t.db"))
+    lines = llm.requests[0].transcript.splitlines()
+    assert lines and all(re.match(r"^\[\d+\.\d\] \S", ln) for ln in lines)
+    starts = [float(ln[1 : ln.index("]")]) for ln in lines]
+    assert starts == sorted(starts)

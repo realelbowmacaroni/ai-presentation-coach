@@ -11,6 +11,7 @@ never logged, never put in errors and never stored; only a prompt hash is pinned
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import logging
@@ -41,7 +42,16 @@ PROVIDERS = ("anthropic", "openai", "gemini", "openrouter", "claude_cli", "codex
 _FIXED_TEMPERATURE_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
 _log = logging.getLogger(__name__)
 PROVIDER_ALIASES = {"anthropic_api": "anthropic"}
-DEFAULTS: dict[str, Any] = {"timeout_s": 240, "max_tokens": 4000, "temperature": 0}
+DEFAULTS: dict[str, Any] = {
+    "timeout_s": 240,
+    "max_tokens": 4000,
+    "temperature": 0,
+    # Timed transcript and quote checks; mirrors the llm section of thresholds.yaml.
+    "transcript_line_words": 12,
+    "transcript_pause_s": 1.0,
+    "quote_time_tolerance_s": 5.0,
+    "quote_min_words": 3,
+}
 ALLOWED_TOP_KEYS = {"observations", "shadow_ratings", "checklist", "ai_tag"}
 
 BANNED_RE = re.compile(
@@ -52,6 +62,7 @@ BANNED_RE = re.compile(
     re.IGNORECASE,
 )
 _TIME_MARK = re.compile(r"\[\d+(?:\.\d+)?\]")
+_TIMED_LINE = re.compile(r"^\[(\d+(?:\.\d+)?)\][ \t]*(.*)$")
 
 # Transport: (url, headers, json_body, timeout_s) -> parsed JSON response.
 Transport = Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any]]
@@ -82,7 +93,74 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
-def build_prompt(request: LLMRequest) -> str:
+def build_timed_transcript(
+    words: Any,
+    line_words: int = DEFAULTS["transcript_line_words"],
+    pause_s: float = DEFAULTS["transcript_pause_s"],
+) -> str:
+    """Short lines, each starting with ``[start seconds]`` taken from the word timestamps.
+
+    A new line starts after ``line_words`` words or at a pause of ``pause_s`` seconds or more
+    between two words. ``words`` is a sequence of objects with ``text``, ``t0`` and ``t1``.
+    """
+    lines: list[str] = []
+    cur: list[str] = []
+    start = 0.0
+    prev_end = 0.0
+    for w in words:
+        if cur and (len(cur) >= max(1, int(line_words)) or w.t0 - prev_end >= pause_s):
+            lines.append(f"[{start:.1f}] " + " ".join(cur))
+            cur = []
+        if not cur:
+            start = w.t0
+        cur.append(w.text)
+        prev_end = w.t1
+    if cur:
+        lines.append(f"[{start:.1f}] " + " ".join(cur))
+    return "\n".join(lines)
+
+
+def _timed_lines(transcript: str) -> list[tuple[float, str]]:
+    """Parse ``[t] text`` lines back out of a timed transcript (empty if it has no times)."""
+    out: list[tuple[float, str]] = []
+    for line in transcript.splitlines():
+        m = _TIMED_LINE.match(line.strip())
+        if m:
+            out.append((float(m.group(1)), _norm(m.group(2))))
+    return out
+
+
+def _quote_spans(
+    lines: list[tuple[float, str]], quote: str, duration_s: float
+) -> list[tuple[float, float]]:
+    """Time spans where ``quote`` occurs. A span runs from the start time of the line the
+    quote begins in to the start time of the line after the line it ends in (or the end of
+    the talk for the last line). This is a line-level approximation of the word timeline."""
+    full = ""
+    starts: list[int] = []  # character offset where each line begins in ``full``
+    for _, text in lines:
+        starts.append(len(full))
+        full += text + " "
+    spans: list[tuple[float, float]] = []
+    pos = full.find(quote)
+    while pos != -1:
+        a = bisect.bisect_right(starts, pos) - 1
+        b = bisect.bisect_right(starts, pos + len(quote) - 1) - 1
+        t0 = lines[a][0]
+        t1 = lines[b + 1][0] if b + 1 < len(lines) else max(duration_s, lines[b][0])
+        spans.append((t0, t1))
+        pos = full.find(quote, pos + 1)
+    return spans
+
+
+def _time_matches(
+    spans: list[tuple[float, float]], t_start: float, t_end: float, tol: float
+) -> bool:
+    """True if the cited range is within ``tol`` seconds of any span (0 gap when overlapping)."""
+    return any(t_start <= s1 + tol and t_end >= s0 - tol for s0, s1 in spans)
+
+
+def build_prompt(request: LLMRequest, quote_min_words: int = DEFAULTS["quote_min_words"]) -> str:
     dur = request.duration_s
     areas = ", ".join(OBSERVATION_AREAS)
     dims = ", ".join(SHADOW_AREAS)
@@ -107,7 +185,8 @@ the speaker's word choice, and never criticise them. If a phrase looks wrong, sk
 - Use ONLY the transcript, metrics summaries and slide timeline below. Do not invent numbers, \
 metrics or quotes.
 - Every observation cites t_start and t_end in seconds, both between 0 and {dur}, and a "quote" \
-copied verbatim from the transcript.
+copied verbatim from the transcript, at least {quote_min_words} words long and taken from \
+the line(s) at the time you cite.
 - Describe what happened, then, if relevant, the research context, then leave the choice to the \
 speaker.
 - Never use the words good, bad, poor, excellent, terrible, weak, ideal or optimal. Never say too \
@@ -120,7 +199,7 @@ speaker). Never rate word_choice or persuasion.{crit}
 - Return ONLY a JSON object with keys "observations" and "shadow_ratings"\
 {' and "checklist"' if request.criteria else ""}. No markdown.
 
-TRANSCRIPT (lines start at their time in seconds):
+TRANSCRIPT (each line starts with [seconds], the time its first word is spoken):
 {request.transcript}
 
 METRICS SUMMARIES:
@@ -165,9 +244,20 @@ def extract_json(text: str) -> dict[str, Any]:
     return data
 
 
-def validate_output(raw: dict[str, Any], request: LLMRequest) -> tuple[dict[str, Any], list[str]]:
+def validate_output(
+    raw: dict[str, Any],
+    request: LLMRequest,
+    *,
+    time_tolerance_s: float = DEFAULTS["quote_time_tolerance_s"],
+    quote_min_words: int = DEFAULTS["quote_min_words"],
+) -> tuple[dict[str, Any], list[str]]:
     """Return (section 4.5 payload, dropped reason codes). Raises LLMOutputError if the
-    top-level shape is wrong or a numeric grade is present."""
+    top-level shape is wrong or a numeric grade is present.
+
+    Drop codes: ``quote_too_short`` (fewer than ``quote_min_words`` words),
+    ``quote_not_in_transcript`` and ``time_mismatch`` (the cited range is more than
+    ``time_tolerance_s`` from every place the quote occurs; checked only when the
+    transcript carries ``[seconds]`` line prefixes)."""
     extra = set(raw) - ALLOWED_TOP_KEYS
     if extra:
         raise LLMOutputError("unexpected top-level keys (numeric grades are not accepted)")
@@ -177,6 +267,7 @@ def validate_output(raw: dict[str, Any], request: LLMRequest) -> tuple[dict[str,
         raise LLMOutputError("observations and shadow_ratings must be arrays")
 
     transcript = _norm(request.transcript)
+    timed = _timed_lines(request.transcript)
     dur = request.duration_s
     kept: list[dict[str, Any]] = []
     dropped: list[str] = []
@@ -194,8 +285,14 @@ def validate_output(raw: dict[str, Any], request: LLMRequest) -> tuple[dict[str,
             continue
         if dur > 0 and obs.t_end > dur:
             dropped.append("time_outside_talk")
+        elif len(_norm(obs.quote).split()) < quote_min_words:
+            dropped.append("quote_too_short")
         elif _norm(obs.quote) not in transcript:
             dropped.append("quote_not_in_transcript")
+        elif timed and not _time_matches(
+            _quote_spans(timed, _norm(obs.quote), dur), obs.t_start, obs.t_end, time_tolerance_s
+        ):
+            dropped.append("time_mismatch")
         elif BANNED_RE.search(obs.text):
             dropped.append("banned_wording")
         else:
@@ -425,7 +522,11 @@ class ByokLLM:
         cls, cfg: dict[str, Any], api_key: str | None = None, **kw: Any
     ) -> ByokLLM:
         section = cfg.get("llm") or {}
-        params = {"timeout_s": section.get("timeout_s", DEFAULTS["timeout_s"])}
+        params = {
+            k: section[k]
+            for k in ("timeout_s", "quote_time_tolerance_s", "quote_min_words")
+            if k in section
+        }
         return cls(
             section.get("provider", "gemini"),
             section.get("model", ""),
@@ -454,10 +555,15 @@ class ByokLLM:
     def run(self, request: LLMRequest) -> LLMResult:
         if self.metrics_only:
             raise MetricsOnlyError("Metrics-Only mode: no external calls")
-        prompt = build_prompt(request)
+        prompt = build_prompt(request, int(self.params["quote_min_words"]))
         timeout = float(self.params["timeout_s"])
         text = self._complete(prompt)
-        payload, dropped = validate_output(extract_json(text), request)
+        payload, dropped = validate_output(
+            extract_json(text),
+            request,
+            time_tolerance_s=float(self.params["quote_time_tolerance_s"]),
+            quote_min_words=int(self.params["quote_min_words"]),
+        )
         return LLMResult(
             payload=payload,
             model=self.model,
