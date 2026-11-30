@@ -36,6 +36,7 @@ export function fmtTime(t: number): string {
 }
 
 const round = (n: number, dp = 1) => Math.round(n * 10 ** dp) / 10 ** dp;
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 function nums(evs: ProfileEvent[], key: string): number[] {
@@ -54,11 +55,14 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     if (w.length) {
       const lo = evs.find((e) => e.value?.wpm === Math.min(...w))!;
       const hi = evs.find((e) => e.value?.wpm === Math.max(...w))!;
+      const avg = `Your pace averaged ${round(mean(w))} words per minute`;
       return {
         headline: `${round(mean(w))} words per minute (mean)`,
         text:
-          `Your pace averaged ${round(mean(w))} words per minute across ${w.length} windows. ` +
-          `Slowest window: ${Math.min(...w)} at ${fmtTime(lo.t_start)}; fastest: ${Math.max(...w)} at ${fmtTime(hi.t_start)}.`,
+          w.length === 1
+            ? `${avg}; the talk was too short to compare parts of it.`
+            : `${avg} across ${plural(w.length, "window")}. ` +
+              `Slowest window: ${Math.min(...w)} at ${fmtTime(lo.t_start)}; fastest: ${Math.max(...w)} at ${fmtTime(hi.t_start)}.`,
       };
     }
   }
@@ -102,7 +106,7 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     if (s.length) {
       return {
         headline: `SD ${round(mean(s), 2)} semitones`,
-        text: `Pitch varied with a standard deviation of about ${round(mean(s), 2)} semitones around your own median, across ${s.length} windows.`,
+        text: `Pitch varied with a standard deviation of about ${round(mean(s), 2)} semitones around your own median, across ${plural(s.length, "window")}.`,
       };
     }
   }
