@@ -20,6 +20,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
+from coach.storage.results import ResultStore
+
 _log = logging.getLogger(__name__)
 
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v", ".webm", ".mkv"})
@@ -29,6 +31,12 @@ TALK_TYPES = ("deck", "voice_only")
 SETTINGS = ("class", "pitch", "lab", "other")
 DELIVERY_OVERRIDES = ("Props", "Demo", "Mixed")
 _CHUNK = 1024 * 1024
+_SID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def valid_session_id(sid: str) -> bool:
+    """Guards the per-session folder name against path tricks."""
+    return _SID_RE.fullmatch(sid) is not None
 
 
 @dataclass(frozen=True)
@@ -71,8 +79,15 @@ class SessionState:
 class JobStore:
     """In-memory session registry plus the single-worker job lock."""
 
-    def __init__(self, upload_dir: Path, runner: PipelineRunner, run_async: bool = True):
+    def __init__(
+        self,
+        upload_dir: Path,
+        runner: PipelineRunner,
+        run_async: bool = True,
+        results: ResultStore | None = None,
+    ):
         self.upload_dir = Path(upload_dir)
+        self.results = results
         self.runner = runner
         self.run_async = run_async
         self._sessions: dict[str, SessionState] = {}
@@ -87,7 +102,35 @@ class JobStore:
 
     def get(self, sid: str) -> SessionState | None:
         with self._lock:
-            return self._sessions.get(sid)
+            state = self._sessions.get(sid)
+        if state is None and self.results is not None:
+            saved = self.results.load(sid)  # finished in an earlier app run
+            if saved is not None:
+                return SessionState(status="done", progress=1.0, stage="done", result=saved[0])
+        return state
+
+    def kept_video(self, sid: str) -> Path | None:
+        """Path of the kept video, also after a restart; None if not kept."""
+        state = self.get(sid)
+        req = state.request if state is not None else None
+        if req is not None:
+            return req.video_path if req.keep_media and req.video_path.is_file() else None
+        saved = self.results.load(sid) if self.results is not None else None
+        if saved is None or not saved[1] or not valid_session_id(sid):
+            return None
+        return next(iter(sorted((self.upload_dir / sid).glob("video.*"))), None)
+
+    def delete(self, sid: str) -> bool:
+        """Remove the session, its stored result and any kept media."""
+        if not valid_session_id(sid):
+            return False
+        with self._lock:
+            known = self._sessions.pop(sid, None) is not None
+        stored = self.results.delete(sid) if self.results is not None else False
+        d = self.upload_dir / sid
+        existed = d.exists()
+        shutil.rmtree(d, ignore_errors=True)
+        return known or stored or existed
 
     def _update(self, sid: str, **kw: Any) -> None:
         with self._lock:
@@ -117,12 +160,21 @@ class JobStore:
 
                 result = self.runner(request, progress)
                 self._update(sid, status="done", stage="done", progress=1.0, result=result)
+                self._persist(request, result)
             except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
                 # Server log only (never shown to the user); messages carry no local paths.
                 _log.warning("job %s failed: %s: %s", sid[:8], type(exc).__name__, str(exc)[:300])
                 self._update(sid, status="error", stage="failed", error=type(exc).__name__)
             finally:
                 self._cleanup(request)
+
+    def _persist(self, request: JobRequest, result: dict[str, Any]) -> None:
+        if self.results is None:
+            return
+        try:
+            self.results.save(request.session_id, result, request.keep_media)
+        except Exception as exc:  # noqa: BLE001 - the in-memory report still works
+            _log.warning("could not persist %s: %s", request.session_id[:8], type(exc).__name__)
 
     def _cleanup(self, request: JobRequest) -> None:
         d = self.upload_dir / request.session_id
@@ -260,8 +312,25 @@ def status(request: Request, session_id: str) -> dict[str, Any]:
 def media(request: Request, session_id: str) -> FileResponse:
     """Stream the kept video for report playback. 404 when it was not kept
     (the default) or has already been deleted."""
-    state = _store(request).get(session_id)
-    req = getattr(state, "request", None) if state is not None else None
-    if req is None or not req.keep_media or not req.video_path.is_file():
+    path = _store(request).kept_video(session_id)
+    if path is None:
         raise HTTPException(404, "The video for this session was not kept.")
-    return FileResponse(req.video_path)
+    return FileResponse(path)
+
+
+@router.delete("/session/{session_id}", status_code=204)
+def delete_session(request: Request, session_id: str) -> None:
+    """Delete the stored report and any kept media for this session."""
+    store = _store(request)
+    state = store.get(session_id)
+    if state is not None and state.status in ("queued", "running"):
+        raise HTTPException(409, "The session is still being processed.")
+    if not store.delete(session_id):
+        raise HTTPException(404, "No such session.")
+
+
+@router.get("/sessions")
+def list_sessions(request: Request) -> dict[str, list[str]]:
+    """Ids of finished sessions kept on this computer, newest first."""
+    results = _store(request).results
+    return {"sessions": results.list_ids() if results is not None else []}

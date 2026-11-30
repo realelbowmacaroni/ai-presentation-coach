@@ -13,6 +13,8 @@ export interface ReportViewProps {
   caveats?: Record<string, string>;
   /** Playable media for the session, if the video was kept. */
   mediaUrl?: string;
+  /** Deletes the session on the computer; the button shows only when given. */
+  onDelete?: () => Promise<void>;
 }
 
 const DECK_METRICS = ["D1", "D2", "D3", "D1b"];
@@ -28,7 +30,8 @@ function downloadJson(report: ReportPayload) {
   URL.revokeObjectURL(url);
 }
 
-export default function ReportView({ report, caveats, mediaUrl }: ReportViewProps) {
+export default function ReportView({ report, caveats, mediaUrl, onDelete }: ReportViewProps) {
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const [mediaOk, setMediaOk] = useState(!!mediaUrl);
   const [now, setNow] = useState<number | undefined>(undefined);
@@ -69,6 +72,20 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
           <button type="button" onClick={() => downloadJson(report)}>
             Download JSON
           </button>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!window.confirm("Delete this session? The report and any kept video are removed from this computer."))
+                  return;
+                setDeleteFailed(false);
+                onDelete().catch(() => setDeleteFailed(true));
+              }}
+            >
+              Delete this session
+            </button>
+          )}
+          {deleteFailed && <p role="alert">The session could not be deleted.</p>}
         </div>
       </section>
 
