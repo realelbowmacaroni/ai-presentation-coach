@@ -95,9 +95,9 @@ describe("IntakeForm", () => {
     const list = screen.getByTestId("profile-includes");
     expect(list).toHaveTextContent(/Pace, pauses, pitch and loudness/);
     expect(list).toHaveTextContent(/gesture/);
-    expect(list).toHaveTextContent(/Not slides: no PDF attached/);
+    expect(list).toHaveTextContent(/No slide measures: no PDF attached/);
     upload(/Deck as PDF/, pdf());
-    expect(list).not.toHaveTextContent(/Not slides/);
+    expect(list).not.toHaveTextContent(/No slide measures/);
     expect(list).toHaveTextContent(/Slides: words per slide/);
     expect(list).not.toHaveTextContent(/\b(good|bad|poor|grade|score)\b/i);
   });

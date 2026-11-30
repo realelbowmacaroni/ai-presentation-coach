@@ -41,7 +41,7 @@ function ReportLoader() {
 
 export default function ReportPage() {
   return (
-    <main>
+    <main className="wide">
       <Suspense fallback={<p className="muted">Loading report...</p>}>
         <ReportLoader />
       </Suspense>
