@@ -153,3 +153,81 @@ def test_run_matches_api_runner_signature(upload, monkeypatch):
     out = pipeline.run(req, lambda stage, frac: stages.append(stage))
     assert out["session_id"] == "r1" and out["context"] == "Class"
     assert stages[0] == "demux" and stages[-1] == "done"
+
+
+def test_run_passes_delivery_override_through(upload, monkeypatch):
+    seen = {}
+
+    def spy(run_id, inp, slots, config, **kw):
+        seen["override"] = inp.delivery_override
+        return {}
+
+    monkeypatch.setattr(pipeline, "default_slots", lambda cfg, mo: full_slots())
+    monkeypatch.setattr(pipeline, "run_pipeline", spy)
+    for override in ("mixed", None):
+        req = JobRequest(
+            session_id="r1",
+            video_path=Path(upload / "video.mp4"),
+            pdf_path=Path(upload / "deck.pdf"),
+            talk_type="deck",
+            setting="class",
+            keep_media=False,
+            metrics_only=True,
+            delivery_override=override,
+        )
+        pipeline.run(req)
+        assert seen["override"] == override
+
+
+class SpyPose(fakes.FakePose):
+    def __init__(self):
+        self.calls = 0
+
+    def track(self, frames):
+        self.calls += 1
+        return super().track(frames)
+
+
+class SpySlides(fakes.FakeSlides):
+    def __init__(self):
+        self.calls = 0
+
+    def analyze(self, pdf_path):
+        self.calls += 1
+        return super().analyze(pdf_path)
+
+
+def test_delivery_override_is_speech_only(upload):
+    pose, slides = SpyPose(), SpySlides()
+    out = run_pipeline(
+        "r1",
+        inputs(upload, delivery_override="props"),
+        full_slots(pose=pose, slides=slides),
+        CFG,
+    )
+    metrics = {e["metric"] for e in out["events"]}
+    assert not {"B1", "D1", "D2"} & metrics
+    assert {"S1", "S2"} <= metrics
+    assert pose.calls == 0 and slides.calls == 0
+    copy = CFG["copy"]["not_assessed"]
+    lines = out["what_we_did_not_assess"]
+    assert copy["speech_only_override"] in lines
+    assert not any("Gesture and hand movement" in line for line in lines)
+    assert not any("Words per slide" in line or "Slide-reading overlap" in line for line in lines)
+    assert not any("no adapter available" in line for line in lines)
+
+
+def test_deck_without_sync_slot_lists_d2_auto_sync_unavailable(upload):
+    out = run_pipeline("r1", inputs(upload), full_slots(sync=None), CFG)
+    metrics = {e["metric"] for e in out["events"]}
+    assert "D1" in metrics and "D2" not in metrics
+    lines = out["what_we_did_not_assess"]
+    expected = CFG["copy"]["not_assessed"]["d2_auto_sync_unavailable"].format(metric="D2")
+    assert expected in lines
+    assert not any("type" in line.lower() and "time" in line.lower() for line in lines)
+    assert not any("enter" in line.lower() and "time" in line.lower() for line in lines)
+
+
+def test_deck_with_sync_slot_yields_d2(upload):
+    out = run_pipeline("r1", inputs(upload), full_slots(), CFG)
+    assert "D2" in {e["metric"] for e in out["events"]}

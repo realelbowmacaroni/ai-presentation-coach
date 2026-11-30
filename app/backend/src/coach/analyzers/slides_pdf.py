@@ -1,17 +1,15 @@
 """Slots E1 and E2: static PDF slide metrics (D1) and spoken overlap (D2).
 
 E1 counts words per slide with PyMuPDF (imported lazily, optional ``pdf`` extra).
-E2 uses the slide-change times the speaker typed at intake: it never detects slide
-changes from video. A slide without a typed time gets no span and no D2 value.
+E2 (audio-to-PDF sync) has no adapter yet; the pipeline lists D2 as not measured.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from typing import Any
 
-from coach.slots import SlideDeck, SlideMetric, SlideSpan, SlideSync, Transcript, Word
+from coach.slots import SlideDeck, SlideMetric, Word
 
 # Common English function words, ignored when comparing slide text with speech.
 STOP = frozenset(
@@ -63,34 +61,3 @@ class PdfSlides:
             )
         )
 
-
-class TypedTimeSync:
-    """Slot E2 adapter (``coach.slots.SlotE2Sync``) driven by typed slide times.
-
-    ``slide_times`` are the start times (seconds, in the analysed timeline) of
-    slides 1..n. The last typed slide runs to ``duration_s``.
-    """
-
-    def __init__(
-        self, slide_times: Sequence[float] | None, duration_s: float, cfg: dict[str, Any]
-    ) -> None:
-        self.slide_times = [float(t) for t in slide_times or ()]
-        self.duration_s = float(duration_s)
-        self.cfg = cfg
-        self.min_len = int((cfg.get("D2") or {})["min_word_len"])
-
-    def for_run(self, slide_times: Sequence[float] | None, duration_s: float) -> TypedTimeSync:
-        """A copy bound to one run's slide times and analysed duration."""
-        return TypedTimeSync(slide_times, duration_s, self.cfg)
-
-    def sync(self, deck: SlideDeck, transcript: Transcript) -> SlideSync:
-        spans: list[SlideSpan] = []
-        n_t = len(self.slide_times)
-        for i, slide in enumerate(deck.slides):
-            if i >= n_t:
-                break
-            t0 = self.slide_times[i]
-            t1 = self.slide_times[i + 1] if i + 1 < n_t else self.duration_s
-            share = reading_overlap(slide.text, words_in(transcript.words, t0, t1), self.min_len)
-            spans.append(SlideSpan(index=slide.index, t_start=t0, t_end=t1, reading_overlap=share))
-        return SlideSync(spans=tuple(spans))
