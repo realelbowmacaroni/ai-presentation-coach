@@ -129,6 +129,9 @@ def test_hard_owner_path_needs_owner_without_claude(monkeypatch, tmp_path):
     (".github/workflows/ci.yml", True), ("AGENTS.md", True), ("README.md", True),
     ("docs/strikes/strikes.md", True), ("docs/status.md", False),
     ("app/README.md", False), ("app/backend/a.py", False),
+    (".claude/settings.json", True), ("app/.claude/settings.json", True),
+    (".claude/hooks/x.sh", True), (".mcp.json", True), ("app/.mcp.json", True),
+    ("app/backend/claude_notes.py", False),
 ])
 def test_hard_owner_path_list(path, hard):
     assert sg.is_hard_owner_path(path) is hard
@@ -249,6 +252,20 @@ def test_run_claude_nonzero_exit_reports_auth_reason(monkeypatch, tmp_path):
     monkeypatch.setattr(sg.subprocess, "run", lambda *a, **k: FakeProc(1, out, "noise"))
     with pytest.raises(sg.GateError, match="Failed to authenticate"):
         sg.run_claude("p", tmp_path, "sonnet")
+
+
+def test_run_claude_command_is_restricted(monkeypatch, tmp_path):
+    seen = {}
+
+    def fake_run(cmd, *a, **k):
+        seen["cmd"] = cmd
+        return FakeProc(0, json.dumps({"result": "{}"}))
+
+    monkeypatch.setattr(sg.subprocess, "run", fake_run)
+    sg.run_claude("p", tmp_path, "sonnet")
+    cmd = seen["cmd"]
+    assert "--restricted" in cmd and "--strict-mcp-config" in cmd
+    assert cmd[cmd.index("--allowedTools") + 1] == "Read,Grep,Glob"
 
 
 def test_run_claude_nonzero_exit_falls_back_to_stderr(monkeypatch, tmp_path):

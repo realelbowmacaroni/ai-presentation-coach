@@ -51,12 +51,16 @@ B1:
 # Tier 2 optional plug-ins (all M2 Experimental). false = skipped and listed under
 # "What We Did Not Assess". Metrics-Only always wins: B2 and the D1b optional VLM never
 # make an outside call in Metrics-Only, whatever is set here. Part of config_hash.
+# B2, D2 and D3 stay off until their research gates clear (docs/specs/blockers.md Part 2:
+# B2 = TODO-13, see #133; D2 = TODO-16, see #131; D3 follows D2 because its timing comes from
+# the same Track B sync). Do not flip them here: open an issue that records the gate result or
+# the owner's sign-off; it needs manual owner review (#282).
 plugins:
   S5: true
   D1b: true
-  D2: true
-  D3: true
-  B2: true
+  D2: false
+  D3: false
+  B2: false
   B3: true
 
 D2:
