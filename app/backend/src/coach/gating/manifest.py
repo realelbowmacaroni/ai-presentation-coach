@@ -33,6 +33,7 @@ S3_UNAVAILABLE = "s3_unavailable"
 S3_DISCOURSE_MARKERS = "s3_discourse_markers"
 BLOCKED_DETECTOR = "blocked_detector"
 ANALYZER_FAILED = "analyzer_failed"
+PLUGIN_DISABLED = "plugin_disabled"
 
 
 @dataclass(frozen=True)
