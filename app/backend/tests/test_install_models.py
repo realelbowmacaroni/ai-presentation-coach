@@ -97,7 +97,11 @@ def test_manifest_schema_valid() -> None:
     assert crisper["source"]["repo"] == "nyrahealth/CrisperWhisper"
     # The gesture analyzer expects these exact names directly in the models dir.
     mp_files = {f["path"] for m in data["models"] if m["slot"] == "D" for f in m["files"]}
-    assert mp_files == {"pose_landmarker_lite.task", "hand_landmarker.task"}
+    assert mp_files == {
+        "pose_landmarker_lite.task",
+        "hand_landmarker.task",
+        "face_landmarker.task",
+    }
     assert all(m["target"] == "." for m in data["models"] if m["slot"] == "D")
 
 

@@ -48,8 +48,9 @@ The first match wins:
 4. other systems: `$XDG_DATA_HOME/ai-presentation-coach/models`, or
    `~/.local/share/ai-presentation-coach/models`
 
-The MediaPipe files (`pose_landmarker_lite.task`, `hand_landmarker.task`) sit
-directly in the models folder. That is where the gesture analyzer looks for them
+The MediaPipe files (`pose_landmarker_lite.task`, `hand_landmarker.task`,
+`face_landmarker.task`) sit directly in the models folder. That is where the
+gesture and facing analyzers look for them
 (`COACH_MODELS_DIR`). The Whisper models go in subfolders.
 
 ### Exit codes
