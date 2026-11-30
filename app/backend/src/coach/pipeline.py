@@ -74,6 +74,7 @@ class PipelineInputs:
     upload_dir: str | Path | None = None  # raw media inside this dir is auto-deleted
     t_start_offset_s: float = 0.0  # analysis starts here; earlier audio/video is ignored
     delivery_override: str | None = None  # props | demo | mixed: speech only, no visual grading
+    criteria: tuple[str, ...] = ()  # user-approved yes/no criteria; the only goal text Slot G sees
 
 
 def trim_demux(demux: DemuxResult, offset_s: float) -> DemuxResult:
@@ -311,6 +312,7 @@ def run_pipeline(
             request = LLMRequest(
                 transcript=transcript.text,
                 metrics=_metrics_for_llm(events),
+                criteria=inputs.criteria,
                 slide_timeline=tuple(slide_spans),
                 duration_s=dur,
             )
@@ -389,6 +391,39 @@ def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowR
 # ------------------------------------------------------------- API entry point
 
 
+def build_llm(config: dict[str, Any], metrics_only: bool) -> SlotGLLM | None:
+    """Slot G adapter, or ``None`` in Metrics-Only mode, when the provider is ``none`` or
+    when it cannot be built. Shared by the pipeline and the criteria-drafting route."""
+    if metrics_only:
+        return None
+    with contextlib.suppress(Exception):
+        from coach.analyzers.llm_byok import ByokLLM
+        from coach.settings.keys import PROVIDERS, KeyStore
+
+        section = config.get("llm") or {}
+        provider = section.get("provider", "claude_cli")
+        provider = {"anthropic_api": "anthropic"}.get(provider, provider)
+        if provider != "none":
+            store = KeyStore()
+            if provider == "codex_cli" and store.get_secret("openai"):
+                provider = "openai"  # a saved OpenAI key takes precedence over the local CLI
+            key = store.get_secret(provider) if provider in PROVIDERS else None
+            params = {
+                k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section
+            }
+            return ByokLLM(
+                provider,
+                str(section.get("model", "")),
+                key,
+                prompt_version=str(section.get("prompt_version", "")),
+                criteria_prompt_version=str(
+                    (config.get("criteria") or {}).get("draft_prompt_version", "")
+                ),
+                params=params,
+            )
+    return None
+
+
 def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
     """Real slot adapters. A missing or unbuildable adapter is left ``None`` and
     shows up in the manifest."""
@@ -411,29 +446,7 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
         from coach.analyzers.slides_pdf import PdfSlides
 
         slots.slides = PdfSlides()  # slots.sync stays None until an automatic syncer exists
-    if not metrics_only:
-        with contextlib.suppress(Exception):
-            from coach.analyzers.llm_byok import ByokLLM
-            from coach.settings.keys import PROVIDERS, KeyStore
-
-            section = config.get("llm") or {}
-            provider = section.get("provider", "claude_cli")
-            provider = {"anthropic_api": "anthropic"}.get(provider, provider)
-            if provider != "none":
-                store = KeyStore()
-                if provider == "codex_cli" and store.get_secret("openai"):
-                    provider = "openai"  # a saved OpenAI key takes precedence over the local CLI
-                key = store.get_secret(provider) if provider in PROVIDERS else None
-                params = {
-                    k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section
-                }
-                slots.llm = ByokLLM(
-                    provider,
-                    str(section.get("model", "")),
-                    key,
-                    prompt_version=str(section.get("prompt_version", "")),
-                    params=params,
-                )
+    slots.llm = build_llm(config, metrics_only)
     return slots
 
 
@@ -450,6 +463,7 @@ def run(request: Any, progress: ProgressFn = _noop) -> dict[str, Any]:
         upload_dir=Path(request.video_path).parent,
         t_start_offset_s=float(getattr(request, "t_start_offset_s", 0.0) or 0.0),
         delivery_override=getattr(request, "delivery_override", None),
+        criteria=tuple(getattr(request, "approved_criteria", ()) or ()),
     )
     slots = default_slots(config, request.metrics_only)
     return run_pipeline(request.session_id, inputs, slots, config, progress=progress)

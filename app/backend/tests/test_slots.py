@@ -60,3 +60,16 @@ def test_slots_have_no_vendor_imports():
         elif isinstance(node, ast.ImportFrom) and node.module:
             roots.add(node.module.split(".")[0])
     assert roots <= allowed, roots - allowed
+
+
+def test_draft_criteria_contract_and_fake():
+    from coach.slots import CriteriaDraft, CriteriaDraftRequest
+
+    req = CriteriaDraftRequest(goal="Open with a question. Close with a summary. Third.", max_items=1, max_chars_per_item=50)
+    draft = fakes.FakeLLM().draft_criteria(req)
+    assert isinstance(draft, CriteriaDraft)
+    assert len(draft.criteria) == 1 and all(len(c) <= 50 for c in draft.criteria)
+    assert draft == fakes.FakeLLM().draft_criteria(req)
+    assert isinstance(fakes.FakeLLM(), SlotGLLM)
+    with pytest.raises(AttributeError):
+        req.goal = "x"  # frozen
