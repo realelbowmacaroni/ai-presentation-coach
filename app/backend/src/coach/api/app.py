@@ -6,7 +6,10 @@ import os
 import tempfile
 from pathlib import Path
 
-from fastapi import FastAPI
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from coach.api import criteria, intake, report, settings
@@ -16,6 +19,34 @@ from coach.settings.keys import KeyStore, default_provider, is_cli_provider
 HOST = "127.0.0.1"
 PORT = 8000
 DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[4] / "frontend" / "out"
+
+# Host names the local server answers to. A web page on another site can make the
+# browser send requests here; checking Host blocks DNS rebinding and checking Origin on
+# state-changing requests blocks cross-site form posts. "testserver" is the host name of
+# Starlette's test client; it is a single-label name that no public DNS can return.
+ALLOWED_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1", "testserver"})
+_UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _hostname(netloc: str) -> str:
+    """Host name of a ``host[:port]`` value, lower-cased, without IPv6 brackets."""
+    return (urlsplit(f"//{netloc}").hostname or "").lower()
+
+
+def request_allowed(method: str, host: str, origin: str | None, referer: str | None,
+                    allowed: frozenset[str] = ALLOWED_HOSTNAMES) -> bool:
+    """True when the request is addressed to this machine and, for writes, comes from a
+    page served from this machine (any loopback port, so a split dev setup still works)."""
+    if _hostname(host) not in allowed:
+        return False
+    if method.upper() not in _UNSAFE_METHODS:
+        return True
+    source = origin or referer
+    if not source:
+        return True  # non-browser clients (launcher probe, tests) send neither
+    if source == "null":
+        return False
+    return (urlsplit(source).hostname or "").lower() in allowed
 
 
 class ExportedSite(StaticFiles):
@@ -89,6 +120,15 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(title="AI Presentation Coach")
     app.state.host = HOST
+
+    @app.middleware("http")
+    async def local_only(request: Request, call_next):  # type: ignore[no-untyped-def]
+        headers = request.headers
+        if not request_allowed(
+            request.method, headers.get("host", ""), headers.get("origin"), headers.get("referer")
+        ):
+            return PlainTextResponse("Forbidden", status_code=403)
+        return await call_next(request)
     app.state.jobs = intake.JobStore(
         upload_dir or default_upload_dir(),
         runner or intake.default_runner,
