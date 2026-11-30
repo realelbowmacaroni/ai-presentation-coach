@@ -99,26 +99,6 @@ describe("ReportView actions", () => {
   });
 });
 
-describe("ReportView delete", () => {
-  it("shows no delete button unless a handler is given", () => {
-    render(<ReportView report={parsePayload(raw)} />);
-    expect(screen.queryByRole("button", { name: "Delete this session" })).toBeNull();
-  });
-
-  it("deletes only after the user confirms", () => {
-    const onDelete = vi.fn().mockResolvedValue(undefined);
-    const confirm = vi.spyOn(window, "confirm");
-    render(<ReportView report={parsePayload(raw)} onDelete={onDelete} />);
-    confirm.mockReturnValueOnce(false);
-    screen.getByRole("button", { name: "Delete this session" }).click();
-    expect(onDelete).not.toHaveBeenCalled();
-    confirm.mockReturnValueOnce(true);
-    screen.getByRole("button", { name: "Delete this session" }).click();
-    expect(onDelete).toHaveBeenCalledOnce();
-    confirm.mockRestore();
-  });
-});
-
 describe("ReportView header and tiles", () => {
   it("shows the chips row: not a grade, setting, slides, talk length", () => {
     render(<ReportView report={parsePayload(raw)} />);

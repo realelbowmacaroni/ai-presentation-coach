@@ -12,7 +12,6 @@ from fastapi.staticfiles import StaticFiles
 from coach.api import criteria, intake, report, settings
 from coach.config import load_config
 from coach.settings.keys import KeyStore, default_provider
-from coach.storage.results import ResultStore
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -65,7 +64,6 @@ def create_app(
     static_dir: Path | None = None,
     run_async: bool = True,
     key_store: settings.KeyStore | None = None,
-    db_path: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="AI Presentation Coach")
     app.state.host = HOST
@@ -73,8 +71,6 @@ def create_app(
         upload_dir or default_upload_dir(),
         runner or intake.default_runner,
         run_async,
-        # Per-user data folder by default; beside the uploads when a caller passes its own.
-        ResultStore(db_path or (upload_dir / "coach.db" if upload_dir else None)),
     )
 
     # --- router registration (integrator wires later routers here) ---
