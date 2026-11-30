@@ -49,6 +49,32 @@
   }
 }
 
+/* Paper output (Save as PDF): use the light tokens so text stays readable on
+   white paper even when the screen is in dark mode. Screen styling is unchanged. */
+@media print {
+  :root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --fg: #111111;
+    --muted: #555555;
+    --line: #cccccc;
+    --accent: #2b5c8a;
+    --note-bg: #eef3f8;
+    --caveat-bg: #f4f4f2;
+    --badge-measured-bg: #e3edf7;
+    --badge-measured-fg: #2b5c8a;
+    --badge-measured-line: #2b5c8a;
+    --badge-experimental-bg: #f6efe0;
+    --badge-experimental-fg: #8a6d2b;
+    --badge-experimental-line: #8a6d2b;
+  }
+
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
