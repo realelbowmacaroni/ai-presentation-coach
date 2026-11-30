@@ -89,6 +89,12 @@ slides:
 llm:
   provider: codex_cli            # codex_cli | openai | claude_cli | anthropic | gemini | openrouter | none (anthropic_api = alias of anthropic)
   model: gpt-5.6-sol             # GPT for AI notes; codex_cli uses the user's ChatGPT sign-in, openai uses their API key
+  provider_models:               # default model when the user picks a provider in Settings
+    openai: gpt-5.6-sol
+    codex_cli: gpt-5.6-sol
+    anthropic: claude-sonnet-4-5
+    gemini: gemini-2.5-pro
+    openrouter: anthropic/claude-sonnet-4.5
   prompt_version: "obs-0.1"
   timeout_s: 240
   max_tokens: 4000
@@ -153,12 +159,13 @@ copy:
     no_slide_times: "Slide-reading overlap ({metric}) was not assessed because no slide-change times were entered."
     voice_only_slides: "Slide metrics ({metric}) do not apply to a voice-only talk."
     metrics_only_llm_off: "Written observations were not generated because Metrics-Only mode sends nothing to outside services."
+    no_llm_key: "Written observations were not generated: {reason}. In Settings, choose a provider and save its key, or choose Codex CLI (ChatGPT sign-in on this PC)."
     s3_unavailable: "Filler words ({metric}) were not assessed because no verbatim speech engine was available."
     s3_discourse_markers: "Words used as fillers, such as \"right\", \"you know\" or \"like\", were not counted. The filler count covers only um/uh-type sounds. Whether that matters for your talk is your call."
     blocked_detector: "{metric} was not shown because this detector is not reliable enough yet."
     slide_sync_low_confidence: "Slide-reading overlap and time per slide ({metric}) were not assessed: the speech could not be matched to the slides confidently enough. Typing the slide-change times fixes this."
     analyzer_failed: "{metric} could not be computed in this run."
-    analyzer_failed_G: "AI-written observations are not available for this run: the AI service could not be reached or declined the request. All measurements above were computed locally and are unaffected."
+    analyzer_failed_G: "AI-written observations are not available for this run: the AI service could not be reached or declined the request ({reason}). All measurements above were computed locally and are unaffected."
     analyzer_failed_S1: "Speaking pace (S1) could not be computed in this run."
     analyzer_failed_S2: "Pauses (S2) could not be computed in this run."
     analyzer_failed_S3: "Filler words (S3) could not be computed in this run."

@@ -5,7 +5,9 @@ import type { SettingsApi, SettingsView } from "./client";
 
 const SECRET = "sk-test-SECRET-1234567890abcd";
 const empty: SettingsView = { keep_media_default: false, metrics_only: false, api_key_set: false, api_key_masked: null };
+const chosen: SettingsView = { ...empty, llm_provider: "openai" };
 const withKey: SettingsView = {
+  llm_provider: "openai",
   keep_media_default: false,
   metrics_only: false,
   api_key_set: true,
@@ -35,14 +37,14 @@ describe("SettingsPanel", () => {
   });
 
   it("never renders the key after save and clears the input", async () => {
-    const api = makeApi(empty, withKey);
+    const api = makeApi(chosen, withKey);
     render(<SettingsPanel api={api} />);
     const input = (await screen.findByLabelText(/API key/)) as HTMLInputElement;
     expect(input.type).toBe("password");
     fireEvent.change(input, { target: { value: SECRET } });
     fireEvent.click(screen.getByRole("button", { name: "Save key" }));
     await screen.findByText("Key saved.");
-    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ api_key: SECRET }));
+    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ api_key: SECRET, llm_provider: "openai" }));
     expect(document.body.innerHTML).not.toContain(SECRET);
     expect(document.body.innerHTML).not.toContain("1234567890");
     expect((screen.getByLabelText(/Replace key/) as HTMLInputElement).value).toBe("");
@@ -56,6 +58,17 @@ describe("SettingsPanel", () => {
     expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ api_key: "" }));
   });
 
+  it("saves the provider choice, including the keyless Codex CLI option", async () => {
+    const api = makeApi(empty, { ...empty, llm_provider: "codex_cli" });
+    render(<SettingsPanel api={api} />);
+    expect(await screen.findByRole("button", { name: "Save key" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/AI provider/), { target: { value: "codex_cli" } });
+    await screen.findByText("Provider saved.");
+    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ llm_provider: "codex_cli" }));
+    expect(screen.getByTestId("codex-note")).toBeInTheDocument();
+    expect(screen.queryByTestId("metrics-only-banner")).toBeNull();
+  });
+
   it("saves the Metrics-Only toggle", async () => {
     const api = makeApi(withKey, { ...withKey, metrics_only: true });
     render(<SettingsPanel api={api} />);
@@ -65,7 +78,7 @@ describe("SettingsPanel", () => {
   });
 
   it("does not echo the typed key in an error state either", async () => {
-    const api = makeApi(empty);
+    const api = makeApi(chosen);
     api.save.mockRejectedValue(new Error(`bad ${SECRET}`));
     render(<SettingsPanel api={api} />);
     fireEvent.change(await screen.findByLabelText(/API key/), { target: { value: SECRET } });

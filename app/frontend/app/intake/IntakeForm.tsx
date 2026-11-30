@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import type { DragEvent, FormEvent } from "react";
 import { ApiError, submitIntake } from "../../lib/api";
 import type { IntakeRequest, IntakeResponse, Setting } from "../../lib/api";
-import { VISUAL_AIDS, inferTalkType, isMedia, isPdf } from "./infer";
+import { VISUAL_AIDS, inferTalkType, isMedia, isPdf, parseStartOffset } from "./infer";
 import type { VisualAids } from "./infer";
 import styles from "./intake.module.css";
 
@@ -42,6 +42,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
   const [pdf, setPdf] = useState<File | null>(null);
   const [aids, setAids] = useState<VisualAids | null>(null);
   const [setting, setSetting] = useState<Setting>("class");
+  const [startAt, setStartAt] = useState("");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -83,6 +84,11 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
       setError("Choose a video to upload first.");
       return;
     }
+    const offset = parseStartOffset(startAt);
+    if (offset === null) {
+      setError("Start time must be seconds (for example 45) or m:ss (for example 1:30), not negative.");
+      return;
+    }
     setBusy(true);
     setError(null);
     setProgress(5);
@@ -95,6 +101,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
         consent: true, // the consent screen precedes this page
         talkType,
         setting,
+        tStartOffsetS: offset || undefined,
         visualAids: talkType === "voice_only" ? aids : null,
       });
       setProgress(100);
@@ -183,6 +190,19 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
           ))}
         </select>
       </label>
+
+      <label>
+        Start analysing at (seconds or m:ss){" "}
+        <input
+          type="text"
+          name="t_start_offset_s"
+          inputMode="decimal"
+          placeholder="optional, e.g. 45 or 0:45"
+          value={startAt}
+          onChange={(e) => setStartAt(e.target.value)}
+        />
+      </label>
+      <p className="muted">Anything before this time (a warm-up, a countdown) is ignored.</p>
 
       {busy && <progress className={styles.progress} aria-label="Upload progress" value={progress} max={100} />}
 

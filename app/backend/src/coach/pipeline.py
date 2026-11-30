@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import shutil
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,6 +64,7 @@ class Slots:
     slides: SlotE1Slides | None = None
     sync: SlotE2Sync | None = None
     llm: SlotGLLM | None = None
+    llm_note: str | None = None  # why Slot G has no adapter (shown in "What we did not assess")
 
 
 @dataclass
@@ -372,6 +374,8 @@ def run_pipeline(
         metrics_only = inputs.metrics_only
         if metrics_only:
             pass
+        elif slots.llm is None and slots.llm_note:
+            exclusions.append(mf.Exclusion(mf.NO_LLM_KEY, "G", slots.llm_note))
         elif slots.llm is None:
             unavailable("G")
         elif transcript is not None:
@@ -468,7 +472,45 @@ class _FaceFrames:
         return self.landmarker.track(frames, load_image=lambda f: load_rgb(self.frame_path(f)))
 
 
-def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
+def choose_llm(config: dict[str, Any], store: Any) -> tuple[str, str, str | None, str | None]:
+    """Pick the Slot G provider: ``(provider, model, key, note)``.
+
+    Order: the provider the user chose in Settings (if it has a saved key, or is the
+    keyless Codex CLI), else any provider with a saved key, else the config default.
+    ``note`` says why no adapter can be built (shown in the report)."""
+    from coach.settings.keys import CODEX_CLI, LLM_PROVIDERS
+
+    section = config.get("llm") or {}
+    default = str(section.get("provider", CODEX_CLI))
+    default = {"anthropic_api": "anthropic"}.get(default, default)
+    models = section.get("provider_models") or {}
+
+    def model_for(p: str) -> str:
+        fallback = str(section.get("model", "")) if p in ("openai", CODEX_CLI) else ""
+        return str(models.get(p) or fallback)
+
+    chosen = store.get_llm_provider()
+    saved = [p for p in LLM_PROVIDERS if store.get_secret(p)]
+    if chosen == CODEX_CLI or chosen in saved:
+        provider = chosen
+    elif saved:
+        provider = saved[0]
+    else:
+        provider = default
+    if provider == "none":
+        return provider, "", None, None
+    key = store.get_secret(provider) if provider in LLM_PROVIDERS else None
+    if provider in LLM_PROVIDERS and not key:
+        return provider, model_for(provider), None, f"no API key is saved for {provider}"
+    if provider == CODEX_CLI and shutil.which("codex") is None:
+        why = f"no API key is saved for {chosen}, and " if chosen else "no API key is saved, and "
+        return provider, model_for(provider), None, why + "the Codex CLI was not found on this PC"
+    return provider, model_for(provider), key, None
+
+
+def default_slots(
+    config: dict[str, Any], metrics_only: bool, key_store: Any | None = None
+) -> Slots:
     """Real slot adapters. A missing or unbuildable adapter is left ``None`` and
     shows up in the manifest."""
     from coach.analyzers.slot0_media import FFmpegDemuxer
@@ -500,19 +542,16 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
             from coach.analyzers.slide_sync import AutoTimeSync
 
             slots.sync = AutoTimeSync(config)  # typed times still win inside AutoTimeSync
-    if not metrics_only:
+    if not metrics_only:  # Metrics-Only: no key is read, no adapter is built, no call is made
         with contextlib.suppress(Exception):
             from coach.analyzers.llm_byok import ByokLLM
-            from coach.settings.keys import PROVIDERS, KeyStore
+            from coach.settings.keys import KeyStore
 
             section = config.get("llm") or {}
-            provider = section.get("provider", "claude_cli")
-            provider = {"anthropic_api": "anthropic"}.get(provider, provider)
-            if provider != "none":
-                store = KeyStore()
-                if provider == "codex_cli" and store.get_secret("openai"):
-                    provider = "openai"  # a saved OpenAI key takes precedence over the local CLI
-                key = store.get_secret(provider) if provider in PROVIDERS else None
+            provider, model, key, note = choose_llm(config, key_store or KeyStore())
+            if note:
+                slots.llm_note = note
+            if provider != "none" and not note:
                 params = {
                     k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section
                 }
@@ -522,12 +561,12 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
                     if provider in _il.PROVIDERS:
                         slots.b2 = {
                             "provider": provider,
-                            "model": str((config.get("B2") or {}).get("model") or section.get("model", "")),
+                            "model": str((config.get("B2") or {}).get("model") or model),
                             "key": key,
                         }
                 slots.llm = ByokLLM(
                     provider,
-                    str(section.get("model", "")),
+                    model,
                     key,
                     prompt_version=str(section.get("prompt_version", "")),
                     params=params,

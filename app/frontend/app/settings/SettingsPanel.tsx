@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { hasAnyKey, httpSettingsApi, maskedHint } from "./client";
+import { PROVIDER_CHOICES, hasAnyKey, httpSettingsApi, maskedHint, usesCodexCli } from "./client";
 import type { SettingsApi, SettingsView } from "./client";
 import styles from "./settings.module.css";
 
@@ -51,7 +51,8 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
     ev.preventDefault();
     const key = draft.trim();
     if (!view || !key) return;
-    void push({ ...base(view), api_key: key }, "Key saved.");
+    // The key is saved for the provider shown in the picker.
+    void push({ ...base(view), api_key: key, llm_provider: view.llm_provider ?? undefined }, "Key saved.");
   }
 
   if (!view) {
@@ -64,7 +65,8 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
     );
   }
 
-    const noKey = !hasAnyKey(view);
+  const codex = usesCodexCli(view);
+  const noKey = !hasAnyKey(view) && !codex;
 
   return (
     <div className={styles.panel}>
@@ -81,6 +83,30 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
           {noKey
             ? "No key is set, so nothing is sent to any outside service. The report shows measurements only."
             : "Metrics-Only is on, so nothing is sent to any outside service even though a key is stored."}
+        </p>
+      )}
+
+      <label>
+        AI provider{" "}
+        <select
+          name="llm_provider"
+          value={view.llm_provider ?? ""}
+          disabled={busy}
+          onChange={(e) =>
+            e.target.value && void push({ ...base(view), llm_provider: e.target.value }, "Provider saved.")
+          }
+        >
+          {!view.llm_provider && <option value="">Choose a provider</option>}
+          {PROVIDER_CHOICES.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {codex && (
+        <p data-testid="codex-note" className="muted">
+          No key needed. Uses the Codex command-line tool signed in with ChatGPT on this PC.
         </p>
       )}
 
@@ -101,6 +127,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             type="password"
             name="api_key"
             autoComplete="off"
+            disabled={codex}
             spellCheck={false}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -108,7 +135,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
         </label>
 
         <div className={styles.actions}>
-          <button type="submit" className="primary" disabled={busy || !draft.trim()}>
+          <button type="submit" className="primary" disabled={busy || codex || !view.llm_provider || !draft.trim()}>
             {view.api_key_set ? "Replace key" : "Save key"}
           </button>
           {view.api_key_set && (
@@ -121,6 +148,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             </button>
           )}
         </div>
+        {!view.llm_provider && <p className="muted">Choose which provider the key is for first.</p>}
         <p className="muted">The key is sent once to your local backend and is never shown again.</p>
       </form>
 
