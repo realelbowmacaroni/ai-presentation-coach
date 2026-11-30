@@ -183,3 +183,33 @@ select {
   border-radius: 4px;
   padding: 0.3rem 0.4rem;
 }
+
+.topnav {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.topnav nav {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 0.6rem 1rem;
+  display: flex;
+  gap: 1.2rem;
+  align-items: center;
+}
+
+.topnav a {
+  text-decoration: none;
+}
+
+.topnav .brand {
+  font-weight: 700;
+  color: var(--fg);
+  margin-right: auto;
+}
+
+@media print {
+  .topnav {
+    display: none;
+  }
+}
