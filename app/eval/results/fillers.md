@@ -43,6 +43,8 @@ Button presses lag the sound by roughly 0.5 to 1.7 s (reaction time). So press t
 | :---: | :---: | :---: | :---: | :---: |
 | 3 | 5 | 3 | 0 | 2 |
 
+Note: the speaker often used "right" as a filler. It was not counted, because only um/uh-type sounds are counted.
+
 ## Clip 2
 
 | Item | Value |
