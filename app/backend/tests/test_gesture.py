@@ -114,6 +114,37 @@ def test_module_has_no_face_or_emotion_code():
     assert hits == []
 
 
+def test_models_dir_explicit_argument_wins(monkeypatch, tmp_path):
+    monkeypatch.setenv(gesture.MODELS_DIR_ENV, str(tmp_path / "env"))
+    assert gesture.resolve_models_dir(tmp_path / "arg") == tmp_path / "arg"
+
+
+def test_models_dir_env_beats_default(monkeypatch, tmp_path):
+    monkeypatch.setenv(gesture.MODELS_DIR_ENV, str(tmp_path / "env"))
+    assert gesture.resolve_models_dir() == tmp_path / "env"
+
+
+def test_models_dir_defaults_to_installer_folder(monkeypatch, tmp_path):
+    from coach.models import download
+
+    monkeypatch.delenv(gesture.MODELS_DIR_ENV, raising=False)
+    monkeypatch.setattr(download, "user_data_dir", lambda: tmp_path)
+    assert gesture.resolve_models_dir() == tmp_path / "models"
+    assert gesture.resolve_models_dir() == download.default_models_dir()
+
+
+def test_landmarker_finds_model_files_in_default_folder(monkeypatch, tmp_path):
+    from coach.models import download
+
+    monkeypatch.delenv(gesture.MODELS_DIR_ENV, raising=False)
+    monkeypatch.setattr(download, "user_data_dir", lambda: tmp_path)
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / gesture.POSE_MODEL).write_bytes(b"x")
+    (models / gesture.HANDS_MODEL).write_bytes(b"x")
+    assert gesture.MediaPipeLandmarker().models_dir == models
+
+
 @pytest.mark.slow
 def test_real_models_on_local_clip():
     models = os.environ.get(gesture.MODELS_DIR_ENV)
