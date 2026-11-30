@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { DragEvent, FormEvent } from "react";
-import { ApiError, submitIntake } from "../../lib/api";
+import type { ChangeEvent, DragEvent, FormEvent } from "react";
+import { ApiError, extractRubric, submitIntake } from "../../lib/api";
 import type { IntakeRequest, IntakeResponse, Setting } from "../../lib/api";
 import CriteriaEditor from "./CriteriaEditor";
 import { VISUAL_AIDS, inferTalkType, isMedia, isPdf } from "./infer";
@@ -44,6 +44,8 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
   const [setting, setSetting] = useState<Setting>("class");
   const [goal, setGoal] = useState("");
   const [approvedCriteria, setApprovedCriteria] = useState<string[] | null>(null);
+  const [reading, setReading] = useState(false);
+  const [rubricStatus, setRubricStatus] = useState("");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -70,6 +72,27 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
     setPdf(file);
   }
 
+  async function attachRubric(ev: ChangeEvent<HTMLInputElement>) {
+    const input = ev.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    setReading(true);
+    setRubricStatus("Reading the file…");
+    try {
+      const { text } = await extractRubric(file);
+      if (goal.trim() && !window.confirm("Replace the text in the goal box with the text from this file?")) {
+        setRubricStatus("Kept your current text.");
+      } else {
+        setGoal(text);
+        setRubricStatus("Rubric text added. You can edit it.");
+      }
+    } catch (err) {
+      setRubricStatus(err instanceof Error ? err.message : "The rubric file could not be read.");
+    } finally {
+      input.value = "";
+      setReading(false);
+    }
+  }
   function onDrop(ev: DragEvent) {
     ev.preventDefault();
     setDragging(false);
@@ -194,13 +217,28 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
         <textarea
           id="intake-goal"
           name="goal"
-          rows={3}
+          rows={6}
+          className={styles.goalText}
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
           aria-describedby="intake-goal-hint"
         />
         <p id="intake-goal-hint" className="muted">
-          A one-line goal, or paste a rubric. Kept on this computer for now; it is not graded yet.
+          A goal, or paste or attach a rubric (.txt, .md or .pdf). A rubric file is read on this computer and is not kept.
+        </p>
+        <div>
+          <label htmlFor="intake-rubric-file">Attach a rubric file (optional)</label>{" "}
+          <input
+            id="intake-rubric-file"
+            type="file"
+            accept=".txt,.md,.pdf"
+            disabled={reading}
+            onChange={attachRubric}
+            aria-describedby="intake-rubric-status"
+          />
+        </div>
+        <p id="intake-rubric-status" role="status" aria-live="polite" className="muted">
+          {rubricStatus}
         </p>
       </div>
 

@@ -111,6 +111,93 @@ describe("IntakeForm", () => {
     expect(form.has("goal")).toBe(false);
   });
 
+  describe("rubric file", () => {
+    const rubricFile = () => new File(["r"], "rubric.md", { type: "text/markdown" });
+    const goalBox = () => screen.getByLabelText("Goal or rubric (optional)") as HTMLTextAreaElement;
+    const extractOk = (text: string) =>
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ text, chars: text.length }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+
+    it("has a multi-line goal textarea whose text is sent as goal", async () => {
+      const fetchMock = stubFetch();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      expect(goalBox().tagName).toBe("TEXTAREA");
+      upload(/Video file/, video());
+      fireEvent.change(goalBox(), { target: { value: "Line one\nLine two" } });
+      fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+      expect((fetchMock.mock.calls[0][1].body as FormData).get("goal")).toBe("Line one\nLine two");
+    });
+
+    it("labels the file input and accepts .txt, .md and .pdf", () => {
+      render(<IntakeForm submit={vi.fn()} />);
+      const input = screen.getByLabelText("Attach a rubric file (optional)") as HTMLInputElement;
+      expect(input.type).toBe("file");
+      expect(input.accept).toBe(".txt,.md,.pdf");
+    });
+
+    it("fills the empty textarea with the extracted text", async () => {
+      const fetchMock = extractOk("Be clear\nBe brief");
+      vi.stubGlobal("fetch", fetchMock);
+      render(<IntakeForm submit={vi.fn()} />);
+      upload("Attach a rubric file (optional)", rubricFile());
+      await waitFor(() => expect(goalBox().value).toBe("Be clear\nBe brief"));
+      expect(String(fetchMock.mock.calls[0][0])).toContain("/criteria/extract");
+      expect((fetchMock.mock.calls[0][1].body as FormData).get("file")).toBeInstanceOf(File);
+      expect(screen.getByText("Rubric text added. You can edit it.")).toHaveAttribute("aria-live", "polite");
+    });
+
+    it("shows the reading status and disables the input while it runs", async () => {
+      let release!: (r: Response) => void;
+      vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((res) => (release = res))));
+      render(<IntakeForm submit={vi.fn()} />);
+      upload("Attach a rubric file (optional)", rubricFile());
+      expect(await screen.findByText("Reading the file…")).toBeInTheDocument();
+      expect(screen.getByLabelText("Attach a rubric file (optional)")).toBeDisabled();
+      release(new Response(JSON.stringify({ text: "T", chars: 1 }), { status: 200 }));
+      await waitFor(() => expect(goalBox().value).toBe("T"));
+      expect(screen.getByLabelText("Attach a rubric file (optional)")).not.toBeDisabled();
+    });
+
+    it("shows the error message and keeps the goal when extraction fails", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "No readable text." }), { status: 422 })),
+      );
+      render(<IntakeForm submit={vi.fn()} />);
+      fireEvent.change(goalBox(), { target: { value: "My goal" } });
+      upload("Attach a rubric file (optional)", rubricFile());
+      expect(await screen.findByText("No readable text.")).toBeInTheDocument();
+      expect(goalBox().value).toBe("My goal");
+    });
+
+    it("replaces existing text only after the user confirms", async () => {
+      vi.stubGlobal("fetch", extractOk("From file"));
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+      render(<IntakeForm submit={vi.fn()} />);
+      fireEvent.change(goalBox(), { target: { value: "My goal" } });
+      upload("Attach a rubric file (optional)", rubricFile());
+      await waitFor(() => expect(goalBox().value).toBe("From file"));
+      expect(confirm).toHaveBeenCalledTimes(1);
+      confirm.mockRestore();
+    });
+
+    it("keeps existing text when the user declines the replace", async () => {
+      vi.stubGlobal("fetch", extractOk("From file"));
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      render(<IntakeForm submit={vi.fn()} />);
+      fireEvent.change(goalBox(), { target: { value: "My goal" } });
+      upload("Attach a rubric file (optional)", rubricFile());
+      await waitFor(() => expect(screen.getByText("Kept your current text.")).toBeInTheDocument());
+      expect(goalBox().value).toBe("My goal");
+      confirm.mockRestore();
+    });
+  });
   describe("checklist", () => {
     const draftBody = {
       available: true,

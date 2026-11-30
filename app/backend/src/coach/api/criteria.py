@@ -1,17 +1,24 @@
-"""Criteria draft route: the user's goal becomes yes/no criteria to edit and approve.
+"""Criteria routes: the user's goal becomes yes/no criteria to edit and approve.
 
-Drafting goes through Slot G only. Metrics-Only mode and a missing Slot G return an
-"unavailable" answer (reason: metrics_only, no_key, provider_error or provider_off)
-without sending anything anywhere. Nothing is scored or stored.
+``POST /criteria/draft`` goes through Slot G only. Metrics-Only mode and a missing Slot G
+return an "unavailable" answer (reason: metrics_only, no_key, provider_error or
+provider_off) without sending anything anywhere.
+
+``POST /criteria/extract`` reads an attached rubric (.txt, .md or .pdf) on this computer
+and returns its text for the editable rubric box. The app never saves the file: it is read
+ in memory and dropped after extraction. Uploads above the size limit are rejected; the web
+ server's own temporary upload buffer is cleared when the request ends. It works in Metrics-Only mode too, because
+nothing leaves this computer. Nothing is scored or stored.
 """
 
 from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
+from pathlib import PurePath
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from coach.config import load_config
@@ -107,3 +114,66 @@ def draft(request: Request, body: DraftBody) -> dict[str, Any]:
         "ai_tag": cfg["ai_tag"],
         "prompt_version": version,
     }
+
+
+def _decode_text(data: bytes) -> str:
+    return data.decode("utf-8-sig")
+
+
+def _read_pdf(data: bytes) -> str:
+    import pymupdf  # lazy: optional dependency
+
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    try:
+        return "\n".join(page.get_text() for page in doc)
+    finally:
+        doc.close()
+
+
+def _pdf_installed() -> bool:
+    try:
+        import pymupdf  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+@router.post("/criteria/extract")
+async def extract(file: UploadFile | None = None) -> dict[str, Any]:
+    """Return the text of an attached rubric. Local and in memory; nothing is stored.
+
+    The app never saves the file: it is read in memory and dropped after extraction.
+    Uploads above the size limit are rejected; the web server's own temporary upload
+    buffer is cleared when the request ends.
+    """
+    config = load_config()[0]
+    intake = config["intake"]
+    copy = intake["rubric_copy"]
+    if file is None:
+        raise HTTPException(422, copy["empty"])
+    try:
+        suffix = PurePath(file.filename or "").suffix.lower()
+        if suffix not in {str(s).lower() for s in intake["rubric_types"]}:
+            raise HTTPException(422, copy["bad_type"])
+        limit = int(intake["rubric_max_bytes"])
+        data = await file.read(limit + 1)
+        if not data:
+            raise HTTPException(422, copy["empty"])
+        if len(data) > limit:
+            raise HTTPException(422, copy["too_big"])
+        if suffix == ".pdf" and not _pdf_installed():
+            raise HTTPException(422, copy["pdf_unavailable"])
+        try:
+            raw = _read_pdf(data) if suffix == ".pdf" else _decode_text(data)
+        except Exception:  # noqa: BLE001  never echo library details
+            raise HTTPException(422, copy["unreadable"]) from None
+        finally:
+            del data
+    finally:
+        await file.close()
+    text = raw.strip()
+    if not text:
+        raise HTTPException(422, copy["no_text"])
+    if len(text) > int(intake["goal_max_chars"]):
+        raise HTTPException(422, copy["too_long"])
+    return {"text": text, "chars": len(text)}

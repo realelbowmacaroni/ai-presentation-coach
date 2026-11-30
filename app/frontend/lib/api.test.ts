@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, draftCriteria, getAiInfo, getReport, getSettings, parseReport, submitIntake, updateSettings } from "./api";
+import { ApiError, draftCriteria, extractRubric, getAiInfo, getReport, getSettings, parseReport, submitIntake, updateSettings } from "./api";
 
 const base = {
   session_id: "s1",
@@ -162,5 +162,35 @@ describe("draftCriteria", () => {
   it("rejects with ApiError carrying the status on a 422", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 422 })));
     await expect(draftCriteria("", false)).rejects.toMatchObject({ status: 422 });
+  });
+});
+
+describe("extractRubric", () => {
+  it("posts the file as the form field `file` to /criteria/extract and returns the body", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ text: "Be clear", chars: 8 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File(["x"], "rubric.txt", { type: "text/plain" });
+    await expect(extractRubric(file)).resolves.toEqual({ text: "Be clear", chars: 8 });
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/criteria\/extract$/);
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    expect((fetchMock.mock.calls[0][1].body as FormData).get("file")).toBeInstanceOf(File);
+  });
+
+  it("surfaces the 422 detail message", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "No readable text." }), { status: 422 })),
+    );
+    await expect(extractRubric(new File(["x"], "a.pdf"))).rejects.toThrow("No readable text.");
+  });
+
+  it("falls back to a generic message when there is no detail", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("oops", { status: 500 })));
+    await expect(extractRubric(new File(["x"], "a.pdf"))).rejects.toThrow(/could not be read/);
   });
 });
