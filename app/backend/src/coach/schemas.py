@@ -153,6 +153,7 @@ class ReportPayload(_Strict):
     overall_score: None = None
     events: list[Event] = Field(default_factory=list)
     observations: list[Observation] = Field(default_factory=list)
+    checklist: list[ChecklistItem] = Field(default_factory=list)
     ai_tag: str | None = None
     what_we_did_not_assess: list[str]
 
@@ -164,4 +165,6 @@ class ReportPayload(_Strict):
             raise ValueError("shadow events must never reach the UI payload")
         if self.observations and self.ai_tag != AI_TAG:
             raise ValueError(f'observations require ai_tag "{AI_TAG}"')
+        if self.checklist and self.ai_tag != AI_TAG:
+            raise ValueError(f'checklist requires ai_tag "{AI_TAG}"')
         return self

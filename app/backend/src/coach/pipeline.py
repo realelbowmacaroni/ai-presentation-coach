@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,7 +24,15 @@ from coach.config import compute_hash, load_config
 from coach.gating import axes
 from coach.gating import manifest as mf
 from coach.gating.firewall import project_for_ui
-from coach.schemas import AI_TAG, Event, Observation, SessionRecord, ShadowRating
+from coach.schemas import (
+    AI_TAG,
+    ChecklistItem,
+    Event,
+    Observation,
+    ReportPayload,
+    SessionRecord,
+    ShadowRating,
+)
 from coach.slots import (
     LandmarkTrack,
     LLMRequest,
@@ -181,6 +189,7 @@ def run_pipeline(
     events: list[Event] = []
     shadows: list[ShadowRating] = []
     observations: list[Observation] = []
+    checklist: list[ChecklistItem] = []
     media = [p for p in (inputs.media_path, inputs.pdf_path) if p]
 
     def attempt(metric: str, fn: Callable[[], Any], provider: str | None = None) -> Any:
@@ -409,7 +418,7 @@ def run_pipeline(
                 "G", lambda: slots.llm.run(request), provider=_llm_label(slots, config)
             )
             if result is not None:
-                observations, shadows = _parse_llm(result.payload)
+                observations, shadows, checklist = _parse_llm(result.payload, inputs.criteria)
 
         # -------- store
         progress("store", 0.95)
@@ -446,6 +455,16 @@ def run_pipeline(
         if observations:
             payload["ai_tag"] = AI_TAG
         report = project_for_ui(payload, manifest=manifest)
+        if checklist:
+            # The firewall projects session fields only; the approved checklist is user-facing
+            # (not shadow data), so it is attached here and re-validated with the AI tag.
+            report = ReportPayload.model_validate(
+                {
+                    **report.model_dump(),
+                    "checklist": [c.model_dump() for c in checklist],
+                    "ai_tag": AI_TAG,
+                }
+            )
         progress("done", 1.0)
         return report.model_dump(mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}})
     finally:
@@ -467,7 +486,9 @@ def _metrics_for_llm(events: list[Event]) -> dict[str, Any]:
     return {m: [v for v in vals if v.get("kind") == "summary"] or vals for m, vals in out.items()}
 
 
-def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowRating]]:
+def _parse_llm(
+    payload: dict[str, Any], criteria: Sequence[str] = ()
+) -> tuple[list[Observation], list[ShadowRating], list[ChecklistItem]]:
     obs: list[Observation] = []
     for o in payload.get("observations") or []:
         with contextlib.suppress(ValueError):
@@ -476,7 +497,14 @@ def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowR
     for s in payload.get("shadow_ratings") or []:
         with contextlib.suppress(ValueError):
             shadow.append(ShadowRating.model_validate(s))
-    return obs, shadow
+    approved = set(criteria)  # only criteria the user approved; anything else is dropped
+    checklist: list[ChecklistItem] = []
+    for c in payload.get("checklist") or []:
+        with contextlib.suppress(ValueError):
+            item = ChecklistItem.model_validate(c)
+            if item.criterion in approved:
+                checklist.append(item)
+    return obs, shadow, checklist
 
 
 # ------------------------------------------------------------- API entry point

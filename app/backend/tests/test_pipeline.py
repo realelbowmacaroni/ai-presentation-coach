@@ -343,3 +343,56 @@ def test_build_llm_builds_adapter_with_criteria_version(tmp_path):
         store=KeyStore(tmp_path, use_keyring=False),
     )
     assert llm is not None and llm.criteria_prompt_version == "crit-7"
+
+
+class ChecklistLLM:
+    """Fake Slot G returning two approved items and one the user never approved."""
+
+    def run(self, request):
+        def item(criterion, met):
+            return {"criterion": criterion, "met": met, "claim_timestamps": [1.0]}
+
+        payload = {
+            "ai_tag": "AI-written, unvalidated",
+            "observations": [],
+            "shadow_ratings": [],
+            "checklist": [
+                item("Opens with a question", True),
+                item("States the ask", False),
+                item("Unapproved extra", True),
+            ],
+        }
+        base = fakes.FakeLLM().run(request)
+        return replace(base, payload=payload)
+
+
+def test_checklist_reaches_payload_with_ai_tag_and_no_score(upload, tmp_path):
+    crit = ("Opens with a question", "States the ask")
+    with EventStore(tmp_path / "t.db") as store:
+        out = run_pipeline(
+            "r1", inputs(upload, criteria=crit), full_slots(llm=ChecklistLLM()), CFG, store=store
+        )
+    assert [c["criterion"] for c in out["checklist"]] == list(crit)
+    assert out["ai_tag"] == "AI-written, unvalidated"
+    assert out["overall_score"] is None
+    ReportPayload.model_validate(out)
+    assert not {"met_count", "score", "total", "percent"} & set(out)
+
+
+def test_checklist_empty_in_metrics_only(upload, tmp_path):
+    with EventStore(tmp_path / "t.db") as store:
+        out = run_pipeline(
+            "r1",
+            inputs(upload, metrics_only=True, criteria=("Opens with a question",)),
+            full_slots(llm=ChecklistLLM()),
+            CFG,
+            store=store,
+        )
+    assert out["checklist"] == [] and out["ai_tag"] is None
+    assert any("Metrics-Only" in line for line in out["what_we_did_not_assess"])
+
+
+def test_parse_llm_drops_unapproved_and_invalid_items():
+    raw = {"checklist": [{"criterion": "A", "met": True}, {"criterion": "B", "met": True}, {"x": 1}]}
+    assert [i.criterion for i in pipeline._parse_llm(raw, ("A",))[2]] == ["A"]
+    assert pipeline._parse_llm(raw)[2] == []
