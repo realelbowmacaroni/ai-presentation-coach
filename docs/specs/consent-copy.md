@@ -17,7 +17,7 @@ Word count: 115 words in total across all strings (version id excluded). Limit: 
 
 ## Mapping for the API (integrator #9 / route owner)
 
-`GET /api/consent` should return the `copy.consent` mapping with snake_case keys converted to the camelCase fields of `ConsentCopy` in `app/frontend/app/consent/copy.ts`:
+`GET /api/consent` (implemented in `coach/api/settings.py`) returns the `copy.consent` mapping with snake_case keys converted to the camelCase fields of `ConsentCopy` in `app/frontend/app/consent/copy.ts`:
 
 | YAML key | `ConsentCopy` field |
 |---|---|
@@ -32,3 +32,15 @@ Word count: 115 words in total across all strings (version id excluded). Limit: 
 | `no_claims` | `noClaims` |
 
 `POST /api/consent` records the shown `version` with `metrics_only`.
+
+## What the AI does (`copy.ai`, issue #189)
+
+`GET /api/ai` returns these strings from `app/config/thresholds.yaml` under `copy.ai`, with `{provider}` filled in from the provider chosen in Settings (Google Gemini by default). Tagged "AI-written, unvalidated" where it describes prose; no score or target is claimed.
+
+| Key | Text |
+|---|---|
+| `title` | What the AI does |
+| `lines[0]` | It writes short, ungraded notes on every talk, tagged "AI-written, unvalidated", with timestamps that point to moments on the timeline. |
+| `lines[1]` | Only when you give a goal or rubric: it drafts a yes/no checklist that you edit and approve before the run, then marks each item Observed or Not clearly observed. Never a score. |
+| `lines[2]` | Without a key, or in Metrics only, you get measurements only and nothing is sent. |
+| `provider_line` | Your key is used only for {provider}. |

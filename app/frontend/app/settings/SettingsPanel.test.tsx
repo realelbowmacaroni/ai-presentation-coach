@@ -4,12 +4,27 @@ import SettingsPanel from "./SettingsPanel";
 import type { SettingsApi, SettingsView } from "./client";
 
 const SECRET = "sk-test-SECRET-1234567890abcd";
-const empty: SettingsView = { keep_media_default: false, metrics_only: false, api_key_set: false, api_key_masked: null };
+const providers = [
+  { id: "gemini", label: "Google Gemini", recommended: true, key_set: false },
+  { id: "openai", label: "OpenAI (ChatGPT)", recommended: false, key_set: true },
+  { id: "anthropic", label: "Anthropic (Claude)", recommended: false, key_set: false },
+  { id: "openrouter", label: "OpenRouter", recommended: false, key_set: false },
+];
+const empty: SettingsView = {
+  keep_media_default: false,
+  metrics_only: false,
+  api_key_set: false,
+  api_key_masked: null,
+  llm_provider: "gemini",
+  llm_providers: providers,
+};
 const withKey: SettingsView = {
   keep_media_default: false,
   metrics_only: false,
   api_key_set: true,
   api_key_masked: "...abcd",
+  llm_provider: "gemini",
+  llm_providers: providers.map((p) => (p.id === "gemini" ? { ...p, key_set: true } : p)),
 };
 
 function makeApi(initial: SettingsView, afterSave?: SettingsView) {
@@ -45,7 +60,7 @@ describe("SettingsPanel", () => {
     expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ api_key: SECRET }));
     expect(document.body.innerHTML).not.toContain(SECRET);
     expect(document.body.innerHTML).not.toContain("1234567890");
-    expect((screen.getByLabelText(/Replace key/) as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText(/API key/) as HTMLInputElement).value).toBe("");
   });
 
   it("clears a stored key and returns to the Metrics-Only banner", async () => {
@@ -62,6 +77,68 @@ describe("SettingsPanel", () => {
     fireEvent.click(await screen.findByLabelText(/Metrics-Only \(never send/));
     await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ metrics_only: true })));
     expect(await screen.findByTestId("metrics-only-banner")).toBeInTheDocument();
+  });
+
+  it("lists providers in server order with Gemini first, recommended and preselected", async () => {
+    render(<SettingsPanel api={makeApi(empty)} />);
+    const select = (await screen.findByLabelText("AI provider")) as HTMLSelectElement;
+    const options = Array.from(select.options).map((o) => o.textContent);
+    expect(options).toEqual([
+      "Google Gemini (recommended)",
+      "OpenAI (ChatGPT)",
+      "Anthropic (Claude)",
+      "OpenRouter",
+    ]);
+    expect(select.value).toBe("gemini");
+  });
+
+  it("preselects Gemini when the server reports no selection", async () => {
+    render(<SettingsPanel api={makeApi({ ...empty, llm_provider: undefined })} />);
+    expect(((await screen.findByLabelText("AI provider")) as HTMLSelectElement).value).toBe("gemini");
+  });
+
+  it("names the selected provider in the key label and status", async () => {
+    render(<SettingsPanel api={makeApi(empty)} />);
+    expect(await screen.findByLabelText("Google Gemini API key")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("AI provider"), { target: { value: "openai" } });
+    expect(screen.getByLabelText("OpenAI (ChatGPT) API key")).toBeInTheDocument();
+    expect(screen.getByTestId("stored-key")).toHaveTextContent("Stored key for OpenAI (ChatGPT)");
+    expect(screen.getByTestId("stored-key")).not.toHaveTextContent("••••");
+  });
+
+  it("sends llm_provider with the key on save", async () => {
+    const api = makeApi(empty, withKey);
+    render(<SettingsPanel api={api} />);
+    fireEvent.change(await screen.findByLabelText("AI provider"), { target: { value: "anthropic" } });
+    fireEvent.change(screen.getByLabelText("Anthropic (Claude) API key"), { target: { value: SECRET } });
+    fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    await screen.findByText("Key saved.");
+    expect(api.save).toHaveBeenCalledWith(
+      expect.objectContaining({ llm_provider: "anthropic", api_key: SECRET }),
+    );
+  });
+
+  it("explains what the AI does using the API copy", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            title: "What the AI does",
+            lines: ["Line one.", "Line two."],
+            provider: "gemini",
+            provider_label: "Google Gemini",
+            provider_line: "Your key is used only for Google Gemini.",
+            key_set: true,
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    render(<SettingsPanel api={makeApi(withKey)} />);
+    expect(await screen.findByText("Line one.")).toBeInTheDocument();
+    expect(screen.getByText("Your key is used only for Google Gemini.")).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it("does not echo the typed key in an error state either", async () => {

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { hasAnyKey, httpSettingsApi, maskedHint } from "./client";
+import AiExplainer from "../../components/AiExplainer";
+import { httpSettingsApi, maskedHint } from "./client";
 import type { SettingsApi, SettingsView } from "./client";
 import styles from "./settings.module.css";
 
@@ -16,6 +17,8 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [explainerKey, setExplainerKey] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -33,7 +36,10 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
     setError(null);
     setNotice(null);
     try {
-      setView(await api.save(update));
+      const next = await api.save(update);
+      setView(next);
+      setPicked(null);
+      setExplainerKey((k) => k + 1);
       setNotice(done);
     } catch {
       setError("Your change could not be saved.");
@@ -43,8 +49,21 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
     }
   }
 
+  const providers = view?.llm_providers ?? [];
+  const saved = view?.llm_provider || "";
+  const provider =
+    picked ?? (saved || providers.find((p) => p.recommended)?.id || providers[0]?.id || "");
+  const current = providers.find((p) => p.id === provider);
+  const providerLabel = current?.label ?? "";
+  const onSaved = !!view && provider === (saved || provider);
+  const keySet = view ? (current && !onSaved ? current.key_set : view.api_key_set) : false;
+
   function base(v: SettingsView) {
-    return { keep_media_default: v.keep_media_default, metrics_only: v.metrics_only };
+    return {
+      keep_media_default: v.keep_media_default,
+      metrics_only: v.metrics_only,
+      ...(provider ? { llm_provider: provider } : {}),
+    };
   }
 
   function onSave(ev: FormEvent) {
@@ -64,7 +83,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
     );
   }
 
-    const noKey = !hasAnyKey(view);
+  const noKey = !keySet;
 
   return (
     <div className={styles.panel}>
@@ -85,18 +104,38 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
       )}
 
       <form className={styles.form} onSubmit={onSave}>
+        {providers.length > 0 && (
+          <label>
+            AI provider{" "}
+            <select
+              name="llm_provider"
+              value={provider}
+              disabled={busy}
+              onChange={(e) => setPicked(e.target.value)}
+            >
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                  {p.recommended ? " (recommended)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
         <p data-testid="stored-key">
-          {view.api_key_set ? (
+          {keySet ? (
             <>
-              Stored key: <code>{maskedHint(view.api_key_masked)}</code>
+              Stored key{providerLabel ? ` for ${providerLabel}` : ""}:{" "}
+              {onSaved ? <code>{maskedHint(view.api_key_masked)}</code> : "key set"}
             </>
           ) : (
-            <span className="muted">No key stored.</span>
+            <span className="muted">No key stored{providerLabel ? ` for ${providerLabel}` : ""}.</span>
           )}
         </p>
 
         <label>
-          {view.api_key_set ? "Replace key" : "API key"}{" "}
+          {providerLabel ? `${providerLabel} API key` : "API key"}{" "}
           <input
             type="password"
             name="api_key"
@@ -109,9 +148,18 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
 
         <div className={styles.actions}>
           <button type="submit" className="primary" disabled={busy || !draft.trim()}>
-            {view.api_key_set ? "Replace key" : "Save key"}
+            {keySet ? "Replace key" : "Save key"}
           </button>
-          {view.api_key_set && (
+          {!onSaved && keySet && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void push(base(view), "Provider saved.")}
+            >
+              Use this provider
+            </button>
+          )}
+          {keySet && (
             <button
               type="button"
               disabled={busy}
@@ -135,6 +183,8 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
         />
         <span>Metrics-Only (never send anything to an outside service)</span>
       </label>
+
+      <AiExplainer key={explainerKey} />
     </div>
   );
 }

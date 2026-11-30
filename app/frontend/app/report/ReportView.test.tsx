@@ -66,6 +66,22 @@ describe("ReportView", () => {
   });
 });
 
+describe("ReportView skip reasons", () => {
+  it("shows the no-key and provider-error lines in What we did not assess", () => {
+    const payload = {
+      ...raw,
+      what_we_did_not_assess: [
+        "llm_no_key",
+        "AI-written observations are not available for this run: the AI service could not be reached or declined the request.",
+      ],
+    };
+    render(<ReportView report={parsePayload(payload)} />);
+    const section = screen.getByRole("heading", { name: "What we did not assess" }).closest("section")!;
+    expect(section).toHaveTextContent("Llm no key");
+    expect(section).toHaveTextContent(/AI-written observations are not available for this run/);
+  });
+});
+
 describe("ReportView actions", () => {
   it("offers Save as PDF (print) and Download JSON", () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => {});

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import IntakePage from "./page";
 
 const push = vi.fn();
@@ -22,11 +22,27 @@ function chooseVideoAndSubmit() {
 }
 
 describe("IntakePage", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   beforeEach(() => {
     push.mockReset();
     submitIntake.mockReset();
     getSettings.mockReset();
     getSettings.mockResolvedValue({ keep_media_default: false, metrics_only: false });
+  });
+
+  it("shows the AI explainer above the form", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({ title: "What the AI does", lines: ["A line."], provider: "gemini", provider_label: "Google Gemini", provider_line: "", key_set: false }),
+          { status: 200 },
+        ),
+      ),
+    );
+    render(<IntakePage />);
+    expect(await screen.findByTestId("ai-explainer")).toBeInTheDocument();
   });
 
   it("goes to the report after a successful upload", async () => {

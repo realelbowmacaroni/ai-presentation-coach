@@ -41,7 +41,7 @@ export interface CriteriaDraftAvailable {
 
 export interface CriteriaDraftUnavailable {
   available: false;
-  reason: "metrics_only" | "no_llm" | "failed";
+  reason: "metrics_only" | "no_key" | "provider_error" | "provider_off";
   /** Plain-language explanation, as sent by the server. */
   message: string;
   criteria: [];
@@ -116,6 +116,26 @@ export interface Report {
 export interface Settings {
   keep_media_default: boolean;
   metrics_only: boolean;
+  /** Selected keyed provider id. Optional on writes: omit to leave it unchanged. */
+  llm_provider?: string;
+}
+
+/** One selectable keyed provider, in server order. */
+export interface LlmProviderInfo {
+  id: string;
+  label: string;
+  recommended: boolean;
+  key_set: boolean;
+}
+
+/** GET /api/ai: plain-words copy about what the AI does, served from the config. */
+export interface AiInfo {
+  title: string;
+  lines: string[];
+  provider: string;
+  provider_label: string;
+  provider_line: string;
+  key_set: boolean;
 }
 
 export class ApiError extends Error {
@@ -181,6 +201,27 @@ export function draftCriteria(goal: string, metricsOnly: boolean): Promise<Crite
   });
 }
 
+/**
+ * Read the text out of a rubric file (.txt, .md, .pdf). The server does this locally and keeps
+ * nothing. A rejected file throws an Error carrying the server's own message.
+ */
+export async function extractRubric(file: File): Promise<{ text: string; chars: number }> {
+  const form = new FormData();
+  form.set("file", file);
+  const res = await fetch(`${BASE}/api/criteria/extract`, { method: "POST", body: form });
+  if (!res.ok) {
+    let detail: unknown;
+    try {
+      detail = ((await res.json()) as { detail?: unknown }).detail;
+    } catch {
+      detail = undefined;
+    }
+    throw new Error(
+      typeof detail === "string" && detail ? detail : "The rubric file could not be read. Try another file or paste the text.",
+    );
+  }
+  return (await res.json()) as { text: string; chars: number };
+}
 export function getSessionStatus(sessionId: string): Promise<SessionStatus> {
   return request<SessionStatus>(`/api/session/${encodeURIComponent(sessionId)}/status`);
 }
@@ -192,6 +233,10 @@ export async function getReport(sessionId: string): Promise<Report> {
 
 export function getSettings(): Promise<Settings> {
   return request<Settings>("/api/settings");
+}
+
+export function getAiInfo(): Promise<AiInfo> {
+  return request<AiInfo>("/api/ai");
 }
 
 export function updateSettings(next: Settings): Promise<Settings> {

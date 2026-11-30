@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
+import AiExplainer from "../../components/AiExplainer";
 import { postConsent } from "./copy";
 import type { ConsentChoice, ConsentCopy } from "./copy";
 import styles from "./consent.module.css";
@@ -59,6 +60,8 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
         </label>
         <p className="muted">{copy.metricsOnlyDetail}</p>
       </section>
+
+      <AiExplainer />
 
       <section className="card" aria-labelledby="delete-h">
         <h2 id="delete-h">Storage</h2>

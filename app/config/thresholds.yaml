@@ -48,8 +48,26 @@ D2:
   min_word_len: 4
 
 llm:
-  provider: codex_cli            # codex_cli | openai | claude_cli | anthropic | gemini | openrouter | none (anthropic_api = alias of anthropic)
-  model: gpt-5.6-sol             # GPT for AI notes; codex_cli uses the user's ChatGPT sign-in, openai uses their API key
+  # Keyed providers only (Settings picks one; Gemini is the default and recommended).
+  # claude_cli / codex_cli stay supported by the adapter but are not selectable and never a fallback.
+  provider: gemini               # gemini | openai | anthropic | openrouter | none
+  providers:                     # order = the order shown in Settings; each provider's default model lives here
+    gemini:
+      label: "Google Gemini"
+      model: gemini-3.8-flash
+      recommended: true
+    openai:
+      label: "OpenAI (ChatGPT)"
+      model: gpt-5.6-sol
+      recommended: false
+    anthropic:
+      label: "Anthropic (Claude)"
+      model: claude-sonnet-5-5
+      recommended: false
+    openrouter:
+      label: "OpenRouter"
+      model: google/gemini-3.8-flash
+      recommended: false
   prompt_version: "obs-0.1"
   timeout_s: 240
   max_tokens: 4000
@@ -60,7 +78,17 @@ storage:
 
 # Intake form limits.
 intake:
-  goal_max_chars: 2000
+  goal_max_chars: 8000
+  rubric_types: [".txt", ".md", ".pdf"]
+  rubric_max_bytes: 1000000
+  rubric_copy:
+    empty: "That file is empty. Choose a file with text in it, or paste your rubric into the box."
+    bad_type: "That file type is not supported. Use a .txt, .md or .pdf file, or paste your rubric into the box."
+    too_big: "That file is too large to read here. Choose a smaller file, or paste the text you need into the box."
+    pdf_unavailable: "Reading PDF files needs the full install of this app. You can paste the text into the box instead."
+    no_text: "No readable text was found in that file, for example a scanned PDF with no text layer. Paste the text into the box instead."
+    too_long: "The text in that file is longer than the limit for this box. Shorten it and try again."
+    unreadable: "That file could not be read. Try another file, or paste the text into the box."
 
 # HITL binary checklist (draft before upload; only approved items reach Slot G).
 criteria:
@@ -68,7 +96,12 @@ criteria:
   max_chars_per_item: 200
   draft_prompt_version: "crit-0.1"
   ai_tag: "AI-assisted, unvalidated"
-  unavailable_copy: "The checklist needs the optional AI service, which is off or not set up. Your goal is still saved, and nothing was sent."
+  # One sentence per reason; {provider} is the label of the provider chosen in Settings.
+  unavailable_copy:
+    metrics_only: "The checklist needs the optional AI service, which is off in Metrics only. Your goal is still saved, and nothing was sent."
+    no_key: "The checklist needs an API key for {provider}, and none is saved. Add one in Settings to turn it on. Your goal is still saved, and nothing was sent."
+    provider_error: "The checklist could not be drafted because {provider} could not be reached or declined the request. Your goal is still saved."
+    provider_off: "The checklist needs the optional AI service, which is turned off. Your goal is still saved, and nothing was sent."
 
 presets:
   Class:
@@ -108,7 +141,16 @@ copy:
       - "No opaque word-score ratings (LIWC-style)."
       - "No leaderboards comparing users."
     no_claims: "This is a descriptive profile, not a grade. No overall score is given."
-  # "What We Did Not Assess" lines. {metric} and {reason} are filled in per run.
+  # What the AI does, shown in Settings and before a run. {provider} is the chosen provider's label.
+  ai:
+    title: "What the AI does"
+    lines:
+      - "It writes short, ungraded notes on every talk, tagged \"AI-written, unvalidated\", with timestamps that point to moments on the timeline."
+      - "Only when you give a goal or rubric: it drafts a yes/no checklist that you edit and approve before the run, then marks each item Observed or Not clearly observed. Never a score."
+      - "Without a key, or in Metrics only, you get measurements only and nothing is sent."
+    provider_line: "Your key is used only for {provider}."
+    provider_fallback: "the AI service"
+  # "What We Did Not Assess" lines. {metric}, {reason} and {provider} are filled in per run.
   not_assessed:
     overall_grade: "No overall grade or single score is given. A talk is not reduced to one number."
     emotion_inference: "Emotions are not inferred from your face or voice."
@@ -127,7 +169,8 @@ copy:
     s3_discourse_markers: "Words used as fillers, such as \"right\", \"you know\" or \"like\", were not counted. The filler count covers only um/uh-type sounds. Whether that matters for your talk is your call."
     blocked_detector: "{metric} was not shown because this detector is not reliable enough yet."
     analyzer_failed: "{metric} could not be computed in this run."
-    analyzer_failed_G: "AI-written observations are not available for this run: the AI service could not be reached or declined the request. All measurements above were computed locally and are unaffected."
+    llm_no_key: "AI-written observations were not generated because no API key is saved for {provider}. Add one in Settings to turn them on. Nothing was sent, and all measurements were computed locally."
+    analyzer_failed_G: "AI-written observations are not available for this run: {provider} could not be reached or declined the request. All measurements above were computed locally and are unaffected."
     analyzer_failed_S1: "Speaking pace (S1) could not be computed in this run."
     analyzer_failed_S2: "Pauses (S2) could not be computed in this run."
     analyzer_failed_S3: "Filler words (S3) could not be computed in this run."

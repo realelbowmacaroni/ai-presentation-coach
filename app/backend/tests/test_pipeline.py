@@ -9,6 +9,7 @@ from coach.api.intake import JobRequest
 from coach.config import compute_hash, load_config
 from coach.pipeline import PipelineInputs, Slots, run_pipeline
 from coach.schemas import ReportPayload
+from coach.settings.keys import KeyStore
 from coach.slots import LandmarkTrack
 from coach.storage.store import EventStore
 from coach.testing import fakes
@@ -306,15 +307,17 @@ def test_metrics_only_never_calls_slot_g_even_with_criteria(upload, tmp_path):
     assert llm.requests == []
 
 
-def test_build_llm_none_in_metrics_only_and_provider_none():
-    assert pipeline.build_llm({"llm": {"provider": "claude_cli"}}, True) is None
-    assert pipeline.build_llm({"llm": {"provider": "none"}}, False) is None
-    assert pipeline.build_llm({"llm": {"provider": "none"}}, True) is None
+def test_build_llm_none_in_metrics_only_and_provider_none(tmp_path):
+    store = KeyStore(tmp_path, use_keyring=False)
+    assert pipeline.build_llm({"llm": {"provider": "claude_cli"}}, True, store=store) is None
+    assert pipeline.build_llm({"llm": {"provider": "none"}}, False, store=store) is None
+    assert pipeline.build_llm({"llm": {"provider": "none"}}, True, store=store) is None
 
 
-def test_build_llm_builds_adapter_with_criteria_version():
+def test_build_llm_builds_adapter_with_criteria_version(tmp_path):
     llm = pipeline.build_llm(
         {"llm": {"provider": "claude_cli", "model": "m"}, "criteria": {"draft_prompt_version": "crit-7"}},
         False,
+        store=KeyStore(tmp_path, use_keyring=False),
     )
     assert llm is not None and llm.criteria_prompt_version == "crit-7"
