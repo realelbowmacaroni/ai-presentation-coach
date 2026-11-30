@@ -6,6 +6,12 @@ import { FALLBACK_COPY, loadCopy } from "./copy";
 const continueBtn = () => screen.getByRole("button", { name: "Continue" });
 
 describe("ConsentForm", () => {
+  it("gives each checkbox an accessible name from its visible label", () => {
+    render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: FALLBACK_COPY.metricsOnlyLabel })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: FALLBACK_COPY.acknowledge })).toBeInTheDocument();
+  });
+
   it("keeps Continue disabled until acknowledged", () => {
     render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn()} />);
     expect(continueBtn()).toBeDisabled();

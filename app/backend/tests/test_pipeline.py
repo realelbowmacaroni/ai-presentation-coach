@@ -136,7 +136,7 @@ def test_stock_whisper_never_yields_s3(upload):
 def test_voice_only_skips_slide_metrics(upload):
     out = run_pipeline("r1", inputs(upload, talk_type="voice_only"), full_slots(), CFG)
     assert not {"D1", "D2"} & {e["metric"] for e in out["events"]}
-    assert any("voice-only talk" in line for line in out["what_we_did_not_assess"])
+    assert any("talk without slides" in line for line in out["what_we_did_not_assess"])
 
 
 def test_run_matches_api_runner_signature(upload, monkeypatch):

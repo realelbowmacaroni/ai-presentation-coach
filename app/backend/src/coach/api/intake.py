@@ -255,10 +255,11 @@ def status(request: Request, session_id: str) -> dict[str, Any]:
     }
 
 
-@router.get("/session/{session_id}/media")
+@router.api_route("/session/{session_id}/media", methods=["GET", "HEAD"])
 def media(request: Request, session_id: str) -> FileResponse:
     """Stream the kept video for report playback. 404 when it was not kept
-    (the default) or has already been deleted."""
+    (the default) or has already been deleted. HEAD answers with the same
+    status and headers as GET and no body."""
     state = _store(request).get(session_id)
     req = getattr(state, "request", None) if state is not None else None
     if req is None or not req.keep_media or not req.video_path.is_file():

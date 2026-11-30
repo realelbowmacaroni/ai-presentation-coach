@@ -78,7 +78,7 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
         </aside>
         <dl className={styles.facts}>
           <dt>Talk type</dt>
-          <dd>{isDeck ? "Deck" : "Voice-only"}</dd>
+          <dd>{isDeck ? "Deck" : "No slides"}</dd>
           <dt>Setting</dt>
           <dd>{report.context}</dd>
           <dt>Pipeline version</dt>

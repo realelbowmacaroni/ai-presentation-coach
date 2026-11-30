@@ -36,3 +36,28 @@ describe("summarize window counts", () => {
     expect(text("S4", [ev("S4", 0, { sd_semitones: 2 }), ev("S4", 1, { sd_semitones: 3 })])).toContain("across 2 windows.");
   });
 });
+
+describe("summarize count plurals", () => {
+  const headline = (metric: string, events: ProfileEvent[]) =>
+    summarize(events, 60).find((s) => s.metric === metric)!.headline;
+
+  it("filler words", () => {
+    const one = [ev("S3", 0, { word: "um" })];
+    expect(headline("S3", one)).toMatch(/^1 filler word,/);
+    expect(text("S3", one)).toContain("1 filler word was counted");
+    const two = [...one, ev("S3", 1, { word: "uh" })];
+    expect(headline("S3", two)).toMatch(/^2 filler words,/);
+    expect(text("S3", two)).toContain("2 filler words were counted");
+  });
+
+  it("pauses", () => {
+    expect(headline("S2", [ev("S2", 0, { pause_s: 1.2 })])).toBe("1 pause");
+    expect(text("S2", [ev("S2", 0, { pause_s: 1.2 })])).toContain("1 pause was detected");
+    expect(headline("S2", [ev("S2", 0, { pause_s: 1 }), ev("S2", 1, { pause_s: 2 })])).toBe("2 pauses");
+  });
+
+  it("five-second bins", () => {
+    expect(text("B1", [ev("B1", 0, { energy: 0.5 })])).toContain("across 1 five-second bin,");
+    expect(text("B1", [ev("B1", 0, { energy: 0.5 }), ev("B1", 1, { energy: 0.7 })])).toContain("across 2 five-second bins,");
+  });
+});
