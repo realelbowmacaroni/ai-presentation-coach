@@ -130,8 +130,8 @@ copy:
     title: "Consent and storage"
     acknowledge: "I have consent from the person recorded."
     egress: "Optional: your transcript and metric summaries can go to an AI text model you supply a key for, and audio can go to an outside filler-detection service. Both are off in Metrics only."
-    metrics_only_label: "Metrics only (no outside services)"
-    metrics_only_detail: "One click turns off all third-party sending. The report shows measurements only."
+    metrics_only_label: "Metrics only (no AI or filler services)"
+    metrics_only_detail: "One click turns off the AI and filler-detection services. The report shows measurements only. Note: the body-movement library (Google MediaPipe) sends Google usage statistics each time it runs, in every mode. This version cannot switch that off."
     auto_delete: "By default, raw video and audio are deleted after local feature extraction. Your report and measurements stay only until you close the app. To keep a copy, use Save as PDF or Download JSON on the report page."
     bans:
       - "No face recognition."
@@ -147,7 +147,7 @@ copy:
     lines:
       - "It writes short, ungraded notes on every talk, tagged \"AI-written, unvalidated\", with timestamps that point to moments on the timeline."
       - "Only when you give a goal or rubric: it drafts a yes/no checklist that you edit and approve before the run, then marks each item Observed or Not clearly observed. Never a score."
-      - "Without a key, or in Metrics only, you get measurements only and nothing is sent."
+      - "Without a key, or in Metrics only, the AI service is not used and you get measurements only."
     provider_line: "Your key is used only for {provider}."
     provider_fallback: "the AI service"
   # "What We Did Not Assess" lines. {metric}, {reason} and {provider} are filled in per run.
@@ -164,7 +164,7 @@ copy:
     speech_only_override: "Body movement and slide metrics were not assessed because this talk was marked as using props, a demo or a mix, so only your speech was measured."
     d2_auto_sync_unavailable: "Slide-reading overlap ({metric}) is not measured in this version because automatic slide sync is not included yet."
     voice_only_slides: "Slide metrics ({metric}) do not apply to a talk without slides."
-    metrics_only_llm_off: "Written observations were not generated because Metrics-Only mode sends nothing to outside services."
+    metrics_only_llm_off: "Written observations were not generated because Metrics-Only mode keeps the AI service off."
     s3_unavailable: "Filler words ({metric}) were not assessed because no verbatim speech engine was available."
     s3_discourse_markers: "Words used as fillers, such as \"right\", \"you know\" or \"like\", were not counted. The filler count covers only um/uh-type sounds. Whether that matters for your talk is your call."
     blocked_detector: "{metric} was not shown because this detector is not reliable enough yet."
