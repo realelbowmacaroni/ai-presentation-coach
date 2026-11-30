@@ -221,6 +221,12 @@ def test_claude_cli_provider_and_config_alias():
     assert built.provider == "anthropic" and built.params["timeout_s"] == 9
 
 
+def test_from_config_without_provider_defaults_to_gemini_never_cli():
+    assert ByokLLM.from_config({}).provider == "gemini"
+    assert ByokLLM.from_config({"llm": {"model": "m"}}).provider == "gemini"
+    assert ByokLLM.from_config({"llm": {}}, KEY).provider != "claude_cli"
+
+
 def test_default_transport_not_used_when_mocked(monkeypatch):
     monkeypatch.setattr(llm_byok.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network"))
     llm, _ = make()
