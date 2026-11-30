@@ -27,7 +27,28 @@ export interface IntakeRequest {
   deliveryOverride?: DeliveryOverride | null;
   /** Optional one-line goal or pasted rubric. Stored only; not graded or sent to a model yet. */
   goal?: string | null;
+  /** Checklist the user explicitly approved. Omit (or pass null/empty) to send nothing. */
+  approvedCriteria?: string[] | null;
 }
+
+export interface CriteriaDraftAvailable {
+  available: true;
+  criteria: string[];
+  /** Label to show beside the list, as sent by the server. */
+  ai_tag: string;
+  prompt_version: string;
+}
+
+export interface CriteriaDraftUnavailable {
+  available: false;
+  reason: "metrics_only" | "no_llm" | "failed";
+  /** Plain-language explanation, as sent by the server. */
+  message: string;
+  criteria: [];
+  ai_tag: string;
+}
+
+export type CriteriaDraft = CriteriaDraftAvailable | CriteriaDraftUnavailable;
 
 export interface IntakeResponse {
   session_id: string;
@@ -145,7 +166,19 @@ export function submitIntake(req: IntakeRequest): Promise<IntakeResponse> {
   if (req.deliveryOverride) form.set("delivery_override", req.deliveryOverride);
   const goal = req.goal?.trim();
   if (goal) form.set("goal", goal);
+  if (req.approvedCriteria && req.approvedCriteria.length > 0) {
+    form.set("approved_criteria", JSON.stringify(req.approvedCriteria));
+  }
   return request<IntakeResponse>("/api/intake", { method: "POST", body: form });
+}
+
+/** Ask the server to draft a yes/no checklist from the goal. Callers must not use this in Metrics-Only mode. */
+export function draftCriteria(goal: string, metricsOnly: boolean): Promise<CriteriaDraft> {
+  return request<CriteriaDraft>("/api/criteria/draft", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ goal, metrics_only: metricsOnly }),
+  });
 }
 
 export function getSessionStatus(sessionId: string): Promise<SessionStatus> {

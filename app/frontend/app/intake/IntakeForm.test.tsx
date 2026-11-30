@@ -110,4 +110,119 @@ describe("IntakeForm", () => {
     const form = fetchMock.mock.calls[0][1].body as FormData;
     expect(form.has("goal")).toBe(false);
   });
+
+  describe("checklist", () => {
+    const draftBody = {
+      available: true,
+      criteria: ["Did I state the aim?", "Did I name the method?"],
+      ai_tag: "AI-assisted, unvalidated",
+      prompt_version: "v1",
+    };
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+
+    /** Routes the stubbed fetch by URL so the real draftCriteria and submitIntake both run. */
+    function stubRoutes(draft: unknown = draftBody) {
+      const fetchMock = vi.fn((url: string) =>
+        Promise.resolve(url.includes("/api/criteria/draft") ? json(draft) : json({ session_id: "s1" })),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    }
+    const intakeForm = (fetchMock: ReturnType<typeof vi.fn>) =>
+      fetchMock.mock.calls.find((c) => String(c[0]).includes("/api/intake"))![1].body as FormData;
+
+    async function draftIt() {
+      fireEvent.change(screen.getByLabelText("Goal or rubric (optional)"), { target: { value: "Explain the method" } });
+      fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+      await screen.findByLabelText("Checklist item 1");
+    }
+    async function submitIt(onDone: ReturnType<typeof vi.fn>) {
+      fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    }
+
+    it("disables Suggest checklist while the goal is empty", () => {
+      render(<IntakeForm submit={vi.fn()} />);
+      expect(screen.getByRole("button", { name: "Suggest checklist" })).toBeDisabled();
+    });
+
+    it("sends no approved_criteria when a draft was never approved", async () => {
+      const fetchMock = stubRoutes();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      upload(/Video file/, video());
+      await draftIt();
+      expect(screen.getByText("AI-assisted, unvalidated")).toBeInTheDocument();
+      expect(screen.getByTestId("criteria-state")).toHaveTextContent(/Not approved/);
+      await submitIt(onDone);
+      expect(intakeForm(fetchMock).has("approved_criteria")).toBe(false);
+    });
+
+    it("sends no approved_criteria when the checklist is skipped", async () => {
+      const fetchMock = stubRoutes();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      upload(/Video file/, video());
+      await submitIt(onDone);
+      expect(intakeForm(fetchMock).has("approved_criteria")).toBe(false);
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/api/criteria/draft"))).toBe(false);
+    });
+
+    it("sends exactly the approved trimmed list as JSON", async () => {
+      const fetchMock = stubRoutes();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      upload(/Video file/, video());
+      await draftIt();
+      fireEvent.change(screen.getByLabelText("Checklist item 2"), { target: { value: "  Did I name my method?  " } });
+      fireEvent.click(screen.getByRole("button", { name: "Approve checklist" }));
+      expect(screen.getByTestId("criteria-state")).toHaveTextContent(/^Approved\./);
+      await submitIt(onDone);
+      expect(JSON.parse(intakeForm(fetchMock).get("approved_criteria") as string)).toEqual([
+        "Did I state the aim?",
+        "Did I name my method?",
+      ]);
+    });
+
+    it.each(["edit", "add", "delete"])("clears the approval after a later %s", async (action) => {
+      const fetchMock = stubRoutes();
+      const onDone = vi.fn();
+      render(<IntakeForm onDone={onDone} />);
+      upload(/Video file/, video());
+      await draftIt();
+      fireEvent.click(screen.getByRole("button", { name: "Approve checklist" }));
+      if (action === "edit") fireEvent.change(screen.getByLabelText("Checklist item 1"), { target: { value: "Changed" } });
+      if (action === "add") fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+      if (action === "delete") fireEvent.click(screen.getByRole("button", { name: "Delete checklist item 1" }));
+      expect(screen.getByTestId("criteria-state")).toHaveTextContent(/Not approved/);
+      await submitIt(onDone);
+      expect(intakeForm(fetchMock).has("approved_criteria")).toBe(false);
+    });
+
+    it("never calls the draft route in Metrics-Only mode and explains why", () => {
+      const fetchMock = stubRoutes();
+      render(<IntakeForm submit={vi.fn()} metricsOnly />);
+      expect(screen.getByTestId("criteria-metrics-only")).toHaveTextContent(/optional AI service/);
+      expect(screen.queryByRole("button", { name: "Suggest checklist" })).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("shows the server message when the route is unavailable", async () => {
+      stubRoutes({
+        available: false,
+        reason: "no_llm",
+        message: "Checklist drafting needs the optional AI service, which is not set up.",
+        criteria: [],
+        ai_tag: "AI-assisted, unvalidated",
+      });
+      render(<IntakeForm submit={vi.fn()} />);
+      fireEvent.change(screen.getByLabelText("Goal or rubric (optional)"), { target: { value: "A goal" } });
+      fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+      expect(await screen.findByTestId("criteria-unavailable")).toHaveTextContent(
+        "Checklist drafting needs the optional AI service, which is not set up.",
+      );
+      expect(screen.queryByRole("button", { name: "Approve checklist" })).toBeNull();
+    });
+  });
 });

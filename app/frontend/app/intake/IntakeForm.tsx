@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import type { DragEvent, FormEvent } from "react";
 import { ApiError, submitIntake } from "../../lib/api";
 import type { IntakeRequest, IntakeResponse, Setting } from "../../lib/api";
+import CriteriaEditor from "./CriteriaEditor";
 import { VISUAL_AIDS, inferTalkType, isMedia, isPdf } from "./infer";
 import type { VisualAids } from "./infer";
 import styles from "./intake.module.css";
@@ -11,6 +12,8 @@ import styles from "./intake.module.css";
 export interface IntakeFormProps {
   submit?: (req: IntakeRequest) => Promise<IntakeResponse>;
   onDone?: (sessionId: string) => void;
+  /** Metrics-Only mode (zero third-party egress): the checklist is never drafted. */
+  metricsOnly?: boolean;
 }
 
 const SETTINGS: { value: Setting; label: string }[] = [
@@ -34,12 +37,13 @@ function defaultSubmit(req: IntakeRequest): Promise<IntakeResponse> {
   return submitIntake(req);
 }
 
-export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFormProps) {
+export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly = false }: IntakeFormProps) {
   const [video, setVideo] = useState<File | null>(null);
   const [pdf, setPdf] = useState<File | null>(null);
   const [aids, setAids] = useState<VisualAids | null>(null);
   const [setting, setSetting] = useState<Setting>("class");
   const [goal, setGoal] = useState("");
+  const [approvedCriteria, setApprovedCriteria] = useState<string[] | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -95,6 +99,8 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
         setting,
         deliveryOverride: talkType === "voice_only" ? aids : null,
         goal,
+        metricsOnly: metricsOnly || undefined,
+        approvedCriteria: metricsOnly ? null : approvedCriteria,
       });
       setProgress(100);
       onDone?.(res.session_id);
@@ -197,6 +203,8 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
           A one-line goal, or paste a rubric. Kept on this computer for now; it is not graded yet.
         </p>
       </div>
+
+      <CriteriaEditor goal={goal} metricsOnly={metricsOnly} onApprovedChange={setApprovedCriteria} />
 
       {busy && <progress className={styles.progress} aria-label="Upload progress" value={progress} max={100} />}
 

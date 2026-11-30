@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, getReport, parseReport, submitIntake } from "./api";
+import { ApiError, draftCriteria, getReport, parseReport, submitIntake } from "./api";
 
 const base = {
   session_id: "s1",
@@ -95,5 +95,40 @@ describe("submitIntake", () => {
     const fetchMock = stubFetch();
     await submitIntake({ ...req, goal: value });
     expect(sentForm(fetchMock).has("goal")).toBe(false);
+  });
+
+  it("sends approved_criteria as a JSON array only when non-empty", async () => {
+    const fetchMock = stubFetch();
+    await submitIntake({ ...req, approvedCriteria: ["Did I state the aim?", "Did I name the method?"] });
+    expect(JSON.parse(sentForm(fetchMock).get("approved_criteria") as string)).toEqual([
+      "Did I state the aim?",
+      "Did I name the method?",
+    ]);
+  });
+
+  it.each([null, undefined, []])("omits approved_criteria when %j", async (value) => {
+    const fetchMock = stubFetch();
+    await submitIntake({ ...req, approvedCriteria: value });
+    expect(sentForm(fetchMock).has("approved_criteria")).toBe(false);
+  });
+});
+
+describe("draftCriteria", () => {
+  it("posts the goal and metrics_only flag as JSON and returns the body", async () => {
+    const body = { available: true, criteria: ["Did I state the aim?"], ai_tag: "AI-assisted, unvalidated", prompt_version: "v1" };
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(draftCriteria("Explain the method", false)).resolves.toEqual(body);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/criteria/draft");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({ goal: "Explain the method", metrics_only: false });
+  });
+
+  it("rejects with ApiError carrying the status on a 422", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 422 })));
+    await expect(draftCriteria("", false)).rejects.toMatchObject({ status: 422 });
   });
 });
