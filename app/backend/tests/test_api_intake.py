@@ -293,7 +293,7 @@ def test_bad_criteria_shapes_are_422_and_nothing_is_saved(tmp_path, raw):
     c, _, calls = make(tmp_path)
     r = post_criteria(c, raw)
     assert r.status_code == 422 and calls == []
-    # No per-session folder is created (the result store's coach.db file is not a session).
+    # No per-session folder is created.
     up = tmp_path / "up"
     assert not up.exists() or not any(p.is_dir() for p in up.iterdir())
 
@@ -374,3 +374,23 @@ def test_uploads_send_by_default_only_when_both_switches_are_off(tmp_path):
     c.post("/api/intake", data=form(), files=files)
     c.post("/api/intake", data=form(metrics_only="1"), files=files)
     assert [req.metrics_only for req in calls] == [False, True]
+
+
+def test_sessions_lists_finished_jobs_from_memory_and_a_fresh_app_lists_none(tmp_path):
+    c, _, _ = make(tmp_path)
+    assert c.get("/api/sessions").json() == {"sessions": []}
+    first = c.post("/api/intake", files={"video": ("t.mp4", b"v")}, data=form()).json()["session_id"]
+    second = c.post("/api/intake", files={"video": ("t.mp4", b"v")}, data=form()).json()["session_id"]
+    assert c.get("/api/sessions").json() == {"sessions": [second, first]}  # newest first
+    # A new app (a backend restart) keeps no reports, even with the same upload folder.
+    c2, _, _ = make(tmp_path)
+    assert c2.get("/api/sessions").json() == {"sessions": []}
+    assert c2.get(f"/api/session/{first}/status").status_code == 404
+
+
+def test_delete_session_route_is_gone(tmp_path):
+    c, _, _ = make(tmp_path)
+    sid = c.post("/api/intake", files={"video": ("t.mp4", b"v")}, data=form()).json()["session_id"]
+    # No route matches DELETE /api/session/<id> (only sub-paths like /status exist), so it is 404.
+    assert c.delete(f"/api/session/{sid}").status_code == 404
+    assert c.get("/api/sessions").json() == {"sessions": [sid]}

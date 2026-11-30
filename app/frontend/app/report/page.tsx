@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ReportView from "./ReportView";
 import { getSessionStatus } from "../../lib/api";
-import { deleteSession, loadReport } from "./payload";
+import { loadReport } from "./payload";
 import type { ReportPayload } from "./payload";
 
 const POLL_MS = 3000;
@@ -14,8 +14,7 @@ type LoaderState =
   | { kind: "loading" }
   | { kind: "working"; stage: string | null; progress: number }
   | { kind: "error"; message: string }
-  | { kind: "ready"; report: ReportPayload }
-  | { kind: "deleted" };
+  | { kind: "ready"; report: ReportPayload };
 
 function ReportLoader() {
   const id = useSearchParams().get("session");
@@ -67,7 +66,6 @@ function ReportLoader() {
 
   if (!id) return <p className="muted">No session was chosen.</p>;
   if (state.kind === "loading") return <p className="muted">Loading report...</p>;
-  if (state.kind === "deleted") return <p role="status">This session was deleted from this computer.</p>;
   if (state.kind === "working") {
     const pct = Math.round(Math.min(1, Math.max(0, state.progress)) * 100);
     return (
@@ -85,10 +83,6 @@ function ReportLoader() {
       report={state.report}
       caveats={state.report.caveats}
       mediaUrl={`/api/session/${encodeURIComponent(id)}/media`}
-      onDelete={async () => {
-        await deleteSession(id);
-        setState({ kind: "deleted" });
-      }}
     />
   );
 }
