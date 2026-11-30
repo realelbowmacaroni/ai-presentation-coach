@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ProfileCards } from "../../components/profile";
-import { STATUS_HELP, TIER_HELP } from "../../components/profile/ProfileCard";
+import { STATUS_LABEL, STATUS_PLAIN, TIER_LABEL, TIER_PLAIN } from "../../components/profile/ProfileCard";
 import { Timeline, fmtTime } from "../../components/timeline";
 import { AI_TAG, inferDuration, manifestText } from "./payload";
 import type { ReportPayload } from "./payload";
@@ -58,17 +58,21 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
         <aside className={styles.legend} aria-labelledby="legend-h" data-testid="legend">
           <h2 id="legend-h">How to read this profile</h2>
           <p>
-            Each card carries a small code for the kind of research behind it and for how far we have
-            checked the measurement.
+            Each card says what was measured in your talk, then what research says about it, then
+            leaves the decision to you.
           </p>
           <ul>
             {["E1", "E2", "E3", "E4"].map((k) => (
-              <li key={k}>{TIER_HELP[k]}</li>
+              <li key={k}>
+                {TIER_LABEL[k]} ({k}): {TIER_PLAIN[k]}
+              </li>
             ))}
-            <li>{STATUS_HELP.M2}</li>
             <li>
-              Experimental cards are less settled than Measured ones: treat them as a rough
-              description, not a finding.
+              {STATUS_LABEL.M2} (M2): {STATUS_PLAIN.M2}
+            </li>
+            <li>
+              Measured: a direct count or timing from your recording. Experimental: an early
+              measurement that is less settled; treat it as a rough description, not a finding.
             </li>
           </ul>
         </aside>

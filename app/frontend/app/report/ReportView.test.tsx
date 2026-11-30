@@ -39,7 +39,18 @@ describe("ReportView", () => {
     const legend = screen.getByTestId("legend");
     expect(legend).toHaveTextContent("How to read this profile");
     for (const k of ["E1", "E2", "E3", "E4", "M2", "Experimental"]) expect(legend).toHaveTextContent(k);
-    expect(legend.textContent ?? "").not.toMatch(/(good|bad|poor)/i);
+    for (const t of [
+      "Tested in controlled studies (E1)",
+      "Linked in studies, cause not proven (E2)",
+      "Based on a learning principle (E3)",
+      "Research is mixed or only describes it (E4)",
+      "Not yet checked against human raters (M2)",
+      "Measured: a direct count or timing",
+      "Experimental: an early measurement",
+    ])
+      expect(legend).toHaveTextContent(t);
+    expect(legend.textContent ?? "").not.toMatch(/\b(good|bad|poor)\b/i);
+    expect(legend.textContent ?? "").not.toMatch(/correlational/i);
   });
 
   it("never renders shadow ratings or M3 events", () => {

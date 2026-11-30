@@ -29,7 +29,7 @@ describe("ProfileCards", () => {
 
   it("shows plain-language tier labels with the code kept", () => {
     const { container } = render(<ProfileCards events={events} caveats={caveats} />);
-    const tiers = Array.from(container.querySelectorAll("abbr[title^='E']")).map((a) => a.textContent ?? "");
+    const tiers = Array.from(container.querySelectorAll("abbr.badge:not([data-testid])")).map((a) => a.textContent ?? "");
     expect(tiers.length).toBeGreaterThan(0);
     for (const t of tiers) expect(t).toMatch(/ · E[1-4]$/);
   });
@@ -48,7 +48,10 @@ describe("ProfileCards", () => {
     const { container } = render(<ProfileCards events={events} caveats={caveats} />);
     for (const card of Array.from(container.querySelectorAll("article"))) {
       expect(card.textContent).toContain("Whether it matters for your audience is your call.");
-      expect(card.querySelector("abbr[title^='E']")).not.toBeNull();
+      const tier = card.querySelector("abbr.badge:not([data-testid])");
+      expect(tier).not.toBeNull();
+      expect(tier?.getAttribute("title") ?? "").toMatch(/\.$/);
+      expect(tier?.getAttribute("title") ?? "").not.toMatch(/correlational/i);
     }
   });
 

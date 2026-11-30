@@ -15,14 +15,26 @@ export const STATUS_HELP: Record<string, string> = {
 
 /** Short plain-language badge labels; the code stays beside them for reference. */
 export const TIER_LABEL: Record<string, string> = {
-  E1: "Controlled-study evidence",
-  E2: "Correlational evidence",
-  E3: "Design principle",
-  E4: "Contested or descriptive evidence",
+  E1: "Tested in controlled studies",
+  E2: "Linked in studies, cause not proven",
+  E3: "Based on a learning principle",
+  E4: "Research is mixed or only describes it",
 };
 export const STATUS_LABEL: Record<string, string> = {
   M1: "Checked against human raters",
   M2: "Not yet checked against human raters",
+};
+
+/** One-sentence everyday explanations: badge hover text and the report legend. */
+export const TIER_PLAIN: Record<string, string> = {
+  E1: "Experiments checked this directly.",
+  E2: "Studies found it goes along with how talks are received, but did not show it causes the difference.",
+  E3: "Comes from research on how people learn from slides and speech; how much it applies depends on your setting.",
+  E4: "Researchers disagree, or the research only describes it, so there is no agreed right amount.",
+};
+export const STATUS_PLAIN: Record<string, string> = {
+  M1: "We compared the app's results with people scoring the same talks.",
+  M2: "The app measures this automatically; we have not yet compared its results with people scoring the same talks. Every measurement in this version is M2.",
 };
 
 /** Section 3.7 closing line: leaves the choice with the speaker. */
@@ -44,12 +56,12 @@ export default function ProfileCard({ summary, caveat }: ProfileCardProps) {
         <span className={styles.badges}>
           <abbr
             className={`badge ${experimental ? "badge-experimental" : "badge-measured"}`}
-            title={TIER_HELP[tier] ?? tier}
+            title={TIER_PLAIN[tier] ?? tier}
           >
             {TIER_LABEL[tier] && <>{TIER_LABEL[tier]} &middot; </>}
             <span className={styles.code}>{tier}</span>
           </abbr>
-          <abbr className="badge" title={STATUS_HELP[status] ?? status} data-testid="status-badge">
+          <abbr className="badge" title={STATUS_PLAIN[status] ?? status} data-testid="status-badge">
             {STATUS_LABEL[status] && <>{STATUS_LABEL[status]} &middot; </>}
             <span className={styles.code}>{status}</span>
           </abbr>
