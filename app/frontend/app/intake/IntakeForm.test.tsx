@@ -85,4 +85,29 @@ describe("IntakeForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Choose a video/);
     expect(submit).not.toHaveBeenCalled();
   });
+
+  it("sends the typed goal through the real submitIntake", async () => {
+    const fetchMock = stubFetch();
+    const onDone = vi.fn();
+    render(<IntakeForm onDone={onDone} />);
+    upload(/Video file/, video());
+    fireEvent.change(screen.getByLabelText("Goal or rubric (optional)"), {
+      target: { value: "Explain the method clearly" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    expect(form.get("goal")).toBe("Explain the method clearly");
+  });
+
+  it("sends no goal when the field is left blank", async () => {
+    const fetchMock = stubFetch();
+    const onDone = vi.fn();
+    render(<IntakeForm onDone={onDone} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    expect(form.has("goal")).toBe(false);
+  });
 });

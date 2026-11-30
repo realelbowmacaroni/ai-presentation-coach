@@ -84,4 +84,16 @@ describe("submitIntake", () => {
     expect(form.has("delivery_override")).toBe(false);
     expect(form.has("slide_times")).toBe(false);
   });
+
+  it("sends a trimmed goal only when it has text", async () => {
+    const fetchMock = stubFetch();
+    await submitIntake({ ...req, goal: "  Explain it simply  " });
+    expect(sentForm(fetchMock).get("goal")).toBe("Explain it simply");
+  });
+
+  it.each([null, undefined, "", "   "])("omits goal when %j", async (value) => {
+    const fetchMock = stubFetch();
+    await submitIntake({ ...req, goal: value });
+    expect(sentForm(fetchMock).has("goal")).toBe(false);
+  });
 });
