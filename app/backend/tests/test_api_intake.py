@@ -54,7 +54,7 @@ def test_intake_accepts_video_and_pdf(tmp_path):
     c, _, calls = make(tmp_path)
     r = c.post(
         "/api/intake",
-        data=form(t_start_offset_s="12.5", delivery_override="Demo"),
+        data=form(delivery_override="Demo"),
         files={
             "video": ("t.mov", b"v", "video/quicktime"),
             "pdf": ("d.pdf", PDF, "application/pdf"),
@@ -63,7 +63,7 @@ def test_intake_accepts_video_and_pdf(tmp_path):
     assert r.status_code == 200
     req = calls[0]
     assert req.talk_type == "deck" and req.pdf_path is not None
-    assert req.t_start_offset_s == 12.5 and req.delivery_override == "demo"
+    assert req.delivery_override == "demo"
 
 
 def test_keep_media_keeps_video_drops_pdf(tmp_path):
@@ -125,7 +125,6 @@ def test_requires_consent_and_valid_fields(tmp_path):
     assert c.post("/api/intake", data=form(setting="zzz"), files=f).status_code == 422
     assert c.post("/api/intake", data=form(talk_type="zzz"), files=f).status_code == 422
     assert c.post("/api/intake", data=form(delivery_override="x"), files=f).status_code == 422
-    assert c.post("/api/intake", data=form(t_start_offset_s="-1"), files=f).status_code == 422
     assert calls == []
 
 

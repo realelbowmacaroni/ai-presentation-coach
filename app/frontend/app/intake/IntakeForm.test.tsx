@@ -155,21 +155,6 @@ describe("IntakeForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/must be a PDF/);
   });
 
-  it("sends the optional start offset (m:ss or seconds) and rejects bad values", async () => {
-    const submit = vi.fn().mockResolvedValue({ session_id: "s1" });
-    render(<IntakeForm submit={submit} />);
-    upload(/Video file/, video());
-    const field = screen.getByLabelText(/Start analysing at/);
-    fireEvent.change(field, { target: { value: "-5" } });
-    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Start time/);
-    expect(submit).not.toHaveBeenCalled();
-    fireEvent.change(field, { target: { value: "1:30" } });
-    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
-    await waitFor(() => expect(submit).toHaveBeenCalled());
-    expect(submit.mock.calls[0][0]).toMatchObject({ tStartOffsetS: 90 });
-  });
-
   it("asks for a video when none is chosen", async () => {
     const submit = vi.fn();
     render(<IntakeForm submit={submit} />);

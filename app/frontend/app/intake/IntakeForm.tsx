@@ -10,7 +10,6 @@ import {
   inferTalkType,
   isMedia,
   isPdf,
-  parseStartOffset,
   profileIncludes,
 } from "./infer";
 import CriteriaEditor from "./CriteriaEditor";
@@ -68,7 +67,6 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
   const [pdf, setPdf] = useState<File | null>(null);
   const [aids, setAids] = useState<VisualAids | null>(null);
   const [setting, setSetting] = useState<Setting>("class");
-  const [startAt, setStartAt] = useState("");
   const [goal, setGoal] = useState("");
   const [approvedCriteria, setApprovedCriteria] = useState<string[] | null>(null);
   const [reading, setReading] = useState(false);
@@ -139,11 +137,6 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
       setError("Choose a video to upload first.");
       return;
     }
-    const offset = parseStartOffset(startAt);
-    if (offset === null) {
-      setError("Start time must be seconds (for example 45) or m:ss (for example 1:30), not negative.");
-      return;
-    }
     setBusy(true);
     setError(null);
     setProgress(5);
@@ -156,7 +149,6 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
         consent: true, // the consent screen precedes this page
         talkType,
         setting,
-        tStartOffsetS: offset || undefined,
         deliveryOverride: talkType === "voice_only" ? aids : null,
         goal,
         metricsOnly: metricsOnly || undefined,
@@ -328,26 +320,6 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
           </div>
         </fieldset>
       )}
-
-      <section className={styles.step}>
-        <h2>
-          <label htmlFor="intake-start">Start analysing at</label> <small>Optional, seconds or m:ss</small>
-        </h2>
-        <input
-          id="intake-start"
-          className={styles.text}
-          type="text"
-          name="t_start_offset_s"
-          inputMode="decimal"
-          placeholder="e.g. 45 or 0:45"
-          aria-describedby="intake-start-hint"
-          value={startAt}
-          onChange={(e) => setStartAt(e.target.value)}
-        />
-        <p id="intake-start-hint" className={`muted ${styles.hint}`}>
-          Anything before this time (a warm-up, a countdown) is ignored.
-        </p>
-      </section>
 
       <div>
         <label htmlFor="intake-goal">Goal or rubric (optional)</label>

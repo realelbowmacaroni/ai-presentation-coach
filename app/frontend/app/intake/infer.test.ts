@@ -1,18 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, inferTalkType, parseStartOffset, profileIncludes } from "./infer";
+import { formatBytes, inferTalkType, profileIncludes } from "./infer";
 
 describe("infer helpers", () => {
   it("infers the talk type from the PDF", () => {
     expect(inferTalkType(null)).toBe("voice_only");
     expect(inferTalkType(new File(["p"], "d.pdf", { type: "application/pdf" }))).toBe("deck");
-  });
-
-  it("parses start offsets", () => {
-    expect(parseStartOffset("")).toBe(0);
-    expect(parseStartOffset("45")).toBe(45);
-    expect(parseStartOffset("1:30")).toBe(90);
-    expect(parseStartOffset("-5")).toBeNull();
-    expect(parseStartOffset("1:75")).toBeNull();
   });
 
   it("formats file sizes", () => {
