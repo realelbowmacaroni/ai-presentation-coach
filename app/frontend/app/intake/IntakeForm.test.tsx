@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import IntakeForm from "./IntakeForm";
 import { ApiError } from "../../lib/api";
 
@@ -11,6 +11,8 @@ function upload(label: RegExp | string, file: File) {
   fireEvent.change(input, { target: { files: [file] } });
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("IntakeForm", () => {
   it("infers no-deck without a PDF and deck with one", () => {
     render(<IntakeForm submit={vi.fn()} />);
@@ -19,18 +21,51 @@ describe("IntakeForm", () => {
     expect(screen.getByTestId("talk-type")).toHaveTextContent(/Deck talk/);
   });
 
-  it("offers the Props / Demo / Mixed override only for no-deck talks and sends it", async () => {
-    const submit = vi.fn().mockResolvedValue({ session_id: "s1" });
-    const onDone = vi.fn();
-    render(<IntakeForm submit={submit} onDone={onDone} />);
-    upload(/Video file/, video());
+  it("offers the Props / Demo / Mixed override only for no-deck talks", () => {
+    render(<IntakeForm submit={vi.fn()} />);
     fireEvent.click(screen.getByLabelText("Demo"));
     expect(screen.getByLabelText("Demo")).toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
-    expect(submit.mock.calls[0][0]).toMatchObject({ talkType: "voice_only", visualAids: "demo" });
     upload(/Deck as PDF/, pdf());
     expect(screen.queryByLabelText("Demo")).toBeNull();
+  });
+
+  function stubFetch() {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ session_id: "s1" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("sends delivery_override=props through the real submitIntake", async () => {
+    const fetchMock = stubFetch();
+    const onDone = vi.fn();
+    render(<IntakeForm onDone={onDone} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByLabelText("Props"));
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    expect(form.get("delivery_override")).toBe("props");
+    expect(form.get("talk_type")).toBe("voice_only");
+    expect(form.has("slide_times")).toBe(false);
+  });
+
+  it("sends no delivery_override when a PDF is attached", async () => {
+    const fetchMock = stubFetch();
+    const onDone = vi.fn();
+    render(<IntakeForm onDone={onDone} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByLabelText("Props"));
+    upload(/Deck as PDF/, pdf());
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("s1"));
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    expect(form.has("delivery_override")).toBe(false);
+    expect(form.get("talk_type")).toBe("deck");
   });
 
   it("shows a plain-language error with no technical detail when the upload fails", async () => {
