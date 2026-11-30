@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { PROVIDER_CHOICES, hasAnyKey, httpSettingsApi, maskedHint, usesCodexCli } from "./client";
+import AiExplainer from "../../components/AiExplainer";
+import { httpSettingsApi, maskedHint } from "./client";
 import type { SettingsApi, SettingsView } from "./client";
 import styles from "./settings.module.css";
 
@@ -16,6 +17,8 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [explainerKey, setExplainerKey] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -33,7 +36,10 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
     setError(null);
     setNotice(null);
     try {
-      setView(await api.save(update));
+      const next = await api.save(update);
+      setView(next);
+      setPicked(null);
+      setExplainerKey((k) => k + 1);
       setNotice(done);
     } catch {
       setError("Your change could not be saved.");
@@ -43,16 +49,28 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
     }
   }
 
+  const providers = view?.llm_providers ?? [];
+  const saved = view?.llm_provider || "";
+  const provider =
+    picked ?? (saved || providers.find((p) => p.recommended)?.id || providers[0]?.id || "");
+  const current = providers.find((p) => p.id === provider);
+  const providerLabel = current?.label ?? "";
+  const onSaved = !!view && provider === (saved || provider);
+  const keySet = view ? (current && !onSaved ? current.key_set : view.api_key_set) : false;
+
   function base(v: SettingsView) {
-    return { keep_media_default: v.keep_media_default, metrics_only: v.metrics_only };
+    return {
+      keep_media_default: v.keep_media_default,
+      metrics_only: v.metrics_only,
+      ...(provider ? { llm_provider: provider } : {}),
+    };
   }
 
   function onSave(ev: FormEvent) {
     ev.preventDefault();
     const key = draft.trim();
     if (!view || !key) return;
-    // The key is saved for the provider shown in the picker.
-    void push({ ...base(view), api_key: key, llm_provider: view.llm_provider ?? undefined }, "Key saved.");
+    void push({ ...base(view), api_key: key }, "Key saved.");
   }
 
   if (!view) {
@@ -65,8 +83,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
     );
   }
 
-  const codex = usesCodexCli(view);
-  const noKey = !hasAnyKey(view) && !codex;
+  const noKey = !keySet;
 
   return (
     <div className={styles.panel}>
@@ -79,55 +96,61 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
 
       {(noKey || view.metrics_only) && (
         <p data-testid="metrics-only-banner" className="note">
-          <strong>Metrics-Only.</strong>{" "}
-          {noKey
-            ? "No key is set, so nothing is sent to any outside service. The report shows measurements only."
-            : "Metrics-Only is on, so nothing is sent to any outside service even though a key is stored."}
-        </p>
-      )}
-
-      <label>
-        AI provider{" "}
-        <select
-          name="llm_provider"
-          value={view.llm_provider ?? ""}
-          disabled={busy}
-          onChange={(e) =>
-            e.target.value && void push({ ...base(view), llm_provider: e.target.value }, "Provider saved.")
-          }
-        >
-          {!view.llm_provider && <option value="">Choose a provider</option>}
-          {PROVIDER_CHOICES.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {codex && (
-        <p data-testid="codex-note" className="muted">
-          No key needed. Uses the Codex command-line tool signed in with ChatGPT on this PC.
-        </p>
-      )}
-
-      <form className={styles.form} onSubmit={onSave}>
-        <p data-testid="stored-key">
-          {view.api_key_set ? (
+          {view.metrics_only ? (
             <>
-              Stored key: <code>{maskedHint(view.api_key_masked)}</code>
+              <strong>Metrics-Only.</strong>{" "}
+              {noKey
+                ? "No key is set, so the AI service is not used. The report shows measurements only."
+                : "Metrics-Only is on, so the AI service is not used even though a key is stored."}
             </>
           ) : (
-            <span className="muted">No key stored.</span>
+            <>
+              <strong>AI notes are off.</strong>{" "}
+              Add a key below to turn them on. Until then the AI service is not used and the report shows
+              measurements only.
+            </>
+          )}
+        </p>
+      )}
+
+      <form className={`card ${styles.form}`} onSubmit={onSave} aria-labelledby="ai-key-h">
+        <h2 id="ai-key-h">AI notes</h2>
+        {providers.length > 0 && (
+          <label className={styles.field}>
+            <span>AI provider</span>
+            <select
+              name="llm_provider"
+              value={provider}
+              disabled={busy}
+              onChange={(e) => setPicked(e.target.value)}
+            >
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                  {p.recommended ? " (recommended)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <p data-testid="stored-key">
+          {keySet ? (
+            <>
+              Stored key{providerLabel ? ` for ${providerLabel}` : ""}:{" "}
+              {onSaved ? <code>{maskedHint(view.api_key_masked)}</code> : "key set"}
+            </>
+          ) : (
+            <span className="muted">No key stored{providerLabel ? ` for ${providerLabel}` : ""}.</span>
           )}
         </p>
 
-        <label>
-          {view.api_key_set ? "Replace key" : "API key"}{" "}
+        <label className={styles.field}>
+          <span>{providerLabel ? `${providerLabel} API key` : "API key"}</span>
           <input
             type="password"
             name="api_key"
             autoComplete="off"
-            disabled={codex}
             spellCheck={false}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -135,12 +158,23 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
         </label>
 
         <div className={styles.actions}>
-          <button type="submit" className="primary" disabled={busy || codex || !view.llm_provider || !draft.trim()}>
-            {view.api_key_set ? "Replace key" : "Save key"}
+          <button type="submit" className={`primary ${styles.go}`} disabled={busy || !draft.trim()}>
+            {keySet ? "Replace key" : "Save key"}
           </button>
-          {view.api_key_set && (
+          {!onSaved && keySet && (
             <button
               type="button"
+              className={styles.go}
+              disabled={busy}
+              onClick={() => void push(base(view), "Provider saved.")}
+            >
+              Use this provider
+            </button>
+          )}
+          {keySet && (
+            <button
+              type="button"
+              className={styles.go}
               disabled={busy}
               onClick={() => void push({ ...base(view), api_key: "" }, "Key cleared.")}
             >
@@ -148,21 +182,25 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             </button>
           )}
         </div>
-        {!view.llm_provider && <p className="muted">Choose which provider the key is for first.</p>}
         <p className="muted">The key is sent once to your local backend and is never shown again.</p>
       </form>
 
-      <label className={styles.row}>
-        <input
-          type="checkbox"
-          checked={view.metrics_only}
-          disabled={busy}
-          onChange={(e) =>
-            void push({ ...base(view), metrics_only: e.target.checked }, "Setting saved.")
-          }
-        />
-        <span>Metrics-Only (never send anything to an outside service)</span>
-      </label>
+      <section className={`card ${styles.form}`} aria-labelledby="privacy-h">
+        <h2 id="privacy-h">Privacy</h2>
+        <label className={styles.row}>
+          <input
+            type="checkbox"
+            checked={view.metrics_only}
+            disabled={busy}
+            onChange={(e) =>
+              void push({ ...base(view), metrics_only: e.target.checked }, "Setting saved.")
+            }
+          />
+          <span>Metrics-Only (no AI or filler services)</span>
+        </label>
+      </section>
+
+      <AiExplainer key={explainerKey} />
     </div>
   );
 }

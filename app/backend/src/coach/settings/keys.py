@@ -20,10 +20,8 @@ from typing import Any
 from coach.storage.store import user_data_dir
 
 PROVIDERS = ("openai", "gemini", "anthropic", "openrouter", "asr_api")
-# Providers that can write the AI notes, in the order used when more than one key is saved.
-LLM_PROVIDERS = ("openai", "anthropic", "gemini", "openrouter")
-CODEX_CLI = "codex_cli"  # no key: the local Codex CLI with the user's ChatGPT sign-in
-LLM_CHOICES = (*LLM_PROVIDERS, CODEX_CLI)
+# Providers the user can pick for the text LLM (Slot G). Never ``asr_api``.
+LLM_PROVIDERS = ("gemini", "openai", "anthropic", "openrouter")
 SERVICE = "ai-presentation-coach"
 MASK_PREFIX = "****"
 
@@ -43,6 +41,35 @@ def _check(provider: str) -> str:
     if provider not in PROVIDERS:
         raise KeyStoreError(f"unknown provider (expected one of {', '.join(PROVIDERS)})")
     return provider
+
+
+def llm_provider_entries(config: dict[str, Any]) -> list[dict[str, Any]]:
+    """Selectable keyed providers in config order: id, label, recommended."""
+    section = ((config.get("llm") or {}).get("providers")) or {}
+    return [
+        {
+            "id": pid,
+            "label": str((section[pid] or {}).get("label", pid)),
+            "recommended": bool((section[pid] or {}).get("recommended", False)),
+        }
+        for pid in section
+        if pid in LLM_PROVIDERS
+    ]
+
+
+def provider_label(config: dict[str, Any], provider: str | None) -> str | None:
+    for entry in llm_provider_entries(config):
+        if entry["id"] == provider:
+            return str(entry["label"])
+    return None
+
+
+def default_provider(config: dict[str, Any]) -> str:
+    """The config default if it is a keyed provider, else the first keyed one."""
+    configured = str((config.get("llm") or {}).get("provider", ""))
+    configured = {"anthropic_api": "anthropic"}.get(configured, configured)
+    ids = [e["id"] for e in llm_provider_entries(config)]
+    return configured if configured in ids else (ids[0] if ids else LLM_PROVIDERS[0])
 
 
 def _keyring() -> Any | None:
@@ -147,26 +174,22 @@ class KeyStore:
     def ui_status(self) -> dict[str, Any]:
         return {
             "keys": {p: self.get_masked(p) for p in PROVIDERS},
-            "llm_provider": self.get_llm_provider(),
             "metrics_only": self.is_metrics_only(),
             "metrics_only_toggle": self.metrics_only_toggle(),
         }
 
-    # ------------------------------------------------- preferred AI provider
+    # ------------------------------------------------- selected provider
 
-    def get_llm_provider(self) -> str | None:
-        """The provider the user picked for the AI notes, or None when unset."""
+    def selected_provider(self) -> str | None:
+        """The text-LLM provider picked in Settings, or None when never picked."""
         value = self._read(self._settings_path).get("llm_provider")
-        return value if value in LLM_CHOICES else None
+        return value if value in LLM_PROVIDERS else None
 
-    def set_llm_provider(self, provider: str | None) -> None:
-        if provider is not None and provider not in LLM_CHOICES:
-            raise KeyStoreError(f"unknown AI provider (expected one of {', '.join(LLM_CHOICES)})")
+    def set_selected_provider(self, provider: str) -> None:
+        if provider not in LLM_PROVIDERS:
+            raise KeyStoreError(f"unknown provider (expected one of {', '.join(LLM_PROVIDERS)})")
         data = self._read(self._settings_path)
-        if provider is None:
-            data.pop("llm_provider", None)
-        else:
-            data["llm_provider"] = provider
+        data["llm_provider"] = provider
         self._write(self._settings_path, data)
 
     # ----------------------------------------------------- metrics-only

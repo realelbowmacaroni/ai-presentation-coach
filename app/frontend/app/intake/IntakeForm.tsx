@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { DragEvent, FormEvent } from "react";
-import { ApiError, submitIntake } from "../../lib/api";
+import type { ChangeEvent, DragEvent, FormEvent } from "react";
+import { ApiError, extractRubric, submitIntake } from "../../lib/api";
 import type { IntakeRequest, IntakeResponse, Setting } from "../../lib/api";
 import {
   VISUAL_AIDS,
@@ -10,18 +10,17 @@ import {
   inferTalkType,
   isMedia,
   isPdf,
-  parseStartOffset,
   profileIncludes,
 } from "./infer";
+import CriteriaEditor from "./CriteriaEditor";
 import type { VisualAids } from "./infer";
 import styles from "./intake.module.css";
 
-/** IntakeRequest plus the visual-aids choice, which lib/api.ts does not send yet. */
-export type IntakeSubmission = IntakeRequest & { visualAids?: VisualAids | null };
-
 export interface IntakeFormProps {
-  submit?: (req: IntakeSubmission) => Promise<IntakeResponse>;
+  submit?: (req: IntakeRequest) => Promise<IntakeResponse>;
   onDone?: (sessionId: string) => void;
+  /** Metrics-Only mode (no AI or filler services): the checklist is never drafted. */
+  metricsOnly?: boolean;
 }
 
 const SETTINGS: { value: Setting; label: string; hint: string }[] = [
@@ -41,7 +40,7 @@ export function plainError(err: unknown): string {
   return "Something went wrong while uploading. Nothing was analysed. Please try again.";
 }
 
-function defaultSubmit(req: IntakeSubmission): Promise<IntakeResponse> {
+function defaultSubmit(req: IntakeRequest): Promise<IntakeResponse> {
   return submitIntake(req);
 }
 
@@ -63,12 +62,15 @@ function FileIcon() {
   );
 }
 
-export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFormProps) {
+export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly = false }: IntakeFormProps) {
   const [video, setVideo] = useState<File | null>(null);
   const [pdf, setPdf] = useState<File | null>(null);
   const [aids, setAids] = useState<VisualAids | null>(null);
   const [setting, setSetting] = useState<Setting>("class");
-  const [startAt, setStartAt] = useState("");
+  const [goal, setGoal] = useState("");
+  const [approvedCriteria, setApprovedCriteria] = useState<string[] | null>(null);
+  const [reading, setReading] = useState(false);
+  const [rubricStatus, setRubricStatus] = useState("");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -76,6 +78,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const videoInput = useRef<HTMLInputElement | null>(null);
   const pdfInput = useRef<HTMLInputElement | null>(null);
+  const rubricInput = useRef<HTMLInputElement | null>(null);
 
   const talkType = inferTalkType(pdf);
 
@@ -99,6 +102,27 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
     setPdf(file);
   }
 
+  async function attachRubric(ev: ChangeEvent<HTMLInputElement>) {
+    const input = ev.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    setReading(true);
+    setRubricStatus("Reading the file…");
+    try {
+      const { text } = await extractRubric(file);
+      if (goal.trim() && !window.confirm("Replace the text in the goal box with the text from this file?")) {
+        setRubricStatus("Kept your current text.");
+      } else {
+        setGoal(text);
+        setRubricStatus("Rubric text added. You can edit it.");
+      }
+    } catch (err) {
+      setRubricStatus(err instanceof Error ? err.message : "The rubric file could not be read.");
+    } finally {
+      input.value = "";
+      setReading(false);
+    }
+  }
   function onDrop(ev: DragEvent) {
     ev.preventDefault();
     setDragging(false);
@@ -114,11 +138,6 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
       setError("Choose a video to upload first.");
       return;
     }
-    const offset = parseStartOffset(startAt);
-    if (offset === null) {
-      setError("Start time must be seconds (for example 45) or m:ss (for example 1:30), not negative.");
-      return;
-    }
     setBusy(true);
     setError(null);
     setProgress(5);
@@ -131,8 +150,10 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
         consent: true, // the consent screen precedes this page
         talkType,
         setting,
-        tStartOffsetS: offset || undefined,
-        visualAids: talkType === "voice_only" ? aids : null,
+        deliveryOverride: talkType === "voice_only" ? aids : null,
+        goal,
+        metricsOnly: metricsOnly || undefined,
+        approvedCriteria: metricsOnly ? null : approvedCriteria,
       });
       setProgress(100);
       onDone?.(res.session_id);
@@ -301,25 +322,44 @@ export default function IntakeForm({ submit = defaultSubmit, onDone }: IntakeFor
         </fieldset>
       )}
 
-      <section className={styles.step}>
-        <h2>
-          <label htmlFor="intake-start">Start analysing at</label> <small>Optional, seconds or m:ss</small>
-        </h2>
-        <input
-          id="intake-start"
-          className={styles.text}
-          type="text"
-          name="t_start_offset_s"
-          inputMode="decimal"
-          placeholder="e.g. 45 or 0:45"
-          aria-describedby="intake-start-hint"
-          value={startAt}
-          onChange={(e) => setStartAt(e.target.value)}
+      <div>
+        <label htmlFor="intake-goal">Goal or rubric (optional)</label>
+        <textarea
+          id="intake-goal"
+          name="goal"
+          rows={6}
+          className={styles.goalText}
+          value={goal}
+          onChange={(e) => setGoal(e.target.value)}
+          aria-describedby="intake-goal-hint"
         />
-        <p id="intake-start-hint" className={`muted ${styles.hint}`}>
-          Anything before this time (a warm-up, a countdown) is ignored.
+        <p id="intake-goal-hint" className="muted">
+          A goal, or paste or attach a rubric (.txt, .md or .pdf). A rubric file is read on this computer and is not kept.
         </p>
-      </section>
+        <div>
+          <input
+            ref={rubricInput}
+            id="intake-rubric-file"
+            className={styles.hiddenInput}
+            type="file"
+            aria-label="Attach a rubric file (optional)"
+            tabIndex={-1}
+            accept=".txt,.md,.pdf"
+            disabled={reading}
+            onChange={attachRubric}
+            aria-describedby="intake-rubric-status"
+          />
+          <button type="button" disabled={reading} onClick={() => rubricInput.current?.click()}>
+            <FileIcon />
+            Attach a rubric file (optional)
+          </button>
+        </div>
+        <p id="intake-rubric-status" role="status" aria-live="polite" className="muted">
+          {rubricStatus}
+        </p>
+      </div>
+
+      <CriteriaEditor goal={goal} metricsOnly={metricsOnly} onApprovedChange={setApprovedCriteria} />
 
       {busy && <progress className={styles.progress} aria-label="Upload progress" value={progress} max={100} />}
 

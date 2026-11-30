@@ -134,3 +134,20 @@ models:
         url: https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
         size: 7819105
         md5: 15318430ea3851670fe9914116a9cfad
+
+  - id: mediapipe-face-landmarker
+    slot: D
+    used_for: [B3]
+    description: MediaPipe Face Landmarker (float16) task bundle
+    source:
+      type: url
+      origin: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+    license: Apache-2.0
+    non_commercial: false
+    optional: false
+    target: "."
+    files:
+      - path: face_landmarker.task
+        url: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+        size: 3758596
+        md5: b0e7274907a1644404fef66b28dd6d85

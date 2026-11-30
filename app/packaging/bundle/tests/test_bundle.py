@@ -193,3 +193,30 @@ def test_dry_run_mentions_ffprobe(tmp_path, capsys):
     bundle.main(["--dry-run", "--out", str(tmp_path / "o"), "--cache-dir", str(tmp_path / "c")])
     text = capsys.readouterr().out
     assert "ffprobe.exe" in text
+
+
+def test_pip_commands_install_pinned_pywebview(tmp_path):
+    pins = bundle.load_pins()
+    ui = pins["launcher"]
+    assert all("==" in p for p in ui["packages"] + ui["build_from_source"])
+    cmds = bundle.pip_commands(pins, tmp_path / "w", tmp_path / "sp", tmp_path / "be")
+    flat = [" ".join(c) for c in cmds]
+    build = next(i for i, c in enumerate(flat) if "wheel" in cmds[flat.index(c)] and "proxy_tools==0.1.0" in c)
+    inst = next(i for i, c in enumerate(flat) if "pywebview==6.2.1" in c)
+    assert build < inst
+    assert "--only-binary=:all:" in cmds[inst] and "--find-links" in cmds[inst]
+    assert "--target" in cmds[inst] and "--no-compile" in cmds[inst]
+
+
+def test_locked_coach_install_is_local_wheel_only(monkeypatch, tmp_path):
+    (tmp_path / "requirements.lock").write_text("")
+    monkeypatch.setattr(bundle, "HERE", tmp_path)
+    pins = bundle.load_pins()
+    wheels = tmp_path / "w"
+    cmds = bundle.pip_commands(pins, wheels, tmp_path / "sp", tmp_path / "be")
+    lock_i = next(i for i, c in enumerate(cmds) if "-r" in c)
+    coach_i = next(i for i, c in enumerate(cmds) if "install" in c and c[-1] == "coach")
+    assert lock_i < coach_i
+    coach = cmds[coach_i]
+    assert "--no-index" in coach and "--no-deps" in coach
+    assert coach[coach.index("--find-links") + 1] == str(wheels)

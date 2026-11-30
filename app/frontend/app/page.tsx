@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { STATUS_HELP, TIER_HELP } from "../components/profile/ProfileCard";
 import styles from "./home.module.css";
 
 interface PastReport {
@@ -101,18 +102,24 @@ export default function Home() {
             {reports === null && <p className="muted">Loading…</p>}
             {reports !== null && reports.length === 0 && (
               <p className="muted">
-                No profiles yet. You get a timeline, measurements with their evidence labels, and
-                AI notes kept apart.
+                No profiles from this session yet. Profiles stay only until you close the app. You
+                get a timeline, measurements with their evidence labels, and AI notes kept apart.
               </p>
             )}
             {reports !== null && reports.length > 0 && (
-              <ul className={styles.reports}>
-                {reports.map((r) => (
-                  <li key={r.id}>
-                    <Link href={`/report/?session=${r.id}`}>{r.label}</Link>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className={styles.reports}>
+                  {reports.map((r) => (
+                    <li key={r.id}>
+                      <Link href={`/report/?session=${r.id}`}>{r.label}</Link>
+                    </li>
+                  ))}
+                </ul>
+                <p className={`muted ${styles.reportsNote}`}>
+                  These stay only until you close the app. To keep a copy, use Save as PDF or
+                  Download JSON on the report page.
+                </p>
+              </>
             )}
           </section>
 
@@ -125,7 +132,7 @@ export default function Home() {
               </li>
               <li>
                 <span>Recording</span>
-                <b>{privacy?.keepMedia ? "Kept until you delete it" : "Deleted after measuring"}</b>
+                <b>{privacy?.keepMedia ? "Kept on this computer" : "Deleted after measuring"}</b>
               </li>
               <li>
                 <span>Metrics-only mode</span>
@@ -145,6 +152,20 @@ export default function Home() {
           </section>
         </div>
       </div>
+
+      <section className={`${styles.card} ${styles.badges}`} aria-labelledby="badges-h">
+        <h2 id="badges-h">Badges in your report</h2>
+        <p>
+          Each measurement shows its research evidence tier (E1 to E4) and its local measurement
+          status. Every measurement in this version has status M2. Hover a badge for its meaning.
+        </p>
+        <ul className={styles.labels}>
+          {["E1", "E2", "E3", "E4"].map((tier) => (
+            <li key={tier}>{TIER_HELP[tier]}</li>
+          ))}
+          <li>{STATUS_HELP.M2}</li>
+        </ul>
+      </section>
 
       <p className={styles.reassure}>
         A practice profile describes what happened. There is no overall score.

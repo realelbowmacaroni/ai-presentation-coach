@@ -3,7 +3,6 @@ from pathlib import Path
 import pytest
 
 from coach.analyzers.slide_sync import EXCLUSION_KEY, AutoTimeSync
-from coach.analyzers.slides_pdf import TypedTimeSync
 from coach.config import load_config
 from coach.slots import SlideDeck, SlideMetric, SlotE2Sync, Transcript, Word
 
@@ -91,14 +90,6 @@ def test_empty_inputs_skip():
     ats = AutoTimeSync(CFG)
     assert ats.sync(deck(), Transcript("f", True, ())).spans == ()
     assert ats.sync(deck(TOPICS[:1]), talk([(0, 20, vocab(0))])).spans == ()
-
-
-def test_typed_times_win():
-    tr = talk([(0, 20, vocab(0)), (20, 45, vocab(1)), (45, 70, vocab(2))])
-    auto = AutoTimeSync(CFG).for_run([0.0, 10.0, 30.0], 70.0)
-    typed = TypedTimeSync([0.0, 10.0, 30.0], 70.0, CFG)
-    assert auto.sync(deck(), tr) == typed.sync(deck(), tr)
-    assert auto.last_result.mode == "typed"
 
 
 def test_drift_is_internal_only():

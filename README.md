@@ -2,13 +2,13 @@
 
 An honest, research-grounded speaking practice coach that turns a talk video into an **evidence-labeled practice profile — never a single overall grade** (`overall_score: null`). Built local-first with swappable model slots, transparent scientific caveats, and privacy by default.
 
-> **Status:** Architecture & Spec Review (`app/` is a placeholder pending sign-off — no application code built yet).
+> **Status:** Architecture & Spec Review. Phase 1 MVP code exists on the `dev-phase-1` branch (not yet on `main`) and is pre-release.
 
 ---
 
 ## How It Works (30-Second Overview)
 
-1. **One PDF, uploaded once (zero manual timestamps):** Drop a pre-recorded video plus an optional slide PDF (and optional 1-line goal or teacher rubric). That single PDF feeds both **Track A** (*your slides by themselves — clutter & contrast*) and optional **Track B** (*how you used those slides while talking — did you read them word-for-word?*, auto-synced to your voice). If slides appear in your video without a PDF upload, MVP skips slide grading cleanly and shows a gentle *"Have your slide PDF? Drop it for slide feedback"* hint.
+1. **One PDF, uploaded once (zero manual timestamps):** Drop a pre-recorded video plus an optional slide PDF (and an optional goal, or a pasted or attached rubric as .txt, .md or .pdf; a rubric file is read on this computer and never kept, and its text goes into an editable box). That single slide PDF is the only deck upload and feeds both **Track A** (*your slides by themselves — clutter & contrast*) and optional **Track B** (*how you used those slides while talking — did you read them word-for-word?*, auto-synced to your voice). If slides appear in your video without a PDF upload, MVP skips slide grading cleanly and shows a gentle *"Have your slide PDF? Drop it for slide feedback"* hint.
 2. **Auto Framing Gate (`Slot D`):** Before tracking gestures (`B1`), the app checks whether your upper body and wrists are visible. Full-body, podium, or greenscreen/cutout shots with visible hands run `B1` normally; cropped corner webcams (PiP), head-only crops, or screen-only voiceovers **auto-skip `B1`** and explain why in *"What We Did Not Assess"* instead of reporting fake `"0 gestures"`.
 3. **Honest `M2` MVP scope (no professional graders required):** MVP runs real-speaker smoke tests ([test-videos.md](docs/specs/test-videos.md)) and a quick DIY count check on short self-clips, shipping honestly labeled **`M2`** (*not formally validated by human raters yet*). Formal multi-rater validation (`V1–V5`, `M2 -> M1` promotion) is deferred to **Future / Thesis & Capstone**.
 4. **Privacy by default & zero vendor lock-in:** Raw video and audio auto-delete right after local feature extraction, a 1-click **Metrics-Only** mode disables all external API/LLM egress, and every ML/AI dependency sits behind an interchangeable slot contract (`Slot 0`–`Slot G`).
@@ -20,7 +20,7 @@ An honest, research-grounded speaking practice coach that turns a talk video int
 ```mermaid
 flowchart LR
     subgraph intake["1. Zero-Friction Intake"]
-        IN["Drop Video + Opt 1 PDF + Opt Goal / Rubric"]
+        IN["Drop Video + Opt 1 PDF + Opt Goal / Pasted or Attached Rubric"]
     end
 
     subgraph gate["2. Privacy & Routing Gate"]
@@ -86,7 +86,7 @@ flowchart LR
 | [docs/specs/test-videos.md](docs/specs/test-videos.md) | Real-speaker smoke-test video links covering stages, cutouts, PiP webcams, screen-only talks, and companion PDFs. |
 | [docs/collaboration/LOCKS.md](docs/collaboration/LOCKS.md) | GitHub Issues collab-lock protocol and `self-* → dev → main → Release` workflow. |
 | [docs/architecture/interactive-explorer.html](docs/architecture/interactive-explorer.html) | Minimal-maintenance static HTML snapshot *(the Markdown docs above are the single source of truth)*. |
-| [app/README.md](app/README.md) | Planned application workspace layout (`Status: Pending Architecture Sign-Off`). |
+| [app/README.md](app/README.md) | Application workspace layout (`Status: Phase 1 MVP code on dev-phase-1, pre-release`). |
 | [AGENTS.md](AGENTS.md) · [docs/status.md](docs/status.md) | Mandatory repository guardrails and current project status log. |
 
 ---
@@ -121,7 +121,7 @@ ai-presentation-coach/
 │       ├── blockers.md                        # Open blockers & MVP vs. Thesis decisions
 │       └── test-videos.md                     # Real-speaker smoke-test video batch (links only)
 └── app/
-    └── README.md                              # Placeholder — Status: Pending Architecture Sign-Off
+    └── README.md                              # Layout of app/ (Phase 1 MVP code on dev-phase-1, pre-release)
 ```
 
 ---

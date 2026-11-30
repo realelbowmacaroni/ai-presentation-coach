@@ -27,11 +27,19 @@ describe("ProfileCards", () => {
     expect(Object.keys(caveats).length).toBeGreaterThan(3);
   });
 
+  it("shows plain-language tier labels with the code kept", () => {
+    const { container } = render(<ProfileCards events={events} caveats={caveats} />);
+    const tiers = Array.from(container.querySelectorAll("abbr.badge:not([data-testid])")).map((a) => a.textContent ?? "");
+    expect(tiers.length).toBeGreaterThan(0);
+    for (const t of tiers) expect(t).toMatch(/ · E[1-4]$/);
+  });
+
   it("shows an M2 badge on every card", () => {
     const { container } = render(<ProfileCards events={events} caveats={caveats} durationS={216.72} />);
     const cards = container.querySelectorAll("article");
     expect(cards.length).toBeGreaterThanOrEqual(4);
     for (const card of Array.from(cards)) {
+      expect(within(card as HTMLElement).getByTestId("status-badge")).toHaveTextContent("Not yet checked against human raters");
       expect(within(card as HTMLElement).getByTestId("status-badge")).toHaveTextContent("M2");
     }
   });
@@ -39,9 +47,28 @@ describe("ProfileCards", () => {
   it("shows tier badges with tooltips and the section 3.7 closing line on every card", () => {
     const { container } = render(<ProfileCards events={events} caveats={caveats} />);
     for (const card of Array.from(container.querySelectorAll("article"))) {
-      expect(card.textContent).toContain("Whether it matters for your audience is your call.");
-      expect(card.querySelector("abbr[title^='E']")).not.toBeNull();
+      expect(card.textContent).toMatch(/is your call./);
+      const tier = card.querySelector("abbr.badge:not([data-testid])");
+      expect(tier).not.toBeNull();
+      expect(tier?.getAttribute("title") ?? "").toMatch(/\.$/);
+      expect(tier?.getAttribute("title") ?? "").not.toMatch(/correlational/i);
     }
+  });
+
+  it("shows the closing line once: not again when the caveat already ends with it", () => {
+    const own = "Context here. Whether it matters for your audience is your call.";
+    const e = [events.find((x) => x.metric === "S1")!];
+    const key = (e[0] as unknown as { caveat_key: string }).caveat_key;
+    const { container } = render(<ProfileCards events={e} caveats={{ [key]: own }} />);
+    expect(container.textContent?.match(/is your call/g)).toHaveLength(1);
+    const { container: c2 } = render(<ProfileCards events={e} caveats={{ [key]: "Context only." }} />);
+    expect(c2.textContent?.match(/is your call/g)).toHaveLength(1);
+  });
+
+  it("uses sub-headings when group labels are given, so headings do not repeat", () => {
+    render(<ProfileCards events={events} groupLabels={{ measured: "Measured on your slides", experimental: "Other" }} />);
+    expect(screen.getByRole("heading", { level: 3, name: "Measured on your slides" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Measured" })).toBeNull();
   });
 
   it("renders the API-supplied caveat text for each card", () => {

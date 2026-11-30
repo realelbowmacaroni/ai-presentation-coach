@@ -116,7 +116,8 @@ def test_encrypted_pdf_returns_skip(tmp_path):
     doc.close()
     res = analyze_pdf_static(out, CFG, HASH)
     assert res.skipped and res.events == []
-    assert "password" in res.reason
+    assert res.exclusion is not None and res.exclusion.key == "analyzer_failed"
+    assert "password" in res.exclusion.reason
 
 
 def test_events_are_m2_with_caveat_from_config_and_no_verdict_words(tmp_path):

@@ -12,6 +12,9 @@ export type MeasurementStatus = "M1" | "M2";
 export type Display = "measured" | "experimental";
 export type SessionState = "queued" | "running" | "done" | "error";
 
+/** Speech-only override for no-deck talks (Props / Demo / Mixed). */
+export type DeliveryOverride = "props" | "demo" | "mixed";
+
 export interface IntakeRequest {
   video: File;
   pdf?: File | null;
@@ -20,11 +23,32 @@ export interface IntakeRequest {
   metricsOnly?: boolean;
   talkType: TalkType;
   setting: Setting;
-  /** Comma-separated seconds or mm:ss, deck talks only. */
-  slideTimes?: string;
-  /** Analysis starts this many seconds into the recording (skips warm-up talk). */
-  tStartOffsetS?: number;
+  /** 1-click override offered when no deck is attached; speech only, zero visual grading. */
+  deliveryOverride?: DeliveryOverride | null;
+  /** Optional one-line goal or pasted rubric. Stored only; not graded or sent to a model yet. */
+  goal?: string | null;
+  /** Checklist the user explicitly approved. Omit (or pass null/empty) to send nothing. */
+  approvedCriteria?: string[] | null;
 }
+
+export interface CriteriaDraftAvailable {
+  available: true;
+  criteria: string[];
+  /** Label to show beside the list, as sent by the server. */
+  ai_tag: string;
+  prompt_version: string;
+}
+
+export interface CriteriaDraftUnavailable {
+  available: false;
+  reason: "metrics_only" | "no_key" | "provider_error" | "provider_off";
+  /** Plain-language explanation, as sent by the server. */
+  message: string;
+  criteria: [];
+  ai_tag: string;
+}
+
+export type CriteriaDraft = CriteriaDraftAvailable | CriteriaDraftUnavailable;
 
 export interface IntakeResponse {
   session_id: string;
@@ -92,6 +116,26 @@ export interface Report {
 export interface Settings {
   keep_media_default: boolean;
   metrics_only: boolean;
+  /** Selected keyed provider id. Optional on writes: omit to leave it unchanged. */
+  llm_provider?: string;
+}
+
+/** One selectable keyed provider, in server order. */
+export interface LlmProviderInfo {
+  id: string;
+  label: string;
+  recommended: boolean;
+  key_set: boolean;
+}
+
+/** GET /api/ai: plain-words copy about what the AI does, served from the config. */
+export interface AiInfo {
+  title: string;
+  lines: string[];
+  provider: string;
+  provider_label: string;
+  provider_line: string;
+  key_set: boolean;
 }
 
 export class ApiError extends Error {
@@ -139,11 +183,45 @@ export function submitIntake(req: IntakeRequest): Promise<IntakeResponse> {
   if (req.metricsOnly) form.set("metrics_only", "1");
   form.set("talk_type", req.talkType);
   form.set("setting", req.setting);
-  form.set("slide_times", req.slideTimes ?? "");
-  if (req.tStartOffsetS) form.set("t_start_offset_s", String(req.tStartOffsetS));
+  if (req.deliveryOverride) form.set("delivery_override", req.deliveryOverride);
+  const goal = req.goal?.trim();
+  if (goal) form.set("goal", goal);
+  if (req.approvedCriteria && req.approvedCriteria.length > 0) {
+    form.set("approved_criteria", JSON.stringify(req.approvedCriteria));
+  }
   return request<IntakeResponse>("/api/intake", { method: "POST", body: form });
 }
 
+/** Ask the server to draft a yes/no checklist from the goal. Callers must not use this in Metrics-Only mode. */
+export function draftCriteria(goal: string, metricsOnly: boolean): Promise<CriteriaDraft> {
+  return request<CriteriaDraft>("/api/criteria/draft", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ goal, metrics_only: metricsOnly }),
+  });
+}
+
+/**
+ * Read the text out of a rubric file (.txt, .md, .pdf). The server does this locally and keeps
+ * nothing. A rejected file throws an Error carrying the server's own message.
+ */
+export async function extractRubric(file: File): Promise<{ text: string; chars: number }> {
+  const form = new FormData();
+  form.set("file", file);
+  const res = await fetch(`${BASE}/api/criteria/extract`, { method: "POST", body: form });
+  if (!res.ok) {
+    let detail: unknown;
+    try {
+      detail = ((await res.json()) as { detail?: unknown }).detail;
+    } catch {
+      detail = undefined;
+    }
+    throw new Error(
+      typeof detail === "string" && detail ? detail : "The rubric file could not be read. Try another file or paste the text.",
+    );
+  }
+  return (await res.json()) as { text: string; chars: number };
+}
 export function getSessionStatus(sessionId: string): Promise<SessionStatus> {
   return request<SessionStatus>(`/api/session/${encodeURIComponent(sessionId)}/status`);
 }
@@ -155,6 +233,10 @@ export async function getReport(sessionId: string): Promise<Report> {
 
 export function getSettings(): Promise<Settings> {
   return request<Settings>("/api/settings");
+}
+
+export function getAiInfo(): Promise<AiInfo> {
+  return request<AiInfo>("/api/ai");
 }
 
 export function updateSettings(next: Settings): Promise<Settings> {

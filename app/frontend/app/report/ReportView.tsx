@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { ProfileCards } from "../../components/profile";
-import { STATUS_HELP, TIER_HELP } from "../../components/profile/ProfileCard";
+import { STATUS_LABEL, STATUS_PLAIN, TIER_LABEL, TIER_PLAIN } from "../../components/profile/ProfileCard";
 import { summarize } from "../../components/profile/summarize";
 import { Timeline, fmtTime } from "../../components/timeline";
 import { AI_TAG, inferDuration, manifestText } from "./payload";
@@ -16,8 +17,6 @@ export interface ReportViewProps {
   caveats?: Record<string, string>;
   /** Playable media for the session, if the video was kept. */
   mediaUrl?: string;
-  /** Deletes the session on the computer; the button shows only when given. */
-  onDelete?: () => Promise<void>;
 }
 
 const DECK_METRICS = ["D1", "D2", "D3", "D1b"];
@@ -44,8 +43,7 @@ function downloadJson(report: ReportPayload) {
   URL.revokeObjectURL(url);
 }
 
-export default function ReportView({ report, caveats, mediaUrl, onDelete }: ReportViewProps) {
-  const [deleteFailed, setDeleteFailed] = useState(false);
+export default function ReportView({ report, caveats, mediaUrl }: ReportViewProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [mediaOk, setMediaOk] = useState(!!mediaUrl);
   const [now, setNow] = useState<number | undefined>(undefined);
@@ -88,37 +86,32 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
           <button type="button" onClick={() => downloadJson(report)}>
             Download JSON
           </button>
-          {onDelete && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!window.confirm("Delete this session? The report and any kept video are removed from this computer."))
-                  return;
-                setDeleteFailed(false);
-                onDelete().catch(() => setDeleteFailed(true));
-              }}
-            >
-              Delete this session
-            </button>
-          )}
-          {deleteFailed && <p role="alert">The session could not be deleted.</p>}
         </div>
       </section>
 
-      <details className={styles.howTo}>
+      <details className={styles.howTo} data-testid="legend">
         <summary>How to read this profile</summary>
         <p>
           Each measurement carries two badges. The first (E1 to E4) says how strong the research behind it is; the
-          second (M1 to M3) says whether this tool&apos;s measurement has been checked locally.
+          second (M1 to M3) says whether this tool&apos;s measurement has been checked locally. Each card says what was
+          measured in your talk, then what research says about it, then leaves the decision to you.
         </p>
         <ul>
-          {Object.values(TIER_HELP).map((t) => (
-            <li key={t}>{t}</li>
+          {["E1", "E2", "E3", "E4"].map((k) => (
+            <li key={k}>
+              {TIER_LABEL[k]} ({k}): {TIER_PLAIN[k]}
+            </li>
           ))}
-          {Object.values(STATUS_HELP).map((t) => (
-            <li key={t}>{t}</li>
+          {["M1", "M2"].map((k) => (
+            <li key={k}>
+              {STATUS_LABEL[k]} ({k}): {STATUS_PLAIN[k]}
+            </li>
           ))}
           <li>{M3_HELP}</li>
+          <li>
+            Measured: a direct count or timing from your recording. Experimental: an early measurement that is less
+            settled; treat it as a rough description, not a finding.
+          </li>
         </ul>
       </details>
 
@@ -144,11 +137,11 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
                     <span className={styles.tileBadges}>
                       <abbr
                         className={`badge ${t.experimental ? "badge-experimental" : "badge-measured"}`}
-                        title={TIER_HELP[t.tier] ?? t.tier}
+                        title={TIER_PLAIN[t.tier] ?? t.tier}
                       >
                         {t.tier}
                       </abbr>
-                      <abbr className="badge" title={STATUS_HELP[t.status] ?? t.status}>
+                      <abbr className="badge" title={STATUS_PLAIN[t.status] ?? t.status}>
                         {t.status}
                       </abbr>
                     </span>
@@ -196,11 +189,16 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
         />
       </section>
 
-      <section id="track-a" aria-labelledby="track-a-h">
-        <h2 id="track-a-h">Track A: static deck</h2>
+      <section id="slides" aria-labelledby="slides-h">
+        <h2 id="slides-h">Slides</h2>
         {isDeck ? (
           hasDeckEvents ? (
-            <ProfileCards events={report.events} caveats={caveats} only={DECK_METRICS} />
+            <ProfileCards
+              events={report.events}
+              caveats={caveats}
+              only={DECK_METRICS}
+              groupLabels={{ measured: "Measured on your slides", experimental: "Experimental slide measurements" }}
+            />
           ) : (
             <p className="muted">No slide measurements were reported for this deck.</p>
           )
@@ -238,6 +236,12 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
           ))}
         </ul>
       </section>
+
+      <div className={styles.again} data-print-hide>
+        <Link href="/consent/" className="pill">
+          Upload another talk
+        </Link>
+      </div>
     </div>
   );
 }

@@ -221,6 +221,12 @@ def test_claude_cli_provider_and_config_alias():
     assert built.provider == "anthropic" and built.params["timeout_s"] == 9
 
 
+def test_from_config_without_provider_defaults_to_gemini_never_cli():
+    assert ByokLLM.from_config({}).provider == "gemini"
+    assert ByokLLM.from_config({"llm": {"model": "m"}}).provider == "gemini"
+    assert ByokLLM.from_config({"llm": {}}, KEY).provider != "claude_cli"
+
+
 def test_default_transport_not_used_when_mocked(monkeypatch):
     monkeypatch.setattr(llm_byok.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network"))
     llm, _ = make()
@@ -238,3 +244,91 @@ def test_observation_field_alias_is_accepted():
     payload, dropped = validate_output(raw, req)
     assert len(payload["observations"]) == 1 and not dropped
     assert payload["observations"][0]["text"].startswith("The talk ends")
+
+
+# ------------------------------------------------------------ criteria drafting
+
+from coach.analyzers.llm_byok import build_criteria_prompt, validate_criteria
+from coach.slots import CriteriaDraftRequest
+
+CREQ = CriteriaDraftRequest(goal="Open with a question. Close with a summary.", max_items=3, max_chars_per_item=40)
+
+
+def test_draft_criteria_metrics_only_never_calls_provider():
+    llm, rec = make(metrics_only=True)
+    with pytest.raises(MetricsOnlyError):
+        llm.draft_criteria(CREQ)
+    assert rec.calls == []
+    calls = []
+    cli = ByokLLM(
+        "claude_cli", "m", metrics_only=True, cli_runner=lambda *a: calls.append(a) or "{}"
+    )
+    with pytest.raises(MetricsOnlyError):
+        cli.draft_criteria(CREQ)
+    assert calls == []
+
+
+def test_validate_criteria_filters_and_caps():
+    raw = {
+        "criteria": [
+            "  Opens with a question  ",
+            "opens with a QUESTION",
+            "",
+            "   ",
+            5,
+            "Delivers a good opening",
+            "x" * 41,
+            "Aim for 150 wpm",
+            "Closes with a summary",
+            "States the topic",
+            "Names the audience",
+        ]
+    }
+    assert validate_criteria(raw, CREQ) == (
+        "Opens with a question",
+        "Closes with a summary",
+        "States the topic",
+    )
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [None, [], "x", {}, {"criteria": "a"}, {"criteria": []}, {"criteria": ["", "bad idea", 3]}],
+)
+def test_validate_criteria_rejects_wrong_shape_or_nothing_left(bad):
+    with pytest.raises(LLMOutputError):
+        validate_criteria(bad, CREQ)
+
+
+def test_draft_criteria_happy_path_via_cli_runner():
+    prompts = []
+
+    def runner(prompt, model, timeout):
+        prompts.append(prompt)
+        return json.dumps({"criteria": ["Opens with a question", "Opens with a question", "Ends with a summary"]})
+
+    llm = ByokLLM("claude_cli", "m-2", criteria_prompt_version="crit-0.1", cli_runner=runner)
+    draft = llm.draft_criteria(CREQ)
+    assert draft.criteria == ("Opens with a question", "Ends with a summary")
+    assert draft.model == "m-2" and draft.prompt_version == "crit-0.1"
+    assert draft.params["provider"] == "claude_cli" and draft.params["dropped"] == 1
+    assert len(draft.params["prompt_sha256"]) == 64
+    assert CREQ.goal in prompts[0] and "criteria" in prompts[0]
+    assert build_criteria_prompt(CREQ) == prompts[0]
+
+
+def test_draft_criteria_http_key_not_leaked_and_from_config_version():
+    llm, rec = make(text=json.dumps({"criteria": ["Opens with a question"]}))
+    assert llm.draft_criteria(CREQ).criteria == ("Opens with a question",)
+    _, headers, body, _ = rec.calls[0]
+    assert KEY in json.dumps(headers) and KEY not in json.dumps(body)
+    cfg = {"llm": {"provider": "claude_cli", "model": "m"}, "criteria": {"draft_prompt_version": "crit-9"}}
+    assert ByokLLM.from_config(cfg).criteria_prompt_version == "crit-9"
+    assert ByokLLM.from_config({}).criteria_prompt_version == ""
+
+
+def test_draft_criteria_bad_output_raises_without_prompt_in_error():
+    llm = ByokLLM("claude_cli", "m", cli_runner=lambda *a: "not json")
+    with pytest.raises(LLMOutputError) as ei:
+        llm.draft_criteria(CREQ)
+    assert CREQ.goal not in str(ei.value)

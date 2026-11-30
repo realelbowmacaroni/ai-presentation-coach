@@ -23,10 +23,10 @@ export const FALLBACK_COPY: ConsentCopy = {
   acknowledge: "I have consent from the person recorded.",
   egress:
     "Unless you choose Metrics only, the transcript and metric summaries are sent to an AI model to write observations.",
-  metricsOnlyLabel: "Metrics only (skip AI observations)",
-  metricsOnlyDetail: "Nothing is sent to any outside service. The report shows measurements only.",
+  metricsOnlyLabel: "Metrics only (no AI or filler services)",
+  metricsOnlyDetail: "One click turns off the AI and filler-detection services. The report shows measurements only. Note: the body-movement library (Google MediaPipe) sends Google usage statistics each time it runs, in every mode. This version cannot switch that off.",
   autoDelete:
-    "By default the video and PDF are deleted from this computer as soon as processing finishes. The report, transcript and measurements stay until you delete the session.",
+    "By default the video and PDF are deleted from this computer as soon as processing finishes. The report, transcript and measurements stay only until you close the app. To keep a copy, use Save as PDF or Download JSON on the report page.",
   bans: [
     "No face recognition or identification of people.",
     "No demographic or emotion inference.",

@@ -43,7 +43,7 @@ _CAVEAT_KEYS = {
     "B1": "gesture_descriptive",
     "D1": "slide_density",
     "D1a": "slide_density",
-    "D1b": "slide_density",
+    "D1b": "assertion_evidence",
     "D1c": "slide_density",
     "D2": "slide_reading",
     "G-CHK": "ai_label",

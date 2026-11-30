@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import shutil
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,9 +26,6 @@ from coach.gating import manifest as mf
 from coach.gating.firewall import project_for_ui
 from coach.schemas import AI_TAG, Event, Observation, SessionRecord, ShadowRating
 from coach.slots import (
-    AudioClip,
-    DemuxResult,
-    FrameRef,
     LandmarkTrack,
     LLMRequest,
     SlideDeck,
@@ -61,10 +57,12 @@ class Slots:
     pose: SlotDPose | None = None
     face: Any = None  # B3 head-orientation adapter (MediaPipe Face Landmarker)
     b2: dict[str, Any] | None = None  # Slot F provider settings for B2 (provider, model, key)
+    d1b_vlm: Any = None  # optional D1b SlideLayoutVLM; never called in Metrics-Only
     slides: SlotE1Slides | None = None
     sync: SlotE2Sync | None = None
     llm: SlotGLLM | None = None
-    llm_note: str | None = None  # why Slot G has no adapter (shown in "What we did not assess")
+    llm_reason: str | None = None  # why ``llm`` is None: metrics_only | provider_off | no_key | provider_error
+    llm_provider: str | None = None  # id of the provider chosen for Slot G (no key material)
 
 
 @dataclass
@@ -76,26 +74,8 @@ class PipelineInputs:
     keep_media: bool = False
     metrics_only: bool = False
     upload_dir: str | Path | None = None  # raw media inside this dir is auto-deleted
-    t_start_offset_s: float = 0.0  # analysis starts here; earlier audio/video is ignored
-    slide_times: list[float] | None = None  # typed slide start times, original timeline
-
-
-def trim_demux(demux: DemuxResult, offset_s: float) -> DemuxResult:
-    """Drop audio and frames before ``offset_s`` and shift the rest so t=0 is the start."""
-    if offset_s <= 0:
-        return demux
-    rate = demux.audio.sample_rate
-    start = min(len(demux.audio.samples), round(offset_s * rate))
-    audio = AudioClip(samples=demux.audio.samples[start:], sample_rate=rate)
-    frames = tuple(
-        FrameRef(t=f.t - offset_s, index=f.index) for f in demux.frames if f.t >= offset_s
-    )
-    return DemuxResult(
-        audio=audio,
-        frames=frames,
-        duration_s=max(0.0, demux.duration_s - offset_s),
-        frame_fps=demux.frame_fps,
-    )
+    delivery_override: str | None = None  # props | demo | mixed: speech only, no visual grading
+    criteria: tuple[str, ...] = ()  # user-approved yes/no criteria; the only goal text Slot G sees
 
 
 def _noop(stage: str, frac: float) -> None:
@@ -173,6 +153,16 @@ def overlap_events(spans: Iterable[Any], cfg: dict[str, Any], h: str) -> list[Ev
 
 # ------------------------------------------------------------------ orchestrator
 
+_PLAIN_REASONS = {
+    "ModelNotInstalledError": "a required model is not installed (run the model installer, then try again)",
+}
+
+
+def _plain_reason(exc: Exception) -> str:
+    """One plain sentence fragment for the manifest; never a path or exception text."""
+    return _PLAIN_REASONS.get(type(exc).__name__, "an unexpected error occurred while running it")
+
+
 
 def run_pipeline(
     run_id: str,
@@ -193,22 +183,35 @@ def run_pipeline(
     observations: list[Observation] = []
     media = [p for p in (inputs.media_path, inputs.pdf_path) if p]
 
-    def attempt(metric: str, fn: Callable[[], Any]) -> Any:
+    def attempt(metric: str, fn: Callable[[], Any], provider: str | None = None) -> Any:
         try:
             return fn()
         except Exception as exc:  # noqa: BLE001 - one analyzer must never abort the run
             log.warning("analyzer %s failed: %s", metric, type(exc).__name__)
-            exclusions.append(mf.Exclusion(mf.ANALYZER_FAILED, metric, type(exc).__name__))
+            reason = _plain_reason(exc)
+            # A shared step (e.g. the transcript behind S1/S2/S3) lists each metric it feeds.
+            for m in metric.split("/"):
+                exclusions.append(mf.Exclusion(mf.ANALYZER_FAILED, m, reason, provider))
             return None
 
     def unavailable(metric: str) -> None:
         exclusions.append(mf.Exclusion(mf.ANALYZER_FAILED, metric, "no adapter available"))
 
+    # Tier 2 plug-in toggles (config ``plugins``); a disabled plug-in is skipped and listed.
+    plugin_cfg = config.get("plugins") or {}
+
+    def plugin_on(metric: str) -> bool:
+        if bool(plugin_cfg.get(metric, True)):
+            return True
+        exclusions.append(mf.Exclusion(mf.PLUGIN_DISABLED, metric))
+        return False
+
+    on = {m: plugin_on(m) for m in ("S5", "D1b", "D2", "D3", "B2", "B3")}
+
     try:
         # -------- Slot 0 (fatal: nothing can run without media)
         progress("demux", 0.02)
         demux = slots.demuxer.demux(inputs.media_path)
-        demux = trim_demux(demux, inputs.t_start_offset_s)
         dur = float(demux.duration_s)
 
         # -------- Slot A+B transcript, then S1 / S2 / S3
@@ -252,41 +255,47 @@ def run_pipeline(
         # -------- S5 loudness & audibility (same demuxed audio as Slot C)
         from coach.analyzers import loudness
 
-        events += attempt("S5", lambda: loudness.loudness_events(demux.audio, config, cfg_hash)) or []
+        if on["S5"]:
+            events += (
+                attempt("S5", lambda: loudness.loudness_events(demux.audio, config, cfg_hash)) or []
+            )
 
-        # -------- Slot D framing gate + B1
-        progress("gesture", 0.6)
+        # -------- Slot D framing gate + B1 (skipped when the delivery override is set)
+        speech_only = inputs.delivery_override is not None
         framing_ok, skip_reason = True, None
         slide_spans: tuple[Any, ...] = ()
         has_video = bool(demux.frames)
-        if has_video and slots.pose is None:
-            unavailable("B1")
-        elif has_video:
-            track: LandmarkTrack | None = attempt("B1", lambda: slots.pose.track(demux.frames))
-            if track is not None:
-                framing_ok, skip_reason = track.framing_ok, track.skip_reason
-                if framing_ok:
-                    params = gesture.B1Params.from_config(config)
-                    events += (
-                        attempt("B1", lambda: gesture.build_events(track, params, version, cfg_hash))
-                        or []
-                    )
+        voice_only = inputs.talk_type == "voice_only"
+        has_pdf = bool(inputs.pdf_path)
+        if not speech_only:
+            progress("gesture", 0.6)
+            if has_video and slots.pose is None:
+                unavailable("B1")
+            elif has_video:
+                track: LandmarkTrack | None = attempt("B1", lambda: slots.pose.track(demux.frames))
+                if track is not None:
+                    framing_ok, skip_reason = track.framing_ok, track.skip_reason
+                    if framing_ok:
+                        params = gesture.B1Params.from_config(config)
+                        events += (
+                            attempt("B1", lambda: gesture.build_events(track, params, version, cfg_hash))
+                            or []
+                        )
 
         # -------- Slot F (B2): illustrative-gesture band on flagged clips; never in Metrics-Only
         b1_events = [e for e in events if e.metric == "B1"]
-        if has_video and framing_ok and b1_events and slots.b2 and not inputs.metrics_only:
+        if on["B2"] and has_video and framing_ok and b1_events and slots.b2 and not inputs.metrics_only:
             from coach.analyzers import illustrators
             from coach.slots import ClipRef
 
             def run_b2() -> list[Event]:
                 src = illustrators.VideoFrameSource(inputs.media_path)
-                off = inputs.t_start_offset_s
                 words = transcript.words if transcript is not None else ()
                 try:
                     clf = illustrators.IllustratorClassifier(
                         slots.b2["provider"],
                         slots.b2["model"],
-                        frame_source=lambda t, px: src(t + off, px),
+                        frame_source=lambda t, px: src(t, px),
                         passage_source=lambda a, b: illustrators.passage_for(words, ClipRef(a, b)),
                         api_key=slots.b2.get("key"),
                         consent=True,  # intake requires consent before any upload is processed
@@ -299,20 +308,21 @@ def run_pipeline(
             events += attempt("B2", run_b2) or []
 
         # -------- Slot D head orientation (B3): facing the camera, not gaze; no identity
-        if has_video and slots.face is not None:
+        if not on["B3"]:
+            pass
+        elif has_video and not speech_only and slots.face is not None:
             from coach.analyzers import facing
 
             samples = attempt("B3", lambda: slots.face.track(demux.frames))
             if samples is not None:
                 events += attempt("B3", lambda: facing.analyze_samples(samples, config, cfg_hash)) or []
-        elif has_video:
+        elif has_video and not speech_only:
             unavailable("B3")
 
-        # -------- Slots E1 / E2 slides
-        progress("slides", 0.75)
-        voice_only = inputs.talk_type == "voice_only"
-        has_pdf = bool(inputs.pdf_path)
-        if not voice_only and has_pdf:
+        # -------- Slots E1 / E2 slides (skipped when the delivery override is set)
+        if not speech_only:
+            progress("slides", 0.75)
+        if not speech_only and not voice_only and has_pdf:
             deck: SlideDeck | None = None
             if slots.slides is None:
                 unavailable("D1")
@@ -322,39 +332,46 @@ def run_pipeline(
                 events += attempt("D1", lambda: slide_events(deck, dur, config, cfg_hash)) or []
                 from coach.analyzers import assertion_evidence as ae
 
-                ae_res = attempt(
-                    "D1b", lambda: ae.analyze_assertion_evidence(inputs.pdf_path, config, cfg_hash)
-                )
-                if ae_res is not None:
-                    events += list(ae_res.events)
-                    if ae_res.exclusion is not None:
-                        exclusions.append(ae_res.exclusion)
-                if slots.sync is None:
-                    unavailable("D2")
+                d2_on, d3_on = on["D2"], on["D3"]
+                if on["D1b"]:
+                    vlm = None if inputs.metrics_only else slots.d1b_vlm  # Metrics-Only: no VLM call
+                    ae_res = attempt(
+                        "D1b",
+                        lambda: ae.analyze_assertion_evidence(
+                            inputs.pdf_path, config, cfg_hash, vlm=vlm
+                        ),
+                    )
+                    if ae_res is not None:
+                        events += list(ae_res.events)
+                        if ae_res.exclusion is not None:
+                            exclusions.append(ae_res.exclusion)
+                if not (d2_on or d3_on):
+                    pass  # both slide-sync plug-ins are off: no sync run
+                elif slots.sync is None:
+                    if d2_on:
+                        exclusions.append(mf.Exclusion(mf.D2_AUTO_SYNC_UNAVAILABLE, "D2"))
                 elif transcript is not None:
-                    times = [max(0.0, t - inputs.t_start_offset_s) for t in inputs.slide_times or ()]
                     syncer = slots.sync
-                    typed = hasattr(syncer, "for_run")
-                    if typed:
-                        syncer = syncer.for_run(times, dur)
-                    # Typed times win; otherwise an automatic syncer (Track B) estimates them.
-                    auto = hasattr(syncer, "last_result")
-                    if inputs.slide_times or not typed or auto:
-                        sync = attempt("D2", lambda: syncer.sync(deck, transcript))
-                        if sync is not None and sync.spans:
-                            slide_spans = sync.spans  # D4 drift stays inside the syncer
+                    if hasattr(syncer, "for_run"):
+                        syncer = syncer.for_run(dur)  # auto sync only (typed times were dropped)
+                    sync = attempt("D2", lambda: syncer.sync(deck, transcript))
+                    if sync is not None and sync.spans:
+                        slide_spans = sync.spans  # D4 drift stays inside the syncer
+                        if d2_on:
                             events += overlap_events(sync.spans, config, cfg_hash)
+                        if d3_on:
                             from coach.analyzers import slide_dwell
 
                             starts = [float(s.t_start) for s in sync.spans]
                             events += (
-                                attempt("D3", lambda: slide_dwell.dwell_events(starts, dur, config, cfg_hash))
+                                attempt(
+                                    "D3",
+                                    lambda: slide_dwell.dwell_events(starts, dur, config, cfg_hash),
+                                )
                                 or []
                             )
-                        elif auto and getattr(syncer.last_result, "exclusion_key", None):
-                            exclusions.append(mf.Exclusion(syncer.last_result.exclusion_key, "D2"))
-                    else:
-                        exclusions.append(mf.Exclusion(mf.NO_SLIDE_TIMES, "D2"))
+                    elif getattr(getattr(syncer, "last_result", None), "exclusion_key", None):
+                        exclusions.append(mf.Exclusion(syncer.last_result.exclusion_key, "D2"))
 
         # -------- gating (Axis 1 x Axis 2)
         progress("gating", 0.85)
@@ -374,19 +391,23 @@ def run_pipeline(
         metrics_only = inputs.metrics_only
         if metrics_only:
             pass
-        elif slots.llm is None and slots.llm_note:
-            exclusions.append(mf.Exclusion(mf.NO_LLM_KEY, "G", slots.llm_note))
         elif slots.llm is None:
-            unavailable("G")
+            label = _llm_label(slots, config)
+            key = mf.LLM_NO_KEY if slots.llm_reason == "no_key" else mf.ANALYZER_FAILED
+            reason = None if key == mf.LLM_NO_KEY else "no adapter available"
+            exclusions.append(mf.Exclusion(key, "G", reason, label))
         elif transcript is not None:
             progress("llm", 0.9)
             request = LLMRequest(
                 transcript=transcript.text,
                 metrics=_metrics_for_llm(events),
+                criteria=inputs.criteria,
                 slide_timeline=tuple(slide_spans),
                 duration_s=dur,
             )
-            result = attempt("G", lambda: slots.llm.run(request))
+            result = attempt(
+                "G", lambda: slots.llm.run(request), provider=_llm_label(slots, config)
+            )
             if result is not None:
                 observations, shadows = _parse_llm(result.payload)
 
@@ -412,6 +433,7 @@ def run_pipeline(
             has_video=has_video,
             has_pdf=has_pdf,
             voice_only=voice_only,
+            speech_only=speech_only,
             framing_ok=framing_ok,
             framing_skip_reason=skip_reason,
             metrics_only=metrics_only,
@@ -473,40 +495,85 @@ class _FaceFrames:
         return self.landmarker.track(picked, load_image=lambda f: load_rgb(self.frame_path(f)))
 
 
-def choose_llm(config: dict[str, Any], store: Any) -> tuple[str, str, str | None, str | None]:
-    """Pick the Slot G provider: ``(provider, model, key, note)``.
+def _llm_label(slots: Slots, config: dict[str, Any]) -> str:
+    """Provider label for manifest lines. Never contains key material."""
+    from coach.settings.keys import provider_label
 
-    Order: the provider the user chose in Settings (if it has a saved key, or is the
-    keyless Codex CLI), else any provider with a saved key, else the config default.
-    ``note`` says why no adapter can be built (shown in the report)."""
-    from coach.settings.keys import CODEX_CLI, LLM_PROVIDERS
+    pid = slots.llm_provider or getattr(slots.llm, "provider", None)
+    fallback = (((config.get("copy") or {}).get("ai")) or {}).get("provider_fallback", "")
+    return provider_label(config, pid) or str(fallback)
 
-    section = config.get("llm") or {}
-    default = str(section.get("provider", CODEX_CLI))
-    default = {"anthropic_api": "anthropic"}.get(default, default)
-    models = section.get("provider_models") or {}
 
-    def model_for(p: str) -> str:
-        fallback = str(section.get("model", "")) if p in ("openai", CODEX_CLI) else ""
-        return str(models.get(p) or fallback)
+_CLI_PROVIDERS = ("claude_cli", "codex_cli")
 
-    chosen = store.get_llm_provider()
-    saved = [p for p in LLM_PROVIDERS if store.get_secret(p)]
-    if chosen == CODEX_CLI or chosen in saved:
-        provider = chosen
-    elif saved:
-        provider = saved[0]
-    else:
-        provider = default
-    if provider == "none":
-        return provider, "", None, None
-    key = store.get_secret(provider) if provider in LLM_PROVIDERS else None
-    if provider in LLM_PROVIDERS and not key:
-        return provider, model_for(provider), None, f"no API key is saved for {provider}"
-    if provider == CODEX_CLI and shutil.which("codex") is None:
-        why = f"no API key is saved for {chosen}, and " if chosen else "no API key is saved, and "
-        return provider, model_for(provider), None, why + "the Codex CLI was not found on this PC"
-    return provider, model_for(provider), key, None
+
+def selected_provider(config: dict[str, Any], store: Any = None) -> str:
+    """Provider for Slot G: the Settings choice if there is one, else ``llm.provider``."""
+    chosen = None
+    with contextlib.suppress(Exception):
+        from coach.settings.keys import KeyStore
+
+        chosen = (store if store is not None else KeyStore()).selected_provider()
+    if chosen:
+        return str(chosen)
+    configured = str((config.get("llm") or {}).get("provider", "none"))
+    return {"anthropic_api": "anthropic"}.get(configured, configured)
+
+
+def resolve_llm(
+    config: dict[str, Any],
+    metrics_only: bool,
+    *,
+    store: Any = None,
+    transport: Any = None,
+) -> tuple[SlotGLLM | None, str | None]:
+    """Slot G adapter plus a reason code when there is none.
+
+    Reasons: ``metrics_only``, ``provider_off`` (provider none), ``no_key`` (no key saved
+    for the selected provider) and ``provider_error`` (the adapter could not be built).
+    Only the selected provider's key and default model are used: never a fallback to
+    another provider or to a local command-line tool.
+    """
+    if metrics_only:
+        return None, "metrics_only"
+    try:
+        from coach.analyzers.llm_byok import ByokLLM
+        from coach.settings.keys import LLM_PROVIDERS, KeyStore
+
+        store = store if store is not None else KeyStore()
+        section = config.get("llm") or {}
+        provider = selected_provider(config, store)
+        if provider == "none":
+            return None, "provider_off"
+        key = None
+        if provider in LLM_PROVIDERS:
+            key = store.get_secret(provider)
+            if not key:
+                return None, "no_key"
+        elif provider not in _CLI_PROVIDERS:
+            return None, "provider_error"
+        entry = (section.get("providers") or {}).get(provider) or {}
+        params = {k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section}
+        extra = {"transport": transport} if transport is not None else {}
+        llm = ByokLLM(
+            provider,
+            str(entry.get("model") or section.get("model") or ""),
+            key,
+            prompt_version=str(section.get("prompt_version", "")),
+            criteria_prompt_version=str(
+                (config.get("criteria") or {}).get("draft_prompt_version", "")
+            ),
+            params=params,
+            **extra,
+        )
+        return llm, None
+    except Exception:  # noqa: BLE001 - never surface provider or key details
+        return None, "provider_error"
+
+
+def build_llm(config: dict[str, Any], metrics_only: bool, store: Any = None) -> SlotGLLM | None:
+    """Slot G adapter or ``None`` (see ``resolve_llm`` for the reason)."""
+    return resolve_llm(config, metrics_only, store=store)[0]
 
 
 def default_slots(
@@ -540,43 +607,37 @@ def default_slots(
         face = MediaPipeFaceLandmarker(cfg=config)
         slots.face = _FaceFrames(face, demuxer.frame_path)
     with contextlib.suppress(Exception):
-        from coach.analyzers.slides_pdf import PdfSlides, TypedTimeSync
+        from coach.analyzers.slides_pdf import PdfSlides
 
         slots.slides = PdfSlides()
-        slots.sync = TypedTimeSync(None, 0.0, config)
         with contextlib.suppress(Exception):
             from coach.analyzers.slide_sync import AutoTimeSync
 
-            slots.sync = AutoTimeSync(config)  # typed times still win inside AutoTimeSync
-    if not metrics_only:  # Metrics-Only: no key is read, no adapter is built, no call is made
+            slots.sync = AutoTimeSync(config)  # automatic estimate; typed times were dropped
+    slots.llm, slots.llm_reason = resolve_llm(config, metrics_only, store=key_store)
+    slots.llm_provider = selected_provider(config, key_store)
+    if slots.llm is not None:  # resolve_llm is None in Metrics-Only: B2 never gets a slot there
         with contextlib.suppress(Exception):
-            from coach.analyzers.llm_byok import ByokLLM
-            from coach.settings.keys import KeyStore
+            from coach.analyzers import illustrators as _il
+            from coach.settings.keys import LLM_PROVIDERS, KeyStore
 
-            section = config.get("llm") or {}
-            provider, model, key, note = choose_llm(config, key_store or KeyStore())
-            if note:
-                slots.llm_note = note
-            if provider != "none" and not note:
-                params = {
-                    k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section
+            provider = str(slots.llm_provider)
+            if provider in _il.PROVIDERS:
+                section = config.get("llm") or {}
+                entry = (section.get("providers") or {}).get(provider) or {}
+                key = None
+                if provider in LLM_PROVIDERS:
+                    key = (key_store if key_store is not None else KeyStore()).get_secret(provider)
+                slots.b2 = {
+                    "provider": provider,
+                    "model": str(
+                        (config.get("B2") or {}).get("model")
+                        or entry.get("model")
+                        or section.get("model")
+                        or ""
+                    ),
+                    "key": key,
                 }
-                with contextlib.suppress(Exception):
-                    from coach.analyzers import illustrators as _il
-
-                    if provider in _il.PROVIDERS:
-                        slots.b2 = {
-                            "provider": provider,
-                            "model": str((config.get("B2") or {}).get("model") or model),
-                            "key": key,
-                        }
-                slots.llm = ByokLLM(
-                    provider,
-                    model,
-                    key,
-                    prompt_version=str(section.get("prompt_version", "")),
-                    params=params,
-                )
     return slots
 
 
@@ -591,8 +652,8 @@ def run(request: Any, progress: ProgressFn = _noop) -> dict[str, Any]:
         keep_media=request.keep_media,
         metrics_only=request.metrics_only,
         upload_dir=Path(request.video_path).parent,
-        t_start_offset_s=float(getattr(request, "t_start_offset_s", 0.0) or 0.0),
-        slide_times=list(request.slide_times) if getattr(request, "slide_times", None) else None,
+        delivery_override=getattr(request, "delivery_override", None),
+        criteria=tuple(getattr(request, "approved_criteria", ()) or ()),
     )
     slots = default_slots(config, request.metrics_only)
     return run_pipeline(request.session_id, inputs, slots, config, progress=progress)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -168,6 +169,40 @@ def test_openai_request_has_data_uri_images_and_labels_map():
     assert "sk-test-secret" not in json.dumps(parts)
     assert len(c.prompt_sha256) == 64
     assert "sk-test" not in repr(c)
+
+
+class GeminiTransport(Transport):
+    def __call__(self, url, headers, body, timeout):
+        reply = super().__call__(url, headers, body, timeout)["choices"][0]["message"]["content"]
+        return {"candidates": [{"content": {"parts": [{"text": reply}]}}]}
+
+
+def test_gemini_request_has_inline_jpeg_parts_and_key_in_header_only():
+    t = GeminiTransport(reply("illustrator"), reply("other"))
+    c, seen = make(t, provider="gemini", api_key="g-test-secret")
+    out = c.classify((ClipRef(0.0, 10.0), ClipRef(10.0, 20.0)))
+    assert [x.label for x in out] == ["illustrator", "other"]
+    url, headers, body, _ = t.calls[0]
+    assert url.startswith("https://generativelanguage.googleapis.com/")
+    assert "vision-model:generateContent" in url
+    assert headers["x-goog-api-key"] == "g-test-secret"
+    assert "g-test-secret" not in url and "g-test-secret" not in json.dumps(body)
+    parts = body["contents"][0]["parts"]
+    inline = [p["inline_data"] for p in parts if "inline_data" in p]
+    assert len(inline) == 3 and len(seen) == 6 and "text" in parts[0]
+    assert all(i["mime_type"] == "image/jpeg" for i in inline)
+    assert all(base64.b64decode(i["data"]) == JPEG for i in inline)
+    assert "g-test" not in repr(c)
+
+
+def test_gemini_needs_key_and_no_consent_sends_nothing():
+    t = GeminiTransport()
+    with pytest.raises(LLMError):
+        make(t, provider="gemini", api_key=None)[0].classify((ClipRef(0.0, 10.0),))
+    c, seen = make(t, provider="gemini", consent=False)
+    with pytest.raises(ConsentError):
+        c.classify((ClipRef(0.0, 10.0),))
+    assert t.calls == [] and seen == []
 
 
 def test_bad_output_and_transport_failure_become_unclear():

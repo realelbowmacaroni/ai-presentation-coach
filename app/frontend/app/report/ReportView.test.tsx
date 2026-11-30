@@ -36,6 +36,21 @@ describe("ReportView", () => {
     expect(screen.getByText(/three points/)).toBeInTheDocument();
     expect(screen.getByText(/hands were not reliably in the frame/)).toBeInTheDocument();
     expect(screen.getByText(/no overall score/i)).toBeInTheDocument();
+    const legend = screen.getByTestId("legend");
+    expect(legend).toHaveTextContent("How to read this profile");
+    for (const k of ["E1", "E2", "E3", "E4", "M2", "Experimental"]) expect(legend).toHaveTextContent(k);
+    for (const t of [
+      "Tested in controlled studies (E1)",
+      "Linked in studies, cause not proven (E2)",
+      "Based on a learning principle (E3)",
+      "Research is mixed or only describes it (E4)",
+      "Not yet checked against human raters (M2)",
+      "Measured: a direct count or timing",
+      "Experimental: an early measurement",
+    ])
+      expect(legend).toHaveTextContent(t);
+    expect(legend.textContent ?? "").not.toMatch(/\b(good|bad|poor)\b/i);
+    expect(legend.textContent ?? "").not.toMatch(/correlational/i);
   });
 
   it("labels a no-deck talk as No slides, not Voice-only", () => {
@@ -57,6 +72,22 @@ describe("ReportView", () => {
   });
 });
 
+describe("ReportView skip reasons", () => {
+  it("shows the no-key and provider-error lines in What we did not assess", () => {
+    const payload = {
+      ...raw,
+      what_we_did_not_assess: [
+        "llm_no_key",
+        "AI-written observations are not available for this run: the AI service could not be reached or declined the request.",
+      ],
+    };
+    render(<ReportView report={parsePayload(payload)} />);
+    const section = screen.getByRole("heading", { name: "What we did not assess" }).closest("section")!;
+    expect(section).toHaveTextContent("Llm no key");
+    expect(section).toHaveTextContent(/AI-written observations are not available for this run/);
+  });
+});
+
 describe("ReportView actions", () => {
   it("offers Save as PDF (print) and Download JSON", () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => {});
@@ -65,26 +96,6 @@ describe("ReportView actions", () => {
     expect(print).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Download JSON" })).toBeInTheDocument();
     print.mockRestore();
-  });
-});
-
-describe("ReportView delete", () => {
-  it("shows no delete button unless a handler is given", () => {
-    render(<ReportView report={parsePayload(raw)} />);
-    expect(screen.queryByRole("button", { name: "Delete this session" })).toBeNull();
-  });
-
-  it("deletes only after the user confirms", () => {
-    const onDelete = vi.fn().mockResolvedValue(undefined);
-    const confirm = vi.spyOn(window, "confirm");
-    render(<ReportView report={parsePayload(raw)} onDelete={onDelete} />);
-    confirm.mockReturnValueOnce(false);
-    screen.getByRole("button", { name: "Delete this session" }).click();
-    expect(onDelete).not.toHaveBeenCalled();
-    confirm.mockReturnValueOnce(true);
-    screen.getByRole("button", { name: "Delete this session" }).click();
-    expect(onDelete).toHaveBeenCalledOnce();
-    confirm.mockRestore();
   });
 });
 
@@ -126,8 +137,16 @@ describe("ReportView header and tiles", () => {
     render(<ReportView report={parsePayload(raw)} />);
     const how = screen.getByText("How to read this profile").closest("details")!;
     expect(how).not.toHaveAttribute("open");
-    for (const k of ["E1:", "E2:", "E3:", "E4:", "M1:", "M2:", "M3:"]) {
-      expect(within(how).getByText(new RegExp(`^${k}`))).toBeInTheDocument();
+    for (const k of ["E1", "E2", "E3", "E4", "M1", "M2"]) {
+      expect(within(how).getByText(new RegExp(`\\(${k}\\):`))).toBeInTheDocument();
     }
+    expect(within(how).getByText(/^M3:/)).toBeInTheDocument();
+  });
+
+  it("ends with an upload-another-talk link and a plain Slides heading", () => {
+    render(<ReportView report={parsePayload({ ...raw, talk_type: "deck" })} />);
+    expect(screen.getByRole("link", { name: /upload another talk/i })).toHaveAttribute("href", expect.stringMatching(/^\/consent/));
+    expect(screen.getByRole("heading", { level: 2, name: "Slides" })).toBeInTheDocument();
+    expect(screen.queryByText(/Track A/)).toBeNull();
   });
 });
