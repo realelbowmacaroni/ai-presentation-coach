@@ -60,7 +60,17 @@ storage:
 
 # Intake form limits.
 intake:
-  goal_max_chars: 2000
+  goal_max_chars: 8000
+  rubric_types: [".txt", ".md", ".pdf"]
+  rubric_max_bytes: 1000000
+  rubric_copy:
+    empty: "That file is empty. Choose a file with text in it, or paste your rubric into the box."
+    bad_type: "That file type is not supported. Use a .txt, .md or .pdf file, or paste your rubric into the box."
+    too_big: "That file is too large to read here. Choose a smaller file, or paste the text you need into the box."
+    pdf_unavailable: "Reading PDF files needs the full install of this app. You can paste the text into the box instead."
+    no_text: "No readable text was found in that file, for example a scanned PDF with no text layer. Paste the text into the box instead."
+    too_long: "The text in that file is longer than the limit for this box. Shorten it and try again."
+    unreadable: "That file could not be read. Try another file, or paste the text into the box."
 
 # HITL binary checklist (draft before upload; only approved items reach Slot G).
 criteria:
