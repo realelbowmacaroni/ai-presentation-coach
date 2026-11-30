@@ -4,6 +4,10 @@ import CriteriaEditor from "./CriteriaEditor";
 
 afterEach(() => vi.unstubAllGlobals());
 
+// Under a loaded parallel full-suite run the default 1000ms wait can expire before jsdom
+// finishes rendering. The component moves focus in a post-commit effect, so only the wait budget is at issue.
+const SLOW = { timeout: 5000 };
+
 function stubDraft(criteria: string[]) {
   vi.stubGlobal(
     "fetch",
@@ -20,7 +24,7 @@ async function drafted(criteria: string[], onApproved = vi.fn()) {
   stubDraft(criteria);
   render(<CriteriaEditor goal="A goal" metricsOnly={false} onApprovedChange={onApproved} />);
   fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
-  await screen.findByRole("button", { name: "Approve checklist" });
+  await screen.findByRole("button", { name: "Approve checklist" }, SLOW);
   return onApproved;
 }
 
@@ -39,16 +43,16 @@ describe("CriteriaEditor", () => {
   it("focuses the new row after Add item and a neighbour after delete", async () => {
     await drafted(["First", "Second"]);
     fireEvent.click(screen.getByRole("button", { name: "Add item" }));
-    await waitFor(() => expect(screen.getByLabelText("Checklist item 3")).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("Checklist item 3")).toHaveFocus(), SLOW);
     fireEvent.click(screen.getByRole("button", { name: "Delete checklist item 1" }));
-    await waitFor(() => expect(screen.getByLabelText("Checklist item 1")).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("Checklist item 1")).toHaveFocus(), SLOW);
     expect(screen.getByLabelText("Checklist item 1")).toHaveValue("Second");
   });
 
   it("moves focus to Add item after deleting the last row", async () => {
     await drafted(["Only"]);
     fireEvent.click(screen.getByRole("button", { name: "Delete checklist item 1" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Add item" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add item" })).toHaveFocus(), SLOW);
   });
 
   it("will not approve an empty list", async () => {
@@ -72,6 +76,6 @@ describe("CriteriaEditor", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 500 })));
     render(<CriteriaEditor goal="A goal" metricsOnly={false} onApprovedChange={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
-    expect(await screen.findByTestId("criteria-unavailable")).toHaveTextContent(/could not be drafted/);
+    expect(await screen.findByTestId("criteria-unavailable", {}, SLOW)).toHaveTextContent(/could not be drafted/);
   });
 });
