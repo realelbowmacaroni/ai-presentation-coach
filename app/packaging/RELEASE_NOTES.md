@@ -61,8 +61,8 @@ The list changes with your recording and settings, and it is always shown.
 The app does not ship with any cloud service credentials. You choose how much, if
 anything, leaves your computer.
 
-1. **Metrics-Only mode (zero third-party egress).** Turn it on in settings. The
-   app then makes no calls to external APIs or language models. You get the
+1. **Metrics-Only mode (no AI or filler services).** Turn it on in settings. The
+   app then makes no calls to AI or filler-detection services. You get the
    locally computed profile and nothing else. No account or key is needed.
 2. **Bring your own API key.** In settings, add a key for a text language-model
    provider of your choice. It is used only for the optional written summary, and
@@ -70,8 +70,7 @@ anything, leaves your computer.
    flagging API can also be added as an alternative. Your key stays on your
    machine and is never part of this repository.
 
-You can switch between the two at any time. Leaving the key blank keeps the app
-local.
+You can switch between the two at any time. Leaving the key blank keeps the AI service off.
 
 ## First run: AI model download
 
@@ -132,8 +131,8 @@ software, not proof that something is wrong, but treat it with care:
   removed automatically once local feature extraction finishes. Only the
   timestamped JSON events (and isolated shadow ratings used for internal checks,
   which are never shown) are kept.
-- **Local first.** Analysis runs on your computer. In Metrics-Only mode nothing
-  is sent to any third party.
+- **Local first.** Analysis runs on your computer. In Metrics-Only mode no AI or
+  filler-detection service is used; see the MediaPipe note under Known limits.
 - **Things the tool does not do, by design:** face recognition, identity
   tracking, demographic inference, emotion inference, opaque text-style scores,
   or cross-user leaderboards.
@@ -146,6 +145,10 @@ software, not proof that something is wrong, but treat it with care:
 - Some recording setups (for example a small corner webcam, a screen-only
   voiceover, or a whiteboard talk) cause body or slide analysis to be skipped.
   This is reported under "What We Did Not Assess".
+- **Google MediaPipe usage statistics.** The body-movement step uses Google
+  MediaPipe 1.2.3, which sends Google usage statistics (for example which feature
+  ran, the operating system and the Python version) each time it runs, including
+  in Metrics-Only mode. This version cannot switch it off.
 
 ## Where to read more
 
