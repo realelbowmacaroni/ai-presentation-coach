@@ -106,8 +106,11 @@ def draft(request: Request, body: DraftBody) -> dict[str, Any]:
         result = llm.draft_criteria(CriteriaDraftRequest(goal, max_items, max_chars))
         criteria = _clean(result.criteria, max_items, max_chars)
         version = result.prompt_version
-    except Exception:  # noqa: BLE001  never echo provider details
-        return _unavailable(cfg, "provider_error", label)
+    except Exception as exc:  # noqa: BLE001  never echo provider details
+        from coach.analyzers.llm_byok import classify_error
+
+        reason = classify_error(exc)
+        return _unavailable(cfg, reason if reason in cfg["unavailable_copy"] else "provider_error", label)
     return {
         "available": True,
         "criteria": criteria,
