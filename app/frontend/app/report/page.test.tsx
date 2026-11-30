@@ -9,7 +9,13 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("../../lib/api", () => ({ getSessionStatus: (...a: unknown[]) => getSessionStatus(...a) }));
 vi.mock("./payload", () => ({ loadReport: (...a: unknown[]) => loadReport(...a) }));
-vi.mock("./ReportView", () => ({ default: () => <p>REPORT RENDERED</p> }));
+const reportViewProps = vi.fn();
+vi.mock("./ReportView", () => ({
+  default: (props: unknown) => {
+    reportViewProps(props);
+    return <p>REPORT RENDERED</p>;
+  },
+}));
 
 import ReportPage from "./page";
 
@@ -45,6 +51,16 @@ describe("report page polling", () => {
     await tick(3000);
     expect(loadReport).toHaveBeenCalledWith("s1");
     expect(screen.getByText("REPORT RENDERED")).toBeInTheDocument();
+  });
+
+  it("passes the report caveats to ReportView", async () => {
+    getSessionStatus.mockResolvedValue({ status: "done", progress: 1, stage: "done", error: null });
+    loadReport.mockResolvedValue({ caveats: { wpm_no_target: "Context." } });
+    render(<ReportPage />);
+    await tick(0);
+    expect(reportViewProps).toHaveBeenCalledWith(
+      expect.objectContaining({ caveats: { wpm_no_target: "Context." } }),
+    );
   });
 
   it("shows the server error text in an alert", async () => {

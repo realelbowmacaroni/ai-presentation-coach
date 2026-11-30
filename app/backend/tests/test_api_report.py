@@ -60,6 +60,25 @@ def test_report_strips_shadow_and_m3():
     assert client(record()).get("/api/session/s1/json").json() == body
 
 
+def test_report_includes_caveat_texts_from_config():
+    from coach.config import load_config
+
+    texts = load_config()[0]["caveats"]
+    events = [
+        {**EV, "id": "a", "metric": "S1", "caveat_key": "wpm_no_target"},
+        {**EV, "id": "b", "metric": "S2"},  # key resolved from the metric
+        {**EV, "id": "c", "metric": "S3", "measurement_status": "M3", "caveat_key": "filler_experimental"},
+    ]
+    body = client(record(events=events)).get("/api/session/s1/json").json()
+    assert body["overall_score"] is None
+    assert body["caveats"] == {
+        "pause_descriptive": texts["pause_descriptive"],
+        "wpm_no_target": texts["wpm_no_target"],
+    }
+    assert "filler_experimental" not in body["caveats"]  # M3 event was projected away
+    assert client(record(events=events)).get("/api/report/s1").json()["caveats"] == body["caveats"]
+
+
 def test_report_not_ready_missing_and_bad_shape():
     assert client(None, status="running").get("/api/report/s1").status_code == 409
     assert client(record()).get("/api/report/zzz").status_code == 404
