@@ -138,6 +138,12 @@ llm:
   timeout_s: 240
   max_tokens: 4000
   temperature: 0
+  # Timed transcript sent to the model (one line per phrase, each starting with its start time in
+  # seconds) and the checks on every observation's quote.
+  transcript_line_words: 12      # a new line after this many words ...
+  transcript_pause_s: 1.0        # ... or at a pause of at least this many seconds between words
+  quote_time_tolerance_s: 5.0    # drop (time_mismatch) if the cited time is further than this from where the quote occurs
+  quote_min_words: 3             # drop (quote_too_short) quotes with fewer words than this
 
 storage:
   keep_media_default: false      # media is deleted after processing unless the user opts in
