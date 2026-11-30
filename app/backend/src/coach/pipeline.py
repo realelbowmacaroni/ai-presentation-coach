@@ -73,7 +73,7 @@ class PipelineInputs:
     metrics_only: bool = False
     upload_dir: str | Path | None = None  # raw media inside this dir is auto-deleted
     t_start_offset_s: float = 0.0  # analysis starts here; earlier audio/video is ignored
-    slide_times: list[float] | None = None  # typed slide start times, original timeline
+    delivery_override: str | None = None  # props | demo | mixed: speech only, no visual grading
 
 
 def trim_demux(demux: DemuxResult, offset_s: float) -> DemuxResult:
@@ -245,29 +245,32 @@ def run_pipeline(
                 or []
             )
 
-        # -------- Slot D framing gate + B1
-        progress("gesture", 0.6)
+        # -------- Slot D framing gate + B1 (skipped when the delivery override is set)
+        speech_only = inputs.delivery_override is not None
         framing_ok, skip_reason = True, None
         slide_spans: tuple[Any, ...] = ()
         has_video = bool(demux.frames)
-        if has_video and slots.pose is None:
-            unavailable("B1")
-        elif has_video:
-            track: LandmarkTrack | None = attempt("B1", lambda: slots.pose.track(demux.frames))
-            if track is not None:
-                framing_ok, skip_reason = track.framing_ok, track.skip_reason
-                if framing_ok:
-                    params = gesture.B1Params.from_config(config)
-                    events += (
-                        attempt("B1", lambda: gesture.build_events(track, params, version, cfg_hash))
-                        or []
-                    )
-
-        # -------- Slots E1 / E2 slides
-        progress("slides", 0.75)
         voice_only = inputs.talk_type == "voice_only"
         has_pdf = bool(inputs.pdf_path)
-        if not voice_only and has_pdf:
+        if not speech_only:
+            progress("gesture", 0.6)
+            if has_video and slots.pose is None:
+                unavailable("B1")
+            elif has_video:
+                track: LandmarkTrack | None = attempt("B1", lambda: slots.pose.track(demux.frames))
+                if track is not None:
+                    framing_ok, skip_reason = track.framing_ok, track.skip_reason
+                    if framing_ok:
+                        params = gesture.B1Params.from_config(config)
+                        events += (
+                            attempt("B1", lambda: gesture.build_events(track, params, version, cfg_hash))
+                            or []
+                        )
+
+        # -------- Slots E1 / E2 slides (skipped when the delivery override is set)
+        if not speech_only:
+            progress("slides", 0.75)
+        if not speech_only and not voice_only and has_pdf:
             deck: SlideDeck | None = None
             if slots.slides is None:
                 unavailable("D1")
@@ -276,20 +279,12 @@ def run_pipeline(
             if deck is not None:
                 events += attempt("D1", lambda: slide_events(deck, dur, config, cfg_hash)) or []
                 if slots.sync is None:
-                    unavailable("D2")
+                    exclusions.append(mf.Exclusion(mf.D2_AUTO_SYNC_UNAVAILABLE, "D2"))
                 elif transcript is not None:
-                    times = [max(0.0, t - inputs.t_start_offset_s) for t in inputs.slide_times or ()]
-                    syncer = slots.sync
-                    typed = hasattr(syncer, "for_run")
-                    if typed:
-                        syncer = syncer.for_run(times, dur)
-                    if inputs.slide_times or not typed:
-                        sync = attempt("D2", lambda: syncer.sync(deck, transcript))
-                        if sync is not None:
-                            slide_spans = sync.spans
-                            events += overlap_events(sync.spans, config, cfg_hash)
-                    else:
-                        exclusions.append(mf.Exclusion(mf.NO_SLIDE_TIMES, "D2"))
+                    sync = attempt("D2", lambda: slots.sync.sync(deck, transcript))
+                    if sync is not None:
+                        slide_spans = sync.spans
+                        events += overlap_events(sync.spans, config, cfg_hash)
 
         # -------- gating (Axis 1 x Axis 2)
         progress("gating", 0.85)
@@ -345,6 +340,7 @@ def run_pipeline(
             has_video=has_video,
             has_pdf=has_pdf,
             voice_only=voice_only,
+            speech_only=speech_only,
             framing_ok=framing_ok,
             framing_skip_reason=skip_reason,
             metrics_only=metrics_only,
@@ -412,10 +408,9 @@ def default_slots(config: dict[str, Any], metrics_only: bool) -> Slots:
         landmarker = gesture.MediaPipeLandmarker(cfg=config)
         slots.pose = FramePose(landmarker, demuxer.frame_path, config)
     with contextlib.suppress(Exception):
-        from coach.analyzers.slides_pdf import PdfSlides, TypedTimeSync
+        from coach.analyzers.slides_pdf import PdfSlides
 
-        slots.slides = PdfSlides()
-        slots.sync = TypedTimeSync(None, 0.0, config)
+        slots.slides = PdfSlides()  # slots.sync stays None until an automatic syncer exists
     if not metrics_only:
         with contextlib.suppress(Exception):
             from coach.analyzers.llm_byok import ByokLLM
@@ -454,7 +449,7 @@ def run(request: Any, progress: ProgressFn = _noop) -> dict[str, Any]:
         metrics_only=request.metrics_only,
         upload_dir=Path(request.video_path).parent,
         t_start_offset_s=float(getattr(request, "t_start_offset_s", 0.0) or 0.0),
-        slide_times=list(request.slide_times) if getattr(request, "slide_times", None) else None,
+        delivery_override=getattr(request, "delivery_override", None),
     )
     slots = default_slots(config, request.metrics_only)
     return run_pipeline(request.session_id, inputs, slots, config, progress=progress)
