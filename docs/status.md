@@ -1,7 +1,7 @@
-owner: maintainer
-state: handed-off
-task: Phase 1 split into bite-sized lock issues (#9-#50, #52) under trackers #2-#6; branch protection hardened; wave 0 contracts (#10-#14) ready to claim
-updated: 2026-11-30T18:48:02+08:00
+owner: director-pc (owner present)
+state: working
+task: work the `## TODO` queue below, top to bottom, until it is empty (MVP unblock on `dev-phase-1` -> owner E2E -> v0.1.0-mvp)
+updated: 2026-11-30T19:08:18+08:00
 session: public-redacted
 resume-after: none
 active-worktree: none
@@ -22,6 +22,18 @@ active-worktree: none
 - OR-11 (2026-11-29, governance): Harden branch protection (ruleset blocking force-push/deletion on `main` and `dev` for everyone; `dev` PR-required with 0 approvals; conversation resolution on both) and document no-force-push + collab-lock rules for agents — done
 
 ## TODO
+
+### MVP queue on `dev-phase-1` (director-pc, owner present, 2026-11-30)
+Priority: blocked -> E2E -> release. Release goes `dev-phase-1` -> `main` (owner decision 2026-11-30). Phase 2 issues #129-#134 are out of scope.
+- [ ] Housekeeping: close #108, #109 (fixes #117/#116 are on `dev-phase-1`) and #153 (rule landed in #154/#155). Done when closed with evidence comments.
+- [ ] #200 + #189 backend (integrator #9): Gemini default BYOK provider (`gemini-3.8-flash`, stable + free tier per the Gemini pricing/models pages, confirmed by the owner's Test key), provider choice saved, `build_llm` uses only the chosen provider's key, visible skip reason, Test-key route. Done when mocked tests cover present/absent/Metrics-Only and works/invalid/network, merged.
+- [ ] #189 + #200 frontend: provider picker, Test key button, "what the AI does" copy on Settings/Consent/Upload, skip reason on report and checklist box. Done when merged with frontend checks green.
+- [ ] #178 rubric: multi-line text, `.txt/.md/.pdf` attachment extracted in memory, no new deps, spec docs in the same PR. Done when merged.
+- [ ] #203 bundle: one OpenCV distribution, `app/packaging/bundle/requirements.lock` committed. Done when merged and an offline bundle rebuild runs.
+- [ ] #110 videos (owner approved 3a/5a/6a, backups 3b/5b/6b): windows picked with Slot D, rows in `docs/specs/test-videos.md`, clips deleted. Done when merged and #110 closed.
+- [ ] Pre-E2E: offline bundle + installer rebuilt from the merged tip; director smoke (Metrics-Only, deck talk, Props override).
+- [ ] needs owner: E2E with the owner's Gemini key; #164 audit and #165 time check (owner-only).
+- [ ] needs owner: release — PR `dev-phase-1` -> `main`, #52 install/uninstall ticks, release notes, `gh release create v0.1.0-mvp`.
 
 ### Completed Setup
 - [x] Initial clean documentation bootstrap on `main` (`c38a133`, `656cdc6`)
@@ -69,3 +81,4 @@ Trackers (never claim): `#2` Backend core · `#3` Models & analyzers · `#4` Web
 - 2026-11-30T17:59:49+08:00 — Lane `director-pc` run on `dev-phase-1` (#110 follow-up): posted on #110 a shortlist of replacement public videos for archetypes 3 (standing board lecture), 5 (screen-only voiceover) and 6 (voiceover + digital board). Each was checked through YouTube oEmbed, and nothing was downloaded. The download, Slot D window scan and `docs/specs/test-videos.md` rows wait for the owner's approval on #110. No code changes.
 - 2026-11-30T18:30:49+08:00 — Lane `director-laptop` run on `dev-phase-1` (after the usage reset): merged status PR #190; #195 (#186: a one-window pace card drops the slowest/fastest comparison and says the talk was too short to compare parts of it; "1 window" / "N windows" on the pace and pitch cards; new `summarize.test.ts`); #201 (#185: root cause was a stale `CriteriaEditor` focus-effect run that took the new focus request before the row existed and dropped it; the effect now waits for the element; a first attempt that only lengthened test waits still failed on the director rerun and was sent back). Closed #185 and #186 by hand. Checks rerun before each merge: frontend typecheck, lint and build clean, `Tests 98 passed (98)`, 10 straight full runs for #185; CI green. Not checked: the new pace wording in the desktop window. Left for the owner: #189 (BYOK provider choice and AI-use copy), #178 (rubric attachments), #169 decision (assigned to another contributor), status PR #147 (conflicting, superseded by #190). Hold on `main` and the release unchanged.
 - 2026-11-30T18:48:02+08:00 — Lane `director-laptop` (owner present): owner locked `dev-phase-1` to themself. New ruleset `lock-dev-phase-1-updates` (update rule, bypass = repo admin role), so niko-machine can no longer push or merge there and every `dev-phase-1` merge is the owner's in-person admin merge. New label `dev-phase-1-owner` on the lane issues, all assigned to the owner; #169, #170 and #189 taken back from niko-machine, whose fixes went into `dev` (#196, #197, #198) and are not used. Rebuilt from scratch on `dev-phase-1`: PR #204 (#169: per the owner, consent copy says reports last only until the app closes and points to Save as PDF / Download JSON; `thresholds.yaml` and `docs/specs/consent-copy.md` updated) and PR #205 (#170 items 1, 2, 3, 6: plurals, "No slides" label and manifest line, HEAD on media, consent checkbox names). Filed #203 (one OpenCV + `requirements.lock`, as the bundle README asks); #170 item 5 (optional PyTorch) not taken, because the spec doesn't cover it. Checks rerun by the director: #204 frontend 99 passed, backend 349 passed; #205 frontend 102 passed, backend 351 passed; lint, typecheck, build and ruff clean; CI green on both; no conflict between them. Waiting on the owner: in-person merge of #202, #204, #205; #189 decision; #178.
+- 2026-11-30T19:08:18+08:00 — Lane `director-pc` (owner present) claimed the `dev-phase-1` MVP queue above. Owner decisions: #110 shortlist 3a/5a/6a approved; release from `dev-phase-1` to `main`; #178 built before the E2E. Gemini default model `gemini-3.8-flash` taken from the Gemini models and pricing pages (stable, free tier), to be confirmed by the owner's Test key.
