@@ -43,11 +43,15 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
   const hasList = aiTag !== null;
 
   useEffect(() => {
+    // This effect runs after every commit, including a still-pending commit from before the click that
+    // set pendingFocus (React flushes earlier passive effects before rendering the next update). Only
+    // consume the request once its element exists, otherwise that stale run would drop it.
     const target = pendingFocus.current;
     if (!target) return;
+    const el = target.kind === "row" ? inputs.current.get(target.id) : addButton.current;
+    if (!el) return;
     pendingFocus.current = null;
-    if (target.kind === "row") inputs.current.get(target.id)?.focus();
-    else addButton.current?.focus();
+    el.focus();
   });
 
   function newRow(text: string): Row {
