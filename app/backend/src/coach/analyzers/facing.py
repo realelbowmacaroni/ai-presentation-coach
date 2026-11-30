@@ -36,6 +36,12 @@ FALLBACKS: dict[str, float] = {
     "pitch_tolerance_deg": 20.0,
     # Landmark fallback only: nose-tip position between eye line and chin when facing forward.
     "neutral_pitch_ratio": 0.45,
+    # Head-crop retry (small faces, e.g. a webcam inset). Used only after a full-frame miss.
+    "head_crop_enabled": 1.0,
+    "head_crop_margin": 2.4,
+    "head_crop_min_px": 48.0,
+    "head_crop_target_px": 256.0,
+    "head_min_visibility": 0.5,
 }
 
 
@@ -46,6 +52,11 @@ class B3Params:
     yaw_tolerance_deg: float
     pitch_tolerance_deg: float
     neutral_pitch_ratio: float
+    head_crop_enabled: float = FALLBACKS["head_crop_enabled"]
+    head_crop_margin: float = FALLBACKS["head_crop_margin"]
+    head_crop_min_px: float = FALLBACKS["head_crop_min_px"]
+    head_crop_target_px: float = FALLBACKS["head_crop_target_px"]
+    head_min_visibility: float = FALLBACKS["head_min_visibility"]
 
     @classmethod
     def from_config(cls, cfg: dict[str, Any] | None) -> B3Params:
@@ -61,6 +72,11 @@ class B3Params:
             yaw_tolerance_deg=get("yaw_tolerance_deg"),
             pitch_tolerance_deg=get("pitch_tolerance_deg"),
             neutral_pitch_ratio=get("neutral_pitch_ratio"),
+            head_crop_enabled=get("head_crop_enabled"),
+            head_crop_margin=get("head_crop_margin"),
+            head_crop_min_px=get("head_crop_min_px"),
+            head_crop_target_px=get("head_crop_target_px"),
+            head_min_visibility=get("head_min_visibility"),
         )
 
 
@@ -120,6 +136,49 @@ def angles_from_landmarks(
     ratio = (nose[1] - mid[1]) / face_h
     pitch = math.degrees(math.asin(max(-1.0, min(1.0, (ratio - neutral_pitch_ratio) * 2))))
     return yaw, pitch
+
+
+def head_crop_box(
+    points: dict[str, tuple[float, float, float]],
+    width: int,
+    height: int,
+    params: B3Params,
+) -> tuple[int, int, int, int] | None:
+    """Square crop (x0, y0, x1, y1, pixels) around the head from pose landmarks.
+
+    ``points`` maps names (nose, left_eye, right_eye, left_ear, right_ear, left_shoulder,
+    right_shoulder) to normalised (x, y, visibility). Head size comes from the ear and eye
+    spacing, or the shoulder width when those are unreliable. Returns None when no head
+    point is visible enough. Pure and deterministic; the box is clipped to the image.
+    """
+
+    def px(name: str) -> tuple[float, float] | None:
+        p = points.get(name)
+        if p is None or p[2] < params.head_min_visibility:
+            return None
+        return p[0] * width, p[1] * height
+
+    head = [q for q in (px(n) for n in ("nose", "left_eye", "right_eye", "left_ear", "right_ear")) if q]
+    if not head:
+        return None
+    cx = sum(q[0] for q in head) / len(head)
+    cy = sum(q[1] for q in head) / len(head)
+    sizes: list[float] = []
+    for a, b, k in (("left_ear", "right_ear", 1.0), ("left_eye", "right_eye", 2.2)):
+        pa, pb = px(a), px(b)
+        if pa and pb:
+            sizes.append(math.dist(pa, pb) * k)
+    sa, sb = px("left_shoulder"), px("right_shoulder")
+    if sa and sb:
+        sizes.append(math.dist(sa, sb) * 0.55)
+    if not sizes:
+        return None
+    side = max(max(sizes) * params.head_crop_margin, params.head_crop_min_px)
+    side = min(side, float(min(width, height)))
+    x0 = int(round(min(max(cx - side / 2, 0.0), width - side)))
+    y0 = int(round(min(max(cy - side / 2, 0.0), height - side)))
+    s = round(side)
+    return x0, y0, x0 + s, y0 + s
 
 
 def is_facing(sample: HeadSample, params: B3Params) -> bool:
@@ -231,6 +290,104 @@ def _angles_from_result(res: Any, params: B3Params) -> tuple[float, float] | Non
     )
 
 
+_POSE_IDX = {
+    "nose": 0,
+    "left_eye": 2,
+    "right_eye": 5,
+    "left_ear": 7,
+    "right_ear": 8,
+    "left_shoulder": 11,
+    "right_shoulder": 12,
+}
+
+
+class _HeadCropRetry:
+    """Second pass for frames where the full-frame face pass found nothing.
+
+    Finds the head with the pose landmarker (same model B1 uses), crops and upscales it,
+    then runs the face landmarker on the crop. Yaw and pitch do not depend on scale or
+    offset, so no mapping back to full-frame coordinates is needed. Models load lazily on
+    the first miss and only run on missed frames.
+    """
+
+    def __init__(self, owner: MediaPipeFaceLandmarker) -> None:
+        self.owner = owner
+        self._pose: Any = None
+        self._face: Any = None
+
+    def _load(self) -> None:
+        from mediapipe.tasks import python as mpp
+        from mediapipe.tasks.python import vision
+
+        from coach.analyzers.gesture import POSE_MODEL
+
+        d = Path(self.owner.models_dir)
+        if not (d / POSE_MODEL).is_file():
+            raise FileNotFoundError(f"landmark model file missing: {POSE_MODEL}")
+        self._pose = vision.PoseLandmarker.create_from_options(
+            vision.PoseLandmarkerOptions(
+                base_options=mpp.BaseOptions(model_asset_path=str(d / POSE_MODEL)),
+                running_mode=vision.RunningMode.IMAGE,
+                num_poses=1,
+            )
+        )
+        self._face = vision.FaceLandmarker.create_from_options(
+            vision.FaceLandmarkerOptions(
+                base_options=mpp.BaseOptions(model_asset_path=str(d / FACE_MODEL)),
+                running_mode=vision.RunningMode.IMAGE,
+                num_faces=1,
+                output_facial_transformation_matrixes=True,
+            )
+        )
+
+    def angles(self, rgb: Any) -> tuple[float, float] | None:
+        import cv2
+        import mediapipe as mp
+        import numpy as np
+
+        params = self.owner.params
+        if self._pose is None:
+            try:
+                self._load()
+            except Exception:  # noqa: BLE001
+                self._pose = False  # models unavailable: skip the retry for the rest of the run
+        if not self._pose:
+            return None
+        h, w = rgb.shape[:2]
+        res = self._pose.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb))
+        if not res.pose_landmarks:
+            return None
+        pl = res.pose_landmarks[0]
+        pts = {
+            k: (
+                float(pl[i].x),
+                float(pl[i].y),
+                float(getattr(pl[i], "visibility", None) if getattr(pl[i], "visibility", None) is not None else 1.0),
+            )
+            for k, i in _POSE_IDX.items()
+        }
+        box = head_crop_box(pts, w, h, params)
+        if box is None:
+            return None
+        x0, y0, x1, y1 = box
+        crop = rgb[y0:y1, x0:x1]
+        side = x1 - x0
+        if side <= 0:
+            return None
+        scale = params.head_crop_target_px / side
+        if scale > 1.0:
+            n = round(side * scale)
+            crop = cv2.resize(crop, (n, n), interpolation=cv2.INTER_CUBIC)
+        crop = np.ascontiguousarray(crop)
+        out = self._face.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=crop))
+        return _angles_from_result(out, params)
+
+    def close(self) -> None:
+        for m in (self._pose, self._face):
+            if m:
+                m.close()
+
+
 class MediaPipeFaceLandmarker:
     """Face Landmarker wrapper. Needs the optional ``vision`` extra and the model file."""
 
@@ -258,15 +415,20 @@ class MediaPipeFaceLandmarker:
         )
         landmarker = vision.FaceLandmarker.create_from_options(options)
         out: list[HeadSample] = []
+        retry = _HeadCropRetry(self) if self.params.head_crop_enabled else None
         try:
             for t, rgb in images:
                 img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
                 angles = _angles_from_result(
                     landmarker.detect_for_video(img, int(t * 1000)), self.params
                 )
+                if angles is None and retry is not None:
+                    angles = retry.angles(rgb)
                 out.append(HeadSample(t) if angles is None else HeadSample(t, angles[0], angles[1]))
         finally:
             landmarker.close()
+            if retry is not None:
+                retry.close()
         return out
 
     def extract_video(self, video_path: str, sample_fps: float | None = None) -> list[HeadSample]:

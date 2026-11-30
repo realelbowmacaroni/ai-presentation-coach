@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -157,3 +158,108 @@ def test_real_model_on_local_clip():
     summary = events[0].value
     print(f"B3 facing_share={summary['facing_share']} no_face_share={summary['no_face_share']}")
     assert 0.0 <= summary["no_face_share"] <= 1.0
+
+
+# ---------------------------------------------------------------- head-crop retry
+
+
+def _pt(x: float, y: float, v: float = 1.0) -> tuple[float, float, float]:
+    return (x, y, v)
+
+
+SMALL_HEAD = {
+    "nose": _pt(0.85, 0.80),
+    "left_eye": _pt(0.855, 0.79),
+    "right_eye": _pt(0.845, 0.79),
+    "left_ear": _pt(0.865, 0.795),
+    "right_ear": _pt(0.835, 0.795),
+    "left_shoulder": _pt(0.88, 0.9),
+    "right_shoulder": _pt(0.82, 0.9),
+}
+
+
+def test_head_crop_box_is_square_centered_and_inside_frame():
+    box = facing.head_crop_box(SMALL_HEAD, 1280, 720, PARAMS)
+    assert box is not None
+    x0, y0, x1, y1 = box
+    assert x1 - x0 == y1 - y0 > 0
+    assert 0 <= x0 and x1 <= 1280 and 0 <= y0 and y1 <= 720
+    cx = (x0 + x1) / 2
+    assert abs(cx - 0.85 * 1280) < 15
+    assert x1 - x0 >= PARAMS.head_crop_min_px
+
+
+def test_head_crop_box_clips_at_image_edge():
+    pts = {k: _pt(0.999, 0.01) for k in ("nose", "left_eye", "right_eye")}
+    pts["left_ear"], pts["right_ear"] = _pt(0.99, 0.01), _pt(1.0, 0.01)
+    x0, y0, x1, y1 = facing.head_crop_box(pts, 1000, 500, PARAMS)
+    assert x1 <= 1000 and y0 == 0 and x1 - x0 == y1 - y0
+
+
+def test_head_crop_box_ignores_low_visibility_and_needs_a_head_point():
+    assert facing.head_crop_box({"nose": _pt(0.5, 0.5, 0.1)}, 640, 480, PARAMS) is None
+    only_shoulders = {k: v for k, v in SMALL_HEAD.items() if "shoulder" in k}
+    assert facing.head_crop_box(only_shoulders, 640, 480, PARAMS) is None
+    nose_only = {"nose": _pt(0.5, 0.5)}
+    assert facing.head_crop_box(nose_only, 640, 480, PARAMS) is None  # no size cue
+
+
+def test_head_crop_params_come_from_config():
+    p = B3Params.from_config(load_config()[0])
+    assert p.head_crop_enabled and p.head_crop_margin > 1 and p.head_crop_target_px > 0
+
+
+class _Lm:
+    def __init__(self, x, y):
+        self.x, self.y, self.visibility = x, y, 1.0
+
+
+class _FakePose:
+    def __init__(self, found: bool):
+        self.found = found
+
+    def detect(self, _img):
+        r = SimpleNamespace(pose_landmarks=[])
+        if self.found:
+            lms = [_Lm(0.5, 0.5)] * 33
+            for name, i in facing._POSE_IDX.items():
+                lms[i] = _Lm(*SMALL_HEAD[name][:2])
+            r.pose_landmarks = [lms]
+        return r
+
+
+class _FakeFace:
+    def __init__(self):
+        self.shapes: list[tuple[int, ...]] = []
+
+    def detect(self, img):
+        self.shapes.append(img.numpy_view().shape)
+
+        return SimpleNamespace(
+            face_landmarks=[object()], facial_transformation_matrixes=[rot(10, 5)]
+        )
+
+
+def _retry(pose_found: bool):
+    pytest.importorskip("mediapipe")
+    pytest.importorskip("cv2")
+    import numpy as np
+
+    owner = type("O", (), {"params": PARAMS, "models_dir": "."})()
+    r = facing._HeadCropRetry(owner)
+    r._pose, r._face = _FakePose(pose_found), _FakeFace()
+    return r, np.zeros((720, 1280, 3), dtype=np.uint8)
+
+
+def test_retry_upscales_crop_and_returns_angles():
+    r, frame = _retry(True)
+    angles = r.angles(frame)
+    assert angles == pytest.approx((10.0, 5.0), abs=1e-6)
+    h, w = r._face.shapes[0][:2]
+    assert h == w == int(PARAMS.head_crop_target_px)
+
+
+def test_retry_skips_face_pass_when_no_pose():
+    r, frame = _retry(False)
+    assert r.angles(frame) is None
+    assert r._face.shapes == []

@@ -76,6 +76,11 @@ B3:
   yaw_tolerance_deg: 25          # head turned within this counts as facing the camera
   pitch_tolerance_deg: 20
   neutral_pitch_ratio: 0.45      # only used when the transformation matrix is unavailable
+  head_crop_enabled: 1           # retry on a head crop when the full-frame pass finds no face
+  head_crop_margin: 2.4          # crop side = head size (ear/eye/shoulder spacing) x this
+  head_crop_min_px: 48           # smallest crop side, in source pixels
+  head_crop_target_px: 256       # crops smaller than this are upscaled to it
+  head_min_visibility: 0.5       # pose landmark visibility needed to use a point
 
 B2:
   max_segments: 6                # most-active 10 s clips sent for labelling
