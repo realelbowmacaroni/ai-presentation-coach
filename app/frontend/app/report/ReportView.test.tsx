@@ -38,6 +38,12 @@ describe("ReportView", () => {
     expect(screen.getByText(/no overall score/i)).toBeInTheDocument();
   });
 
+  it("labels a no-deck talk as No slides, not Voice-only", () => {
+    render(<ReportView report={parsePayload(raw)} />);
+    expect(screen.getByText("No slides")).toBeInTheDocument();
+    expect(screen.queryByText("Voice-only")).toBeNull();
+  });
+
   it("never renders shadow ratings or M3 events", () => {
     const { container } = render(<ReportView report={parsePayload(raw)} />);
     const html = container.innerHTML.toLowerCase();
@@ -59,5 +65,25 @@ describe("ReportView actions", () => {
     expect(print).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Download JSON" })).toBeInTheDocument();
     print.mockRestore();
+  });
+});
+
+describe("ReportView delete", () => {
+  it("shows no delete button unless a handler is given", () => {
+    render(<ReportView report={parsePayload(raw)} />);
+    expect(screen.queryByRole("button", { name: "Delete this session" })).toBeNull();
+  });
+
+  it("deletes only after the user confirms", () => {
+    const onDelete = vi.fn().mockResolvedValue(undefined);
+    const confirm = vi.spyOn(window, "confirm");
+    render(<ReportView report={parsePayload(raw)} onDelete={onDelete} />);
+    confirm.mockReturnValueOnce(false);
+    screen.getByRole("button", { name: "Delete this session" }).click();
+    expect(onDelete).not.toHaveBeenCalled();
+    confirm.mockReturnValueOnce(true);
+    screen.getByRole("button", { name: "Delete this session" }).click();
+    expect(onDelete).toHaveBeenCalledOnce();
+    confirm.mockRestore();
   });
 });

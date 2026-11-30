@@ -87,8 +87,8 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
     const parts = Object.entries(by).map(([w, n]) => `${w}: ${n}`).join(", ");
     const rate = min ? ` (${round(evs.length / min, 2)} per minute)` : "";
     return {
-      headline: `${evs.length} filler words${min ? `, ${round(evs.length / min, 2)} per minute` : ""}`,
-      text: `${evs.length} filler words were counted${rate}. By word, ${parts}.`,
+      headline: `${evs.length} filler ${evs.length === 1 ? "word" : "words"}${min ? `, ${round(evs.length / min, 2)} per minute` : ""}`,
+      text: `${evs.length} filler ${evs.length === 1 ? "word was" : "words were"} counted${rate}. By word, ${parts}.`,
     };
   }
   if (metric === "B1") {

@@ -50,6 +50,7 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
           <input
             type="checkbox"
             name="metrics_only"
+            aria-label={copy.metricsOnlyLabel}
             checked={metricsOnly}
             onChange={(e) => setMetricsOnly(e.target.checked)}
           />
@@ -76,6 +77,7 @@ export default function ConsentForm({ copy, save = (c) => postConsent(c), onDone
         <input
           type="checkbox"
           name="acknowledge"
+          aria-label={copy.acknowledge}
           checked={acknowledged}
           onChange={(e) => setAcknowledged(e.target.checked)}
         />
