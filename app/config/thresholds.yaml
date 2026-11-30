@@ -16,8 +16,9 @@ fillers:
   lexicon: [um, uh, erm, er, ah, hmm, mm, uhm, umm, uhh]
 
 framing_gate:
-  min_wrist_visibility: 0.5      # share of sampled frames with both wrists visible
-  min_person_detected: 0.8       # share of sampled frames with a person detected
+  min_wrist_visibility: 0.6      # share of upper-body frames with both wrists visible (edited footage: cutaways do not count against it)
+  min_person_detected: 0.5       # share of ALL sampled frames with both shoulders in frame (keeps zero-body and corner-webcam clips out)
+  min_usable_frames: 50          # absolute floor of frames with both wrists usable (10 s at B1.sample_fps 5)
   min_sample_frames: 25
   wrist_landmark_visibility: 0.5        # per-landmark visibility floor for a wrist
   upper_body_landmark_visibility: 0.5   # same floor for the shoulders
