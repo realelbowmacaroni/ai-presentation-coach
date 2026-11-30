@@ -62,6 +62,14 @@ storage:
 intake:
   goal_max_chars: 2000
 
+# HITL binary checklist (draft before upload; only approved items reach Slot G).
+criteria:
+  max_items: 10
+  max_chars_per_item: 200
+  draft_prompt_version: "crit-0.1"
+  ai_tag: "AI-assisted, unvalidated"
+  unavailable_copy: "The checklist needs the optional AI service, which is off or not set up. Your goal is still saved, and nothing was sent."
+
 presets:
   Class:
     description: "A class presentation."

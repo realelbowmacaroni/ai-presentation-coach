@@ -1,5 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -231,3 +232,89 @@ def test_deck_without_sync_slot_lists_d2_auto_sync_unavailable(upload):
 def test_deck_with_sync_slot_yields_d2(upload):
     out = run_pipeline("r1", inputs(upload), full_slots(), CFG)
     assert "D2" in {e["metric"] for e in out["events"]}
+
+
+class RecordingLLM(fakes.FakeLLM):
+    def __init__(self):
+        self.requests = []
+
+    def run(self, request):
+        self.requests.append(request)
+        return super().run(request)
+
+
+def _job(upload, **kw):
+    return SimpleNamespace(
+        session_id="r1",
+        video_path=Path(upload / "video.mp4"),
+        pdf_path=Path(upload / "deck.pdf"),
+        talk_type="deck",
+        setting="class",
+        keep_media=False,
+        **{"metrics_only": False, **kw},
+    )
+
+
+def test_run_forwards_approved_criteria_only_to_slot_g(upload, monkeypatch):
+    llm = RecordingLLM()
+    monkeypatch.setattr(pipeline, "default_slots", lambda cfg, mo: full_slots(llm=llm))
+    seen = {}
+    real = pipeline.run_pipeline
+
+    def spy(run_id, inp, slots, config, **kw):
+        seen["criteria"] = inp.criteria
+        return real(run_id, inp, slots, config, store=EventStore(upload.parent / "t.db"), **kw)
+
+    monkeypatch.setattr(pipeline, "run_pipeline", spy)
+    pipeline.run(_job(upload, approved_criteria=("Opens with a question",)))
+    assert seen["criteria"] == ("Opens with a question",)
+    assert [r.criteria for r in llm.requests] == [("Opens with a question",)]
+
+
+def test_goal_without_approved_criteria_sends_no_criteria(upload, tmp_path):
+    llm = RecordingLLM()
+    inp = inputs(upload)
+    assert inp.criteria == ()
+    with EventStore(tmp_path / "t.db") as store:
+        run_pipeline("r1", inp, full_slots(llm=llm), CFG, store=store)
+    assert len(llm.requests) == 1 and llm.requests[0].criteria == ()
+
+
+def test_run_defaults_criteria_to_empty_when_request_lacks_field(upload, monkeypatch):
+    seen = {}
+
+    def spy(run_id, inp, slots, config, **kw):
+        seen["criteria"] = inp.criteria
+        return {}
+
+    monkeypatch.setattr(pipeline, "default_slots", lambda cfg, mo: full_slots())
+    monkeypatch.setattr(pipeline, "run_pipeline", spy)
+    pipeline.run(_job(upload, metrics_only=True))
+    assert seen["criteria"] == ()
+
+
+def test_metrics_only_never_calls_slot_g_even_with_criteria(upload, tmp_path):
+    llm = RecordingLLM()
+    with EventStore(tmp_path / "t.db") as store:
+        run_pipeline(
+            "r1",
+            inputs(upload, metrics_only=True, criteria=("Opens with a question",)),
+            full_slots(llm=llm),
+            CFG,
+            store=store,
+        )
+    assert llm.requests == []
+
+
+def test_build_llm_none_in_metrics_only_and_provider_none():
+    assert pipeline.build_llm({"llm": {"provider": "claude_cli"}}, True) is None
+    assert pipeline.build_llm({"llm": {"provider": "none"}}, False) is None
+    assert pipeline.build_llm({"llm": {"provider": "none"}}, True) is None
+
+
+def test_build_llm_builds_adapter_with_criteria_version():
+    llm = pipeline.build_llm(
+        {"llm": {"provider": "claude_cli", "model": "m"}, "criteria": {"draft_prompt_version": "crit-7"}},
+        False,
+    )
+    assert llm is not None and llm.criteria_prompt_version == "crit-7"

@@ -34,7 +34,7 @@ from coach.schemas import (
     Observation,
     ShadowRating,
 )
-from coach.slots import LLMRequest, LLMResult
+from coach.slots import CriteriaDraft, CriteriaDraftRequest, LLMRequest, LLMResult
 
 PROVIDERS = ("anthropic", "openai", "gemini", "openrouter", "claude_cli", "codex_cli")
 # Reasoning-family OpenAI models accept only the default temperature.
@@ -131,6 +131,20 @@ SLIDE TIMELINE:
 """
 
 
+def build_criteria_prompt(request: CriteriaDraftRequest) -> str:
+    return f"""You turn a speaker's goal or rubric into a short checklist of yes/no criteria that the speaker will edit and approve before anything is evaluated. You are NOT evaluating a talk.
+
+RULES (strict):
+- Each criterion is ONE atomic, checkable yes/no statement about what the speaker did, for example "Opens with a question". Derive it only from the goal text below; do not add topics it does not mention.
+- No scores, ratings, numbers used as targets, or pass/fail wording. Never use the words good, bad, poor, excellent, terrible, weak, ideal, optimal or grade.
+- At most {request.max_items} criteria, each at most {request.max_chars_per_item} characters.
+- Return ONLY a JSON object of the form {{"criteria": ["...", "..."]}}. No markdown.
+
+GOAL:
+{request.goal}
+"""
+
+
 # --------------------------------------------------------------- validation
 
 
@@ -215,6 +229,29 @@ def validate_output(raw: dict[str, Any], request: LLMRequest) -> tuple[dict[str,
         "checklist": checklist,
     }
     return payload, dropped
+
+
+def validate_criteria(obj: Any, request: CriteriaDraftRequest) -> tuple[str, ...]:
+    """Keep only clean, unique, in-limit criteria. Raises LLMOutputError if none survive."""
+    if not isinstance(obj, dict) or not isinstance(obj.get("criteria"), list):
+        raise LLMOutputError("criteria output must be an object with a criteria array")
+    kept: list[str] = []
+    seen: set[str] = set()
+    for item in obj["criteria"]:
+        if not isinstance(item, str):
+            continue
+        text = item.strip()
+        if not text or len(text) > request.max_chars_per_item or BANNED_RE.search(text):
+            continue
+        folded = text.casefold()
+        if folded in seen:
+            continue
+        seen.add(folded)
+        kept.append(text)
+    kept = kept[: request.max_items]
+    if not kept:
+        raise LLMOutputError("no usable criteria in model output")
+    return tuple(kept)
 
 
 # ---------------------------------------------------------------- providers
@@ -363,6 +400,7 @@ class ByokLLM:
         api_key: str | None = None,
         *,
         prompt_version: str = "",
+        criteria_prompt_version: str = "",
         metrics_only: bool = False,
         params: dict[str, Any] | None = None,
         transport: Transport | None = None,
@@ -374,6 +412,7 @@ class ByokLLM:
         self.provider = provider
         self.model = model
         self.prompt_version = prompt_version
+        self.criteria_prompt_version = criteria_prompt_version
         self.metrics_only = metrics_only
         self.params = {**DEFAULTS, **(params or {})}
         self._key = api_key
@@ -392,6 +431,7 @@ class ByokLLM:
             section.get("model", ""),
             api_key,
             prompt_version=str(section.get("prompt_version", "")),
+            criteria_prompt_version=str((cfg.get("criteria") or {}).get("draft_prompt_version", "")),
             params=params,
             **kw,
         )
@@ -399,22 +439,24 @@ class ByokLLM:
     def __repr__(self) -> str:  # never reveal the key
         return f"ByokLLM(provider={self.provider!r}, model={self.model!r})"
 
+    def _complete(self, prompt: str) -> str:
+        """Send one prompt through the configured provider and return the raw text."""
+        timeout = float(self.params["timeout_s"])
+        if self.provider == "claude_cli":
+            return self._cli(prompt, self.model, timeout)
+        if self.provider == "codex_cli":
+            return self._codex(prompt, self.model, timeout)
+        if not self._key:
+            raise LLMError("no API key provided")
+        url, headers, body = _build_http(self.provider, self.model, self._key, prompt, self.params)
+        return _response_text(self.provider, self._transport(url, headers, body, timeout))
+
     def run(self, request: LLMRequest) -> LLMResult:
         if self.metrics_only:
             raise MetricsOnlyError("Metrics-Only mode: no external calls")
         prompt = build_prompt(request)
         timeout = float(self.params["timeout_s"])
-        if self.provider == "claude_cli":
-            text = self._cli(prompt, self.model, timeout)
-        elif self.provider == "codex_cli":
-            text = self._codex(prompt, self.model, timeout)
-        else:
-            if not self._key:
-                raise LLMError("no API key provided")
-            url, headers, body = _build_http(
-                self.provider, self.model, self._key, prompt, self.params
-            )
-            text = _response_text(self.provider, self._transport(url, headers, body, timeout))
+        text = self._complete(prompt)
         payload, dropped = validate_output(extract_json(text), request)
         return LLMResult(
             payload=payload,
@@ -427,5 +469,27 @@ class ByokLLM:
                 "timeout_s": timeout,
                 "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
                 "dropped": dropped,
+            },
+        )
+
+    def draft_criteria(self, request: CriteriaDraftRequest) -> CriteriaDraft:
+        if self.metrics_only:
+            raise MetricsOnlyError("Metrics-Only mode: no external calls")
+        prompt = build_criteria_prompt(request)
+        text = self._complete(prompt)
+        raw = extract_json(text)
+        criteria = validate_criteria(raw, request)
+        offered = raw["criteria"]
+        return CriteriaDraft(
+            criteria=criteria,
+            model=self.model,
+            prompt_version=self.criteria_prompt_version,
+            params={
+                "provider": self.provider,
+                "temperature": self.params["temperature"],
+                "max_tokens": self.params["max_tokens"],
+                "timeout_s": float(self.params["timeout_s"]),
+                "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+                "dropped": len(offered) - len(criteria),
             },
         )
