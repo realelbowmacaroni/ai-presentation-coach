@@ -1,11 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ProfileCards } from "../../components/profile";
+import { STATUS_HELP, TIER_HELP } from "../../components/profile/ProfileCard";
+import { summarize } from "../../components/profile/summarize";
 import { Timeline, fmtTime } from "../../components/timeline";
 import { AI_TAG, inferDuration, manifestText } from "./payload";
 import type { ReportPayload } from "./payload";
 import styles from "./report.module.css";
+import { talkLength, toTiles } from "./tiles";
 
 export interface ReportViewProps {
   report: ReportPayload;
@@ -18,6 +21,17 @@ export interface ReportViewProps {
 }
 
 const DECK_METRICS = ["D1", "D2", "D3", "D1b"];
+
+/** M3 never reaches the UI, so the card helpers carry no tooltip for it. */
+const M3_HELP = "M3: known to be unreliable, so it is blocked and never shown here.";
+
+function capitalize(s: string): string {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+function scrollToMetric(metric: string) {
+  document.getElementById(`metric-${metric}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+}
 
 /** Save the firewall-projected payload the page already shows (no shadow ratings, no M3). */
 function downloadJson(report: ReportPayload) {
@@ -39,6 +53,8 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
   const duration = Math.max(inferDuration(report), mediaDur);
   const isDeck = report.talk_type === "deck";
   const hasDeckEvents = report.events.some((e) => DECK_METRICS.includes(e.metric));
+  const tiles = useMemo(() => toTiles(summarize(report.events, duration)), [report.events, duration]);
+  const length = talkLength(report.events);
 
   function seek(t: number) {
     setNow(t);
@@ -52,19 +68,19 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
 
   return (
     <div className={styles.report}>
-      <section>
-        <h1>Practice profile</h1>
-        <p className="note">
-          <strong>This is a practice profile, not a grade. There is no overall score.</strong>
-        </p>
-        <dl className={styles.facts}>
-          <dt>Talk type</dt>
-          <dd>{isDeck ? "Deck" : "No slides"}</dd>
-          <dt>Setting</dt>
-          <dd>{report.context}</dd>
-          <dt>Pipeline version</dt>
-          <dd>{report.pipeline_version}</dd>
-        </dl>
+      <section className={styles.header} aria-labelledby="profile-h">
+        <div className={styles.headMain}>
+          <h1 id="profile-h">Practice profile</h1>
+          <ul className={styles.chips} aria-label="About this session" data-testid="report-chips">
+            <li className={styles.chipStrong}>Not a grade · no overall score</li>
+            {report.context && <li>{capitalize(report.context)}</li>}
+            <li>{isDeck ? "Slides" : "No slides"}</li>
+            {length && <li title="Talk length">{length}</li>}
+            <li className={styles.chipMuted} title="Pipeline version">
+              Pipeline {report.pipeline_version}
+            </li>
+          </ul>
+        </div>
         <div className={styles.actions} data-print-hide>
           <button type="button" onClick={() => window.print()}>
             Save as PDF
@@ -89,7 +105,67 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
         </div>
       </section>
 
-      <section id="timeline-section" aria-labelledby="timeline-h">
+      <details className={styles.howTo}>
+        <summary>How to read this profile</summary>
+        <p>
+          Each measurement carries two badges. The first (E1 to E4) says how strong the research behind it is; the
+          second (M1 to M3) says whether this tool&apos;s measurement has been checked locally.
+        </p>
+        <ul>
+          {Object.values(TIER_HELP).map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+          {Object.values(STATUS_HELP).map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+          <li>{M3_HELP}</li>
+        </ul>
+      </details>
+
+      {tiles.length > 0 && (
+        <section id="measurement-tiles" aria-labelledby="tiles-h">
+          <div className={styles.tilesHead}>
+            <h2 id="tiles-h">Measurements</h2>
+            <span className="muted" data-print-hide>
+              Select one to look closer
+            </span>
+          </div>
+          <ul className={styles.tiles}>
+            {tiles.map((t) => (
+              <li key={t.metric}>
+                <button
+                  type="button"
+                  className={styles.tile}
+                  data-testid={`tile-${t.metric}`}
+                  onClick={() => scrollToMetric(t.metric)}
+                >
+                  <span className={styles.tileKey}>
+                    <span className={styles.tileLabel}>{t.label}</span>
+                    <span className={styles.tileBadges}>
+                      <abbr
+                        className={`badge ${t.experimental ? "badge-experimental" : "badge-measured"}`}
+                        title={TIER_HELP[t.tier] ?? t.tier}
+                      >
+                        {t.tier}
+                      </abbr>
+                      <abbr className="badge" title={STATUS_HELP[t.status] ?? t.status}>
+                        {t.status}
+                      </abbr>
+                    </span>
+                  </span>
+                  <span className={styles.tileValue}>
+                    {t.value}
+                    {t.unit && <small>{t.unit}</small>}
+                  </span>
+                  <span className={styles.tileSub}>{t.sub}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section id="timeline-section" className={styles.panel} aria-labelledby="timeline-h">
         <h2 id="timeline-h">Timeline</h2>
         {mediaUrl && mediaOk ? (
           <video
@@ -136,12 +212,12 @@ export default function ReportView({ report, caveats, mediaUrl, onDelete }: Repo
       </section>
 
       {report.observations.length > 0 && (
-        <section id="observations" aria-labelledby="obs-h">
+        <section id="observations" className={styles.aiPanel} aria-labelledby="obs-h">
           <h2 id="obs-h">Observations</h2>
           <p className={styles.aiTag}>{report.ai_tag ?? AI_TAG}</p>
           <ul className={styles.obs}>
             {report.observations.map((o, i) => (
-              <li key={`${o.area}-${i}`} className="card">
+              <li key={`${o.area}-${i}`} className={styles.aiItem}>
                 <span className="muted">{o.area.replace(/_/g, " ")}</span>{" "}
                 <button type="button" className={styles.ts} onClick={() => seek(o.t_start)}>
                   {fmtTime(o.t_start)}
