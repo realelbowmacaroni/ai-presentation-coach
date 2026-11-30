@@ -1,7 +1,7 @@
 /* Intake ("New upload") page. Only tokens from globals.css, so light and dark both follow them. */
 
 .page {
-  max-width: 52rem;
+  max-width: 48rem;
 }
 
 .page h1 {

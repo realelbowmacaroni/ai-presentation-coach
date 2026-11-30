@@ -36,9 +36,17 @@ function makeApi(initial: SettingsView, afterSave?: SettingsView) {
 }
 
 describe("SettingsPanel", () => {
-  it("shows the Metrics-Only banner when no key is set", async () => {
-    render(<SettingsPanel api={makeApi(empty)} />);
-    expect(await screen.findByTestId("metrics-only-banner")).toHaveTextContent(/nothing is sent/i);
+  it("says AI notes are off, not Metrics-Only, when no key is set and the setting is off", async () => {
+    render(<SettingsPanel api={makeApi({ ...empty, metrics_only: false })} />);
+    const banner = await screen.findByTestId("metrics-only-banner");
+    expect(banner).toHaveTextContent(/AI notes are off/i);
+    expect(banner).toHaveTextContent(/nothing is sent/i);
+    expect(banner).not.toHaveTextContent(/Metrics-Only/);
+  });
+
+  it("says Metrics-Only when the setting is actually on", async () => {
+    render(<SettingsPanel api={makeApi({ ...empty, metrics_only: true })} />);
+    expect(await screen.findByTestId("metrics-only-banner")).toHaveTextContent(/Metrics-Only\./);
   });
 
   it("shows a masked hint, not the key, and no banner when a key is stored", async () => {

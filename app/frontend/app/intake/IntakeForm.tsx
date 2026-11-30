@@ -78,6 +78,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const videoInput = useRef<HTMLInputElement | null>(null);
   const pdfInput = useRef<HTMLInputElement | null>(null);
+  const rubricInput = useRef<HTMLInputElement | null>(null);
 
   const talkType = inferTalkType(pdf);
 
@@ -336,15 +337,22 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
           A goal, or paste or attach a rubric (.txt, .md or .pdf). A rubric file is read on this computer and is not kept.
         </p>
         <div>
-          <label htmlFor="intake-rubric-file">Attach a rubric file (optional)</label>{" "}
           <input
+            ref={rubricInput}
             id="intake-rubric-file"
+            className={styles.hiddenInput}
             type="file"
+            aria-label="Attach a rubric file (optional)"
+            tabIndex={-1}
             accept=".txt,.md,.pdf"
             disabled={reading}
             onChange={attachRubric}
             aria-describedby="intake-rubric-status"
           />
+          <button type="button" disabled={reading} onClick={() => rubricInput.current?.click()}>
+            <FileIcon />
+            Attach a rubric file (optional)
+          </button>
         </div>
         <p id="intake-rubric-status" role="status" aria-live="polite" className="muted">
           {rubricStatus}
