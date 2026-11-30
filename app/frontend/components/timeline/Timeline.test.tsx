@@ -1,0 +1,66 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import Timeline from "./Timeline";
+import type { TimelineEvent } from "./labels";
+
+const ev = (id: string, metric: string, t_start: number, t_end: number, value = {}): TimelineEvent => ({
+  id,
+  metric,
+  t_start,
+  t_end,
+  value,
+});
+
+const sample: TimelineEvent[] = [
+  ev("S1-0", "S1", 0, 30, { wpm: 130 }),
+  ev("S2-0", "S2", 62.19, 71.04, { pause_s: 8.85 }),
+  ev("S3-0", "S3", 99.91, 99.91, { word: "um" }),
+];
+
+describe("Timeline", () => {
+  it("seeks to the event start on click", () => {
+    const onSeek = vi.fn();
+    render(<Timeline events={sample} durationS={200} onSeek={onSeek} />);
+    fireEvent.click(screen.getByRole("button", { name: /Pauses, 1:02 to 1:11/ }));
+    expect(onSeek).toHaveBeenCalledWith(62.19);
+  });
+
+  it("is operable from the keyboard and has text alternatives", () => {
+    const onSeek = vi.fn();
+    render(<Timeline events={sample} durationS={200} onSeek={onSeek} />);
+    const btn = screen.getByRole("button", { name: /filler word "um"/ });
+    btn.focus();
+    expect(btn).toHaveFocus();
+    expect(btn.tagName).toBe("BUTTON"); // Enter and Space activate native buttons
+    fireEvent.click(btn);
+    expect(onSeek).toHaveBeenCalledWith(99.91);
+    expect(screen.getAllByRole("button")).toHaveLength(3);
+    for (const b of screen.getAllByRole("button")) expect(b).toHaveAccessibleName(/Seek to/);
+  });
+
+  it("seeks to the clicked position on the track background", () => {
+    const onSeek = vi.fn();
+    render(<Timeline events={sample} durationS={200} onSeek={onSeek} />);
+    const track = screen.getByTestId("lane-S1").querySelector("div") as HTMLElement;
+    track.getBoundingClientRect = () => ({ left: 100, width: 400 }) as DOMRect;
+    fireEvent.click(track, { clientX: 300 });
+    expect(onSeek).toHaveBeenCalledWith(100);
+  });
+
+  it("renders with zero events", () => {
+    render(<Timeline events={[]} durationS={200} onSeek={vi.fn()} />);
+    expect(screen.getByTestId("timeline-empty")).toBeInTheDocument();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("renders 500 events", () => {
+    const many = Array.from({ length: 500 }, (_, i) => ev(`S3-${i}`, "S3", i * 0.4, i * 0.4, { word: "um" }));
+    render(<Timeline events={many} durationS={200} onSeek={vi.fn()} />);
+    expect(screen.getAllByRole("button")).toHaveLength(500);
+  });
+
+  it("handles a zero duration without crashing", () => {
+    render(<Timeline events={sample} durationS={0} onSeek={vi.fn()} />);
+    expect(screen.getAllByRole("button")).toHaveLength(3);
+  });
+});

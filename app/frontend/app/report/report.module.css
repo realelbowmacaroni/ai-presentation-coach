@@ -1,0 +1,378 @@
+.report {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.video {
+  width: 100%;
+  max-height: 24rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.aiTag {
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 1px dashed var(--badge-experimental-line);
+  color: var(--badge-experimental-fg);
+  background: var(--badge-experimental-bg);
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  margin: 0 0 0.4rem;
+}
+
+/* Header: title + chips on the left, actions on the right. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.8rem 1.2rem;
+}
+
+.header h1 {
+  margin: 0 0 0.5rem;
+}
+
+.headMain {
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chips li {
+  font-size: 0.82rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.15rem 0.65rem;
+  color: var(--muted);
+}
+
+.chips li.chipStrong {
+  color: var(--fg);
+  border-color: var(--fg);
+}
+
+.chips li.chipMuted {
+  border-style: dashed;
+}
+
+/* How to read this profile */
+.howTo {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 0.7rem 1rem;
+}
+
+.howTo summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.howTo p,
+.howTo ul {
+  margin: 0.6rem 0 0;
+  color: var(--muted);
+}
+
+/* Measurements stat tiles */
+.tilesHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.tilesHead h2 {
+  margin: 0 0 0.6rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 720px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tiles li {
+  display: flex;
+}
+
+.tile {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-align: left;
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem 0.85rem;
+  cursor: pointer;
+}
+
+.tile:hover {
+  border-color: var(--accent);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tileKey {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+
+.tileLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tileBadges {
+  flex: none;
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.tileBadges abbr {
+  font-size: 0.65rem;
+}
+
+.tileValue {
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.tileValue small {
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  margin-left: 0.4rem;
+  line-height: 1.25;
+  color: var(--muted);
+}
+
+.tileSub {
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 720px) {
+  .tileValue {
+    font-size: 1.25rem;
+  }
+}
+
+/* Rounded panel around the timeline */
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 1rem 1.1rem;
+}
+
+.panel h2 {
+  margin-top: 0;
+}
+
+/* AI notes: warm dashed panel */
+.aiPanel {
+  border: 1.5px dashed var(--badge-experimental-line);
+  background: var(--badge-experimental-bg);
+  border-radius: 16px;
+  padding: 1rem 1.2rem;
+}
+
+.aiPanel h2 {
+  margin: 0 0 0.3rem;
+}
+
+.aiItem {
+  border-top: 1px solid var(--badge-experimental-line);
+  padding: 0.7rem 0 0;
+}
+
+.aiItem:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.aiItem p {
+  margin: 0.3rem 0 0;
+}
+
+.obs {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.obs blockquote {
+  margin: 0.4rem 0 0;
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+
+.ts {
+  padding: 0 0.4rem;
+  font-size: 0.85rem;
+}
+
+.notAssessed {
+  border-left: 4px solid var(--accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Save as PDF uses the browser's print dialog: print a clean, paper-friendly page. */
+@media print {
+  .actions,
+  .video {
+    display: none !important;
+  }
+
+  .report {
+    gap: 0.8rem;
+  }
+
+  .report h2 {
+    break-after: avoid-page;
+  }
+
+  .howTo,
+  .tilesHead span {
+    display: none !important;
+  }
+
+  .tile {
+    break-inside: avoid;
+    cursor: default;
+  }
+
+  .panel,
+  .aiPanel {
+    background: none;
+  }
+}
+
+
+/* Processing screen */
+.progress {
+  max-width: 40rem;
+  margin: 2.5rem auto;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+}
+
+.progress h1 {
+  margin: 0.4rem 0 0;
+}
+
+.bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--sunk);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  margin: 0.6rem 0;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.6s ease;
+}
+
+.stages {
+  list-style: none;
+  padding: 0;
+  margin: 0.4rem 0;
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 4px;
+}
+
+.stages li {
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.stages li::before {
+  content: "○";
+  display: inline-block;
+  width: 1.4em;
+}
+
+.stages li[data-state="done"]::before {
+  content: "✓";
+  color: var(--accent);
+}
+
+.stages li[data-state="now"] {
+  background: var(--accent-soft);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.stages li[data-state="now"]::before {
+  content: "●";
+  color: var(--accent);
+}
+
+.again {
+  display: flex;
+  justify-content: center;
+  padding: 1rem 0 2rem;
+}

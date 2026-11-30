@@ -1,0 +1,153 @@
+# Manifest of every local model file the app downloads (issue #86).
+# No weights live in the repository. app/packaging/models/install_models.py reads
+# this file; the first-run downloader (#37) can read it too.
+# Pins and hashes come from the publishers' metadata APIs (see the README).
+# Hash keys per file: sha256 (preferred), else git_sha1 (Hugging Face non-LFS
+# blob id) or md5 (Google Cloud Storage). Exactly one per file.
+schema_version: 1
+
+models_dir:
+  env_override: COACH_MODELS_DIR
+  windows: "%LOCALAPPDATA%\\ai-presentation-coach\\models"
+  other: "${XDG_DATA_HOME:-$HOME/.local/share}/ai-presentation-coach/models"
+
+models:
+  - id: faster-whisper-large-v3-turbo
+    slot: A+B
+    used_for: [S1, S2]
+    description: faster-whisper large-v3-turbo (CTranslate2) for word timestamps
+    source:
+      type: huggingface
+      repo: mobiuslabsgmbh/faster-whisper-large-v3-turbo
+      revision: 0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf
+    license: MIT
+    non_commercial: false
+    optional: false
+    target: faster-whisper-large-v3-turbo
+    files:
+      - path: config.json
+        url: https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/config.json
+        size: 2263
+        git_sha1: 0351d1d6870005e865747b781b5d7c23ea0459cd
+      - path: model.bin
+        url: https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin
+        size: 1617884929
+        sha256: e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da
+      - path: preprocessor_config.json
+        url: https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/preprocessor_config.json
+        size: 340
+        git_sha1: 931c77a740890c46365c7ae0c9d350ba3cca908f
+      - path: tokenizer.json
+        url: https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/tokenizer.json
+        size: 2710337
+        git_sha1: 17456db595adc78a973f97d69d8cb50bc87c0b1c
+      - path: vocabulary.json
+        url: https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/vocabulary.json
+        size: 1068114
+        git_sha1: 0adcd01e7c237205d593b707e66dd5d7bc785d2d
+
+  - id: crisperwhisper-v1
+    slot: A+B
+    used_for: [S3]
+    description: CrisperWhisper v1 verbatim ASR that keeps um/uh tokens (fillers)
+    source:
+      type: huggingface
+      repo: nyrahealth/CrisperWhisper
+      revision: 5a513ffabb3429bb61da3521c4e24fbd33ec3e7c
+    license: CC-BY-NC-4.0
+    non_commercial: true
+    optional: false
+    target: CrisperWhisper
+    files:
+      - path: added_tokens.json
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/added_tokens.json
+        size: 34648
+        git_sha1: 1b33526d33aaa60d79f78ae8651dae50b730185a
+      - path: config.json
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/config.json
+        size: 1297
+        git_sha1: 022775a3b0a8322bcf71000ce0c723d869cfa576
+      - path: generation_config.json
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/generation_config.json
+        size: 76117
+        git_sha1: a2d5c4e9c24c9636fa8ae4462d4e9a0a67399d9e
+      - path: merges.txt
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/merges.txt
+        size: 365730
+        git_sha1: 4509850449a2910843e96de0b81971e2c28cbcc3
+      - path: model.safetensors
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/model.safetensors
+        size: 3219908024
+        sha256: ab370a321fa94ce08d419959813540a4f9b0239b88b2f4207ae28ef6607083c0
+      - path: normalizer.json
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/normalizer.json
+        size: 52666
+        git_sha1: dd6ae819ad738ac1a546e9f9282ef325c33b9ea0
+      - path: preprocessor_config.json
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/preprocessor_config.json
+        size: 340
+        git_sha1: 931c77a740890c46365c7ae0c9d350ba3cca908f
+      - path: special_tokens_map.json
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/special_tokens_map.json
+        size: 2186
+        git_sha1: 312bc106291bb51bf2cc1648df070bef963a0639
+      - path: tokenizer_config.json
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/tokenizer_config.json
+        size: 283982
+        git_sha1: 38a693a32847209b1e531c9590af92270801d467
+      - path: vocab.json
+        url: https://huggingface.co/nyrahealth/CrisperWhisper/resolve/5a513ffabb3429bb61da3521c4e24fbd33ec3e7c/vocab.json
+        size: 878445
+        git_sha1: 4d95ffb1c3f71c0e193d426d7abbed09f2d744e6
+
+  - id: mediapipe-pose-landmarker-lite
+    slot: D
+    used_for: [B1]
+    description: MediaPipe Pose Landmarker (lite, float16) task bundle
+    source:
+      type: url
+      origin: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+    license: Apache-2.0
+    non_commercial: false
+    optional: false
+    # The gesture analyzer looks for this exact filename directly in the models dir.
+    target: "."
+    files:
+      - path: pose_landmarker_lite.task
+        url: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+        size: 5777746
+        md5: 04a75ddf7c811ac7a1a4523266dd7d88
+
+  - id: mediapipe-hand-landmarker
+    slot: D
+    used_for: [B1]
+    description: MediaPipe Hand Landmarker (float16) task bundle
+    source:
+      type: url
+      origin: https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+    license: Apache-2.0
+    non_commercial: false
+    optional: false
+    target: "."
+    files:
+      - path: hand_landmarker.task
+        url: https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+        size: 7819105
+        md5: 15318430ea3851670fe9914116a9cfad
+
+  - id: mediapipe-face-landmarker
+    slot: D
+    used_for: [B3]
+    description: MediaPipe Face Landmarker (float16) task bundle
+    source:
+      type: url
+      origin: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+    license: Apache-2.0
+    non_commercial: false
+    optional: false
+    target: "."
+    files:
+      - path: face_landmarker.task
+        url: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+        size: 3758596
+        md5: b0e7274907a1644404fef66b28dd6d85

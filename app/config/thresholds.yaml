@@ -1,0 +1,244 @@
+# All thresholds, setting presets and caveat copy live in this file only
+# (Decision D5). Application code reads them; it never hardcodes them.
+# No target values anywhere. The config_hash of this file is stored per run.
+pipeline_version: "0.1.0"
+
+asr:
+  model: large-v3-turbo        # word timestamps for S1, S2
+  device: auto                 # auto | cuda | cpu
+  compute_type: auto           # float16 on cuda, int8 on cpu
+  language: en
+
+fillers:
+  # Slot F must be a verbatim model that keeps um/uh tokens. Stock or prompted
+  # Whisper is M3 (known unreliable) and has no fallback entry here.
+  engine: nyrahealth/CrisperWhisper
+  lexicon: [um, uh, erm, er, ah, hmm, mm, uhm, umm, uhh]
+
+framing_gate:
+  min_wrist_visibility: 0.6      # share of upper-body frames with both wrists visible (edited footage: cutaways do not count against it)
+  min_person_detected: 0.5       # share of ALL sampled frames with both shoulders in frame (keeps zero-body and corner-webcam clips out)
+  min_usable_frames: 50          # absolute floor of frames with both wrists usable (10 s at B1.sample_fps 5)
+  min_sample_frames: 25
+  wrist_landmark_visibility: 0.5        # per-landmark visibility floor for a wrist
+  upper_body_landmark_visibility: 0.5   # same floor for the shoulders
+  frame_edge_margin: 0.0                # margin a wrist must keep from the frame border
+
+S1:
+  window_s: 30
+  hop_s: 10
+  extreme_low_wpm: 90            # flag extremes only; not a target
+  extreme_high_wpm: 210
+
+S2:
+  min_pause_s: 0.25
+  buckets_s: [0.25, 0.5, 1.0, 2.0, 4.0]
+
+S4:
+  pitch_floor_hz: 75
+  pitch_ceiling_hz: 500
+
+media:
+  frame_sample_fps: 10           # Slot 0 extracts frames at this rate (>= B1/B3 sample_fps); empty = every frame
+  frame_max_height: 720          # frames are downscaled to at most this height for landmarking
+
+B1:
+  sample_fps: 5
+  bin_s: 5
+  smooth_tau_s: 0.5              # time constant of the motion smoothing
+  max_gap_factor: 2.5            # drop intervals longer than this many sample periods
+
+# Tier 2 optional plug-ins (all M2 Experimental). false = skipped and listed under
+# "What We Did Not Assess". Metrics-Only always wins: B2 and the D1b optional VLM never
+# make an outside call in Metrics-Only, whatever is set here. Part of config_hash.
+plugins:
+  S5: true
+  D1b: true
+  D2: true
+  D3: true
+  B2: true
+  B3: true
+
+D2:
+  min_word_len: 4
+
+S5:
+  window_s: 1.0                  # loudness window
+  silence_dbfs: -45              # below this a window counts as silence, not quiet speech
+  low_level_dbfs: -38            # speech windows below this count toward a low-level stretch
+  min_low_stretch_s: 3           # flag only stretches at least this long
+  clip_level: 0.999              # |sample| at or above this counts as clipped
+  clip_ratio_flag: 0.001         # flag when this share of samples clips
+
+B3:
+  sample_fps: 5
+  bin_s: 5
+  yaw_tolerance_deg: 25          # head turned within this counts as facing the camera
+  pitch_tolerance_deg: 20
+  neutral_pitch_ratio: 0.45      # only used when the transformation matrix is unavailable
+
+B2:
+  max_segments: 6                # most-active 10 s clips sent for labelling
+  segment_s: 10
+  frames_per_segment: 3
+  min_energy: 0
+  min_classified: 3              # fewer labelled clips than this -> band "insufficient"
+  many_min_share: 0.5
+  timeout_s: 240
+  max_image_px: 640
+
+slide_sync:
+  window_s: 5                    # transcript window scored against each slide
+  min_confidence: 0.05           # below this, D2/D3 are skipped instead of guessed
+  switch_penalty: 0.3
+  skip_penalty: 0.2
+
+slides:
+  d1b:
+    headline_min_words: 5
+    evidence_min_area_share: 0.15
+    bullet_wall_min_lines: 6
+    bullet_line_max_words: 6
+    background_drawing_max_share: 0.9
+
+llm:
+  # Keyed providers only (Settings picks one; Gemini is the default and recommended).
+  # claude_cli / codex_cli stay supported by the adapter but are not selectable and never a fallback.
+  provider: gemini               # gemini | openai | anthropic | openrouter | none
+  providers:                     # order = the order shown in Settings; each provider's default model lives here
+    gemini:
+      label: "Google Gemini"
+      model: gemini-3.8-flash
+      recommended: true
+    openai:
+      label: "OpenAI (ChatGPT)"
+      model: gpt-5.6-sol
+      recommended: false
+    anthropic:
+      label: "Anthropic (Claude)"
+      model: claude-sonnet-5-5
+      recommended: false
+    openrouter:
+      label: "OpenRouter"
+      model: google/gemini-3.8-flash
+      recommended: false
+  prompt_version: "obs-0.1"
+  timeout_s: 240
+  max_tokens: 4000
+  temperature: 0
+
+storage:
+  keep_media_default: false      # media is deleted after processing unless the user opts in
+
+# Intake form limits.
+intake:
+  goal_max_chars: 8000
+  rubric_types: [".txt", ".md", ".pdf"]
+  rubric_max_bytes: 1000000
+  rubric_copy:
+    empty: "That file is empty. Choose a file with text in it, or paste your rubric into the box."
+    bad_type: "That file type is not supported. Use a .txt, .md or .pdf file, or paste your rubric into the box."
+    too_big: "That file is too large to read here. Choose a smaller file, or paste the text you need into the box."
+    pdf_unavailable: "Reading PDF files needs the full install of this app. You can paste the text into the box instead."
+    no_text: "No readable text was found in that file, for example a scanned PDF with no text layer. Paste the text into the box instead."
+    too_long: "The text in that file is longer than the limit for this box. Shorten it and try again."
+    unreadable: "That file could not be read. Try another file, or paste the text into the box."
+
+# HITL binary checklist (draft before upload; only approved items reach Slot G).
+criteria:
+  max_items: 10
+  max_chars_per_item: 200
+  draft_prompt_version: "crit-0.1"
+  ai_tag: "AI-assisted, unvalidated"
+  # One sentence per reason; {provider} is the label of the provider chosen in Settings.
+  unavailable_copy:
+    metrics_only: "The checklist needs the optional AI service, which is off in Metrics only. Your goal is still saved, and nothing was sent."
+    no_key: "The checklist needs an API key for {provider}, and none is saved. Add one in Settings to turn it on. Your goal is still saved, and nothing was sent."
+    provider_error: "The checklist could not be drafted because {provider} could not be reached or declined the request. Your goal is still saved."
+    provider_off: "The checklist needs the optional AI service, which is turned off. Your goal is still saved, and nothing was sent."
+
+presets:
+  Class:
+    description: "A class presentation."
+  Pitch:
+    description: "A pitch to an external audience."
+  Lab-Research:
+    description: "A lab or research talk."
+  Other:
+    description: "Any other setting."
+
+caveats:
+  wpm_no_target: "No speaking rate is 'right'. Studies disagree on whether pace affects how talks are rated, so this shows your own range and changes, not a target."
+  pause_descriptive: "Pauses are shown as they happened. There is no research-backed rule for how many pauses there are or how long they last."
+  pitch_prosody: "Pitch variation was one of the voice features that helped predict TED talk ratings (correlational evidence). Whether more variation suits this talk is your call."
+  slide_density: "Research on learning (Mayer's multimedia principles) suggests that dense slides compete with speech for attention. That research measured learning, not persuasion. Whether it matters for your audience is your call."
+  filler_experimental: "Experimental. Filler counts depend heavily on the speech engine. This one has only been compared with one listener's hand count on two short recordings, which is not a validation. Research does not show a clear effect of fillers on how talks are rated. Whether to work on them is your call."
+  gesture_descriptive: "Experimental. Shows when your hands moved, not whether gestures were effective. Detection can fail with podiums, low light or side angles."
+  slide_reading: "Experimental. Research on learning (Mayer's redundancy principle) suggests reading slide text aloud word for word can hurt learning. It measured learning, not persuasion, and some overlap is normal. Whether it matters for your audience is your call."
+  loudness_audibility: "Shows how loud the recording was over time, plus any clipped or very quiet stretches. Recording level depends on the microphone and distance, so these are flags about audibility, not about your voice. Whether it matters for your audience is your call."
+  facing_descriptive: "Experimental. Shows when your head was turned toward the camera. This is head direction only, not eye contact, and nothing about who you are or how you feel is inferred. When the camera is not where the audience sits, facing it means less. Whether it matters for your audience is your call."
+  slide_dwell: "Shows how long each slide stayed up, compared with your own typical slide. No study links a particular number of seconds per slide to better talks, so there is no target. Whether it matters for your audience is your call."
+  assertion_evidence: "Experimental. Slides with a full-sentence headline backed by a visual helped learning and recall in classroom studies (Garner & Alley). That research measured learning, not persuasion. Whether it suits this talk is your call."
+  illustrator_band: "Experimental and AI-assisted, unvalidated. A vision model labelled a few of your most active 10-second clips as illustrating gestures (hands showing shape, size, direction or movement) or other movement. Only a rough band is shown: in studies illustrators are a small share of all movement and automatic labelling is often wrong. Whether it matters for your audience is your call."
+  ai_label: "AI-written, unvalidated."
+
+# Consent screen copy is filled by task 1.D1.
+copy:
+  consent:
+    version: "consent-v1"
+    title: "Consent and storage"
+    acknowledge: "I have consent from the person recorded."
+    egress: "Optional: your transcript and metric summaries can go to an AI text model you supply a key for, and audio can go to an outside filler-detection service. Both are off in Metrics only."
+    metrics_only_label: "Metrics only (no AI or filler services)"
+    metrics_only_detail: "One click turns off the AI and filler-detection services. The report shows measurements only. Note: the body-movement library (Google MediaPipe) sends Google usage statistics each time it runs, in every mode. This version cannot switch that off."
+    auto_delete: "By default, raw video and audio are deleted after local feature extraction. Your report and measurements stay only until you close the app. To keep a copy, use Save as PDF or Download JSON on the report page."
+    bans:
+      - "No face recognition."
+      - "No identity tracking."
+      - "No demographic inference."
+      - "No emotion inference."
+      - "No opaque word-score ratings (LIWC-style)."
+      - "No leaderboards comparing users."
+    no_claims: "This is a descriptive profile, not a grade. No overall score is given."
+  # What the AI does, shown in Settings and before a run. {provider} is the chosen provider's label.
+  ai:
+    title: "What the AI does"
+    lines:
+      - "It writes short, ungraded notes on every talk, tagged \"AI-written, unvalidated\", with timestamps that point to moments on the timeline."
+      - "Only when you give a goal or rubric: it drafts a yes/no checklist that you edit and approve before the run, then marks each item Observed or Not clearly observed. Never a score."
+      - "Without a key, or in Metrics only, the AI service is not used and you get measurements only."
+    provider_line: "Your key is used only for {provider}."
+    provider_fallback: "the AI service"
+  # "What We Did Not Assess" lines. {metric}, {reason} and {provider} are filled in per run.
+  not_assessed:
+    overall_grade: "No overall grade or single score is given. A talk is not reduced to one number."
+    emotion_inference: "Emotions are not inferred from your face or voice."
+    identity_inference: "No face recognition, identity tracking or demographic inference is done."
+    persuasion_word_choice: "Word choice and persuasiveness are not scored. No validated automatic measure exists."
+    no_video: "Gesture and hand movement ({metric}) were not assessed because no video was provided."
+    framing_skip_b1: "Gesture and hand movement ({metric}) were not assessed: your hands were not reliably in the frame ({reason})."
+    no_pdf_track_a: "Words per slide ({metric}) were not assessed because no slide deck was provided."
+    no_pdf_track_b: "Slide-reading overlap ({metric}) was not assessed because no slide deck was provided."
+    speech_only_override: "Body movement and slide metrics were not assessed because this talk was marked as using props, a demo or a mix, so only your speech was measured."
+    d2_auto_sync_unavailable: "Slide-reading overlap and time per slide ({metric}, D3) were not assessed because automatic slide sync was not available for this run."
+    voice_only_slides: "Slide metrics ({metric}) do not apply to a talk without slides."
+    metrics_only_llm_off: "Written observations were not generated because Metrics-Only mode keeps the AI service off."
+    s3_unavailable: "Filler words ({metric}) were not assessed because no verbatim speech engine was available."
+    s3_discourse_markers: "Words used as fillers, such as \"right\", \"you know\" or \"like\", were not counted. The filler count covers only um/uh-type sounds. Whether that matters for your talk is your call."
+    blocked_detector: "{metric} was not shown because this detector is not reliable enough yet."
+    slide_sync_low_confidence: "Slide-reading overlap and time per slide ({metric}, D3) were not assessed: the speech could not be matched to the slides confidently enough."
+    analyzer_failed: "{metric} could not be computed in this run: {reason}."
+    plugin_disabled: "{metric} was not assessed because this optional measurement is switched off in this app's configuration."
+    llm_no_key: "AI-written observations were not generated because no API key is saved for {provider}. Add one in Settings to turn them on. Nothing was sent, and all measurements were computed locally."
+    analyzer_failed_G: "AI-written observations are not available for this run: {provider} could not be reached or declined the request. All measurements above were computed locally and are unaffected."
+    analyzer_failed_S1: "Speaking pace (S1) could not be computed in this run: {reason}."
+    analyzer_failed_S2: "Pauses (S2) could not be computed in this run: {reason}."
+    analyzer_failed_S3: "Filler words (S3) could not be computed in this run: {reason}."
+    analyzer_failed_S4: "Pitch variation (S4) could not be computed in this run: {reason}."
+    analyzer_failed_B1: "Gesture and hand movement (B1) could not be computed in this run: {reason}."
+    analyzer_failed_D1: "Words per slide (D1) could not be computed in this run: {reason}."
+    analyzer_failed_D2: "Slide-reading overlap (D2) could not be computed in this run: {reason}."
+    analyzer_failed_D1b: "Slide layout (D1b) could not be computed in this run: {reason}."
+    analyzer_failed_D3: "Time per slide (D3) could not be computed in this run: {reason}."
+    analyzer_failed_S5: "Loudness (S5) could not be computed in this run: {reason}."
+    analyzer_failed_B3: "Facing the camera (B3) could not be computed in this run: {reason}."

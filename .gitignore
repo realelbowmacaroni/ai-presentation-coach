@@ -53,3 +53,18 @@ graphify-out*/
 .DS_Store
 Thumbs.db
 *.log
+
+# Model weights and media are never committed (downloaded on first run, #37)
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.onnx
+*.safetensors
+*.task
+*.pkl
+*.wav
+*.mov
+*.webm
+models/
+app/backend/models/
