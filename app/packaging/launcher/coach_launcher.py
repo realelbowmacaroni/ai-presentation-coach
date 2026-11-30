@@ -1,7 +1,9 @@
 """Launcher for the bundled AI Presentation Coach server.
 
 Starts the FastAPI app on 127.0.0.1 (free port), waits until it answers, opens
-the default browser, and stops the server when the launcher exits. Pure stdlib.
+the UI in a desktop window (pywebview on Edge WebView2), and stops the server
+when the window closes. Without pywebview, or with --browser, it opens the
+default browser instead. Stdlib only, plus the optional pywebview import.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -21,6 +24,10 @@ from pathlib import Path
 
 HOST = "127.0.0.1"  # loopback only; never 0.0.0.0
 READY_PATH = "/api/settings"  # cheap, side-effect-free GET that exists today
+UI_PATH = "/intake/"  # start on Upload; "/" is still the scaffold placeholder
+WINDOW_TITLE = "AI Presentation Coach"
+WINDOW_SIZE = (1200, 860)
+WINDOW_MIN_SIZE = (900, 640)
 DEFAULT_READY_TIMEOUT_S = 60.0  # packaging config: cold start of a bundled Python
 POLL_INTERVAL_S = 0.25
 STOP_GRACE_S = 5.0
@@ -104,7 +111,46 @@ def ready_url(port: int) -> str:
 
 
 def ui_url(port: int) -> str:
-    return f"http://{HOST}:{port}/"
+    return f"http://{HOST}:{port}{UI_PATH}"
+
+
+def load_webview():
+    """The pywebview module, or None when it (or its .NET bridge) can't load."""
+    try:
+        import webview
+    except Exception:  # noqa: BLE001 - any import failure means "use the browser"
+        return None
+    return webview
+
+
+def run_window(webview, url: str, proc, poll_s: float = 0.5) -> None:
+    """Show the UI in a desktop window; return when the window closes.
+
+    A watcher thread closes the window if the server dies, so the caller can
+    report the failure instead of leaving a dead window open.
+    """
+    settings = getattr(webview, "settings", None)
+    if isinstance(settings, dict):
+        settings["ALLOW_DOWNLOADS"] = True  # report "Download JSON"
+    window = webview.create_window(
+        WINDOW_TITLE,
+        url,
+        width=WINDOW_SIZE[0],
+        height=WINDOW_SIZE[1],
+        min_size=WINDOW_MIN_SIZE,
+    )
+    closed = threading.Event()
+
+    def watch() -> None:
+        while not closed.wait(poll_s):
+            if proc.poll() is not None:
+                window.destroy()
+                return
+
+    try:
+        webview.start(watch)
+    finally:
+        closed.set()
 
 
 def tail(path: Path, lines: int = STDERR_TAIL_LINES) -> str:
@@ -231,19 +277,35 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_READY_TIMEOUT_S,
         help="Seconds to wait for the server to answer.",
     )
-    p.add_argument("--no-browser", action="store_true", help="Do not open the browser.")
+    p.add_argument(
+        "--browser",
+        action="store_true",
+        help="Open the default browser instead of the desktop window.",
+    )
+    p.add_argument("--no-browser", action="store_true", help="Do not open any UI (server only).")
     p.add_argument("--dry-run", action="store_true", help="Print what would run and exit 0.")
     p.add_argument("--pause-on-error", action="store_true", help="Wait for Enter after an error.")
     return p.parse_args(argv)
 
 
-def run(args: argparse.Namespace, out=print) -> int:
+def ui_mode(args: argparse.Namespace, webview) -> str:
+    """"none", "browser" or "window"."""
+    if args.no_browser:
+        return "none"
+    if args.browser or webview is None:
+        return "browser"
+    return "window"
+
+
+def run(args: argparse.Namespace, out=print, webview_loader=load_webview) -> int:
     root = args.root or install_root(Path(__file__))
     python = resolve_python(root)
     static_dir = resolve_static_dir(root)
     port = args.port or find_free_port()
     cmd = build_command(python, port, static_dir)
     env = build_env(root)
+    webview = None if (args.no_browser or args.browser) else webview_loader()
+    mode = ui_mode(args, webview)
 
     if args.dry_run:
         out(f"python:  {python}")
@@ -253,6 +315,7 @@ def run(args: argparse.Namespace, out=print) -> int:
         out(f"port:    {port}")
         out(f"ready:   {ready_url(port)}")
         out(f"url:     {ui_url(port)}")
+        out(f"ui:      {mode}")
         return 0
 
     if args.port and not port_is_free(port):
@@ -280,7 +343,14 @@ def run(args: argparse.Namespace, out=print) -> int:
         try:
             wait_until_ready(proc, ready_url(port), args.timeout, log_path)
             out(f"AI Presentation Coach is ready at {ui_url(port)}")
-            if not args.no_browser:
+            if mode == "window":
+                run_window(webview, ui_url(port), proc)
+                if proc.poll() is None:
+                    return 0  # the user closed the window
+                raise LauncherError(
+                    f"The server exited unexpectedly (code {proc.returncode}).\n{tail(log_path)}"
+                )
+            if mode == "browser":
                 webbrowser.open(ui_url(port))
             out("Close this window (or press Ctrl+C) to stop the server.")
             while proc.poll() is None:

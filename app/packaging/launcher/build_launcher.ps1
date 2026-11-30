@@ -10,7 +10,7 @@ if (-not (Test-Path $csc)) {
 $out = Join-Path $here 'build'
 New-Item -ItemType Directory -Force $out | Out-Null
 $exe = Join-Path $out 'AI Presentation Coach.exe'
-& $csc /nologo /target:exe /optimize+ "/out:$exe" (Join-Path $here 'launcher_stub.cs')
+& $csc /nologo /target:winexe /optimize+ /r:System.Windows.Forms.dll "/out:$exe" (Join-Path $here 'launcher_stub.cs')
 if ($LASTEXITCODE -ne 0) {
     Write-Host "csc.exe failed (exit $LASTEXITCODE)."
     exit $LASTEXITCODE

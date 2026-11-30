@@ -179,3 +179,99 @@ def test_dry_run_shows_bin_path(tmp_path):
     lines = []
     cl.run(cl.parse_args(["--dry-run", "--root", str(tmp_path), "--port", "1"]), out=lines.append)
     assert str(tmp_path / "bin") in "\n".join(lines)
+
+
+# --- desktop window (#141) ---
+
+
+class FakeWindow:
+    def __init__(self):
+        self.destroyed = False
+
+    def destroy(self):
+        self.destroyed = True
+
+
+class FakeWebview:
+    def __init__(self, on_start=None):
+        self.settings = {"ALLOW_DOWNLOADS": False}
+        self.created = None
+        self.window = FakeWindow()
+        self.on_start = on_start
+
+    def create_window(self, title, url, **kw):
+        self.created = (title, url, kw)
+        return self.window
+
+    def start(self, func=None):
+        # Real pywebview runs func on a thread and blocks until the window closes.
+        if self.on_start:
+            self.on_start(self, func)
+
+
+def test_ui_url_opens_upload_screen():
+    assert cl.ui_url(4321) == "http://127.0.0.1:4321/intake/"
+
+
+def test_ui_mode_choices():
+    a = cl.parse_args([])
+    assert cl.ui_mode(a, FakeWebview()) == "window"
+    assert cl.ui_mode(a, None) == "browser"
+    assert cl.ui_mode(cl.parse_args(["--browser"]), FakeWebview()) == "browser"
+    assert cl.ui_mode(cl.parse_args(["--no-browser"]), FakeWebview()) == "none"
+
+
+def test_dry_run_reports_ui_mode(tmp_path):
+    for argv, loader, mode in (
+        ([], lambda: FakeWebview(), "window"),
+        ([], lambda: None, "browser"),
+        (["--browser"], lambda: FakeWebview(), "browser"),
+    ):
+        lines = []
+        args = cl.parse_args(["--dry-run", "--root", str(tmp_path), *argv])
+        assert cl.run(args, out=lines.append, webview_loader=loader) == 0
+        assert f"ui:      {mode}" in lines
+
+
+def test_browser_flag_skips_webview_import(tmp_path):
+    def boom():
+        raise AssertionError("webview must not load with --browser")
+
+    args = cl.parse_args(["--dry-run", "--root", str(tmp_path), "--browser"])
+    assert cl.run(args, out=lambda _l: None, webview_loader=boom) == 0
+
+
+def test_run_window_creates_loopback_window_and_allows_downloads():
+    wv = FakeWebview()
+    cl.run_window(wv, cl.ui_url(4321), FakeProc(code=None))
+    title, url, kw = wv.created
+    assert title == cl.WINDOW_TITLE and url.startswith("http://127.0.0.1:4321/")
+    assert kw["width"] and kw["min_size"]
+    assert wv.settings["ALLOW_DOWNLOADS"] is True
+
+
+def test_run_window_closes_window_when_server_dies():
+    import threading
+
+    def start(wv, func):
+        t = threading.Thread(target=func)
+        t.start()
+        t.join(timeout=5)
+
+    wv = FakeWebview(on_start=start)
+    cl.run_window(wv, cl.ui_url(4321), FakeProc(code=3), poll_s=0.01)
+    assert wv.window.destroyed
+
+
+def test_load_webview_returns_none_when_missing(monkeypatch):
+    import builtins
+
+    real = builtins.__import__
+
+    def fake(name, *a, **kw):
+        if name == "webview":
+            raise ImportError("no webview")
+        return real(name, *a, **kw)
+
+    monkeypatch.setattr(builtins, "__import__", fake)
+    assert cl.load_webview() is None
