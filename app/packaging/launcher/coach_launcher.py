@@ -24,7 +24,7 @@ from pathlib import Path
 
 HOST = "127.0.0.1"  # loopback only; never 0.0.0.0
 READY_PATH = "/api/settings"  # cheap, side-effect-free GET that exists today
-UI_PATH = "/consent/"  # consent first (it leads to Upload); "/" is still a placeholder
+UI_PATH = "/"  # start page; its Start button leads to consent, which leads to Upload
 WINDOW_TITLE = "AI Presentation Coach"
 WINDOW_SIZE = (1200, 860)
 WINDOW_MIN_SIZE = (900, 640)
