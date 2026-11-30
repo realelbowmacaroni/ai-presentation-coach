@@ -22,9 +22,16 @@ DISABLED_LINE = CFG["copy"]["not_assessed"]["plugin_disabled"]
 
 
 def cfg_with(**toggles: bool) -> dict:
+    """All plug-ins on (so each test sees the full set), then the given overrides."""
     cfg = copy.deepcopy(CFG)
+    cfg["plugins"].update({p: True for p in PLUGINS})
     cfg["plugins"].update(toggles)
     return cfg
+
+
+# Research-gated plug-ins stay off by default until their gate clears (#282, blockers.md Part 2).
+GATED = ("B2", "D2", "D3")
+ALL_ON = cfg_with()
 
 
 class MovingPose:
@@ -142,12 +149,23 @@ def metrics(out):
     return {e["metric"] for e in out["events"]}
 
 
-def test_default_config_enables_every_plugin():
-    assert all(CFG["plugins"][p] is True for p in PLUGINS)
+def test_default_config_keeps_gated_plugins_off():
+    for p in PLUGINS:
+        assert CFG["plugins"][p] is (p not in GATED), p
 
 
-def test_default_config_runs_every_plugin(upload, b2_counter):
+def test_default_config_skips_and_lists_gated_plugins(upload, b2_counter):
     out = run_with(upload, CFG, slots())
+    assert not (set(GATED) & metrics(out))
+    assert (set(PLUGINS) - set(GATED)) <= metrics(out)
+    assert b2_counter.b2_calls == 0
+    for p in GATED:
+        assert DISABLED_LINE.format(metric=p) in out["what_we_did_not_assess"]
+    assert out["overall_score"] is None
+
+
+def test_all_on_config_runs_every_plugin(upload, b2_counter):
+    out = run_with(upload, ALL_ON, slots())
     assert set(PLUGINS) <= metrics(out)
     assert b2_counter.b2_calls == 1
     assert not any("switched off" in line for line in out["what_we_did_not_assess"])
@@ -181,10 +199,10 @@ def test_manifest_uses_configured_copy():
 def test_metrics_only_wins_over_enabled_plugins(upload, b2_counter):
     vlm, llm = CountingVLM(), fakes.FakeLLM()
     # Baseline: not Metrics-Only, plug-ins on -> B2 classifier and D1b VLM are used.
-    run_with(upload, CFG, slots(d1b_vlm=vlm))
+    run_with(upload, ALL_ON, slots(d1b_vlm=vlm))
     assert b2_counter.b2_calls == 1 and vlm.calls >= 1
     b2_counter.b2_calls, vlm.calls = 0, 0
-    out = run_with(upload, CFG, slots(d1b_vlm=vlm, llm=llm), metrics_only=True)
+    out = run_with(upload, ALL_ON, slots(d1b_vlm=vlm, llm=llm), metrics_only=True)
     assert b2_counter.b2_calls == 0
     assert vlm.calls == 0
     assert "B2" not in metrics(out)
@@ -192,8 +210,8 @@ def test_metrics_only_wins_over_enabled_plugins(upload, b2_counter):
 
 
 def test_config_hash_changes_when_a_toggle_flips():
-    base = compute_hash(CFG)
-    assert compute_hash(copy.deepcopy(CFG)) == base
+    base = compute_hash(ALL_ON)
+    assert compute_hash(copy.deepcopy(ALL_ON)) == base
     hashes = {compute_hash(cfg_with(**{p: False})) for p in PLUGINS}
     assert base not in hashes and len(hashes) == len(PLUGINS)
 
