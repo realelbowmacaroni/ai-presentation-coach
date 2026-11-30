@@ -323,6 +323,17 @@ def run_pipeline(
         if not speech_only:
             progress("slides", 0.75)
         if not speech_only and not voice_only and has_pdf:
+            # D1a clutter + D1c contrast: static Track A, PDF alone (no sync, no model, no network).
+            from coach.analyzers import pdf_static
+
+            static = attempt(
+                "D1a/D1c", lambda: pdf_static.analyze_pdf_static(inputs.pdf_path, config, cfg_hash)
+            )
+            if static is not None:
+                events += list(static.events)
+                # A missing file is already the "no deck" line (D1); anything else is listed once.
+                if static.exclusion is not None and static.exclusion.key != mf.NO_PDF_TRACK_A:
+                    exclusions.append(static.exclusion)
             deck: SlideDeck | None = None
             if slots.slides is None:
                 unavailable("D1")

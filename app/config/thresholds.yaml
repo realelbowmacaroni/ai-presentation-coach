@@ -98,6 +98,14 @@ slide_sync:
   skip_penalty: 0.2
 
 slides:
+  # D1c contrast and readability (static PDF). WCAG 2.1 SC 1.4.3 values for the ratios and the
+  # large-text sizes; small_text_pt is a team choice (not a WCAG value) and only counts spans.
+  d1c:
+    min_contrast_ratio: 4.5        # WCAG 2.1 SC 1.4.3 (normal text)
+    large_min_contrast_ratio: 3.0  # WCAG 2.1 SC 1.4.3 (large text)
+    large_text_pt: 18              # WCAG "large text": 18 pt or larger
+    large_bold_text_pt: 14         # WCAG "large text": 14 pt or larger when bold
+    small_text_pt: 12              # team choice: spans under this size are counted, not judged
   d1b:
     headline_min_words: 5
     evidence_min_area_share: 0.15
