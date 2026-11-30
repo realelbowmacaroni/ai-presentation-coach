@@ -6,6 +6,14 @@ landmark visibility. If the wrists are not usable on enough sampled frames, or
 the upper body is not present, B1 is skipped and an exclusion record with a
 reason code is returned so the manifest can list it. No fake zeros are emitted.
 
+Edited footage (cuts to audience or close-up shots, slide-only stretches) is
+judged on the stretches where the speaker's upper body is in frame: the wrist
+share is taken over those frames, not over the whole clip. Two guards keep
+that from letting the wrong footage through: the upper body must be in frame
+on a minimum share of all sampled frames (a zero-body or corner-webcam clip
+has almost none), and a minimum number of frames with both wrists usable must
+exist (a few lucky frames never switch B1 on).
+
 Thresholds come from ``framing_gate`` in the config; the fallbacks below are
 documented defaults used only when a key is absent.
 """
@@ -20,8 +28,9 @@ from coach.slots import LandmarkTrack, PoseSample
 
 # Documented defaults for keys that are missing from the config (see PR notes).
 FALLBACKS: dict[str, float] = {
-    "min_wrist_visibility": 0.5,  # share of sampled frames with both wrists usable
-    "min_person_detected": 0.8,  # share of sampled frames with the upper body present
+    "min_wrist_visibility": 0.6,  # share of upper-body frames with both wrists usable
+    "min_person_detected": 0.5,  # share of all sampled frames with the upper body present
+    "min_usable_frames": 50,  # frames with both wrists usable (10 s at 5 fps)
     "min_sample_frames": 25,
     "wrist_landmark_visibility": 0.5,  # per-landmark visibility floor
     "upper_body_landmark_visibility": 0.5,
@@ -62,6 +71,7 @@ class GateParams:
     min_wrist_share: float
     min_upper_body_share: float
     min_sample_frames: int
+    min_usable_frames: int
     wrist_visibility: float
     upper_body_visibility: float
     edge_margin: float
@@ -78,6 +88,7 @@ class GateParams:
             min_wrist_share=float(get("min_wrist_visibility")),
             min_upper_body_share=float(get("min_person_detected")),
             min_sample_frames=int(get("min_sample_frames")),
+            min_usable_frames=int(get("min_usable_frames")),
             wrist_visibility=float(get("wrist_landmark_visibility")),
             upper_body_visibility=float(get("upper_body_landmark_visibility")),
             edge_margin=float(get("frame_edge_margin")),
@@ -144,14 +155,15 @@ def evaluate(frames: Sequence[FrameLandmarks], params: GateParams | None = None)
     body = [f for f in frames if upper_body_present(f, p)]
     good = [f for f in body if wrists_usable(f, p)]
     body_share = len(body) / n if n else 0.0
-    wrist_share = len(good) / n if n else 0.0
+    # Wrists are judged on the frames where the upper body is in frame.
+    wrist_share = len(good) / len(body) if body else 0.0
 
     reason: str | None = None
     if n < p.min_sample_frames:
         reason = REASON_TOO_FEW_FRAMES
     elif body_share < p.min_upper_body_share:
         reason = REASON_NO_UPPER_BODY
-    elif wrist_share < p.min_wrist_share:
+    elif wrist_share < p.min_wrist_share or len(good) < p.min_usable_frames:
         reason = REASON_WRISTS_NOT_VISIBLE
 
     return GateDecision(

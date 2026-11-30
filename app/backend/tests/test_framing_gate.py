@@ -16,7 +16,7 @@ from coach.analyzers.framing_gate import (
 )
 from coach.config import load_config
 
-N = 40
+N = 100
 
 
 def frame(t, wrists=True, shoulders=True, person=True, wrist_vis=0.9, wrist_xy=(0.3, 0.7)):
@@ -83,17 +83,64 @@ def test_too_few_frames_skips():
 
 
 def test_share_threshold_boundary():
-    frames = [frame(i * 0.2, wrists=(i % 2 == 0)) for i in range(N)]  # exactly 50 percent
+    # 3 of every 5 frames usable is exactly the 0.6 share of upper-body frames.
+    frames = [frame(i * 0.2, wrists=(i % 5 < 3)) for i in range(N)]
     assert evaluate(frames).framing_ok
-    worse = [frame(i * 0.2, wrists=(i % 4 == 0)) for i in range(N)]
-    assert not evaluate(worse).framing_ok
+    worse = [frame(i * 0.2, wrists=(i % 5 < 2)) for i in range(N)]
+    d = evaluate(worse)
+    assert not d.framing_ok and d.reason == REASON_WRISTS_NOT_VISIBLE
 
 
 def test_only_passing_frames_kept_in_track():
-    frames = [frame(i * 0.2, wrists=(i % 2 == 0)) for i in range(N)]
+    frames = [frame(i * 0.2, wrists=(i % 5 < 3)) for i in range(N)]
     d = evaluate(frames)
     track = to_landmark_track(frames, d)
-    assert len(track.samples) == N // 2
+    assert len(track.samples) == N * 3 // 5
+
+
+def cutaway_footage(speaker_share=0.6, wrists=True):
+    """Edited footage: speaker shots cut with audience or slide shots (no person)."""
+    out = []
+    for i in range(N):
+        if i % 10 < speaker_share * 10:
+            out.append(frame(i * 0.2, wrists=wrists))
+        else:
+            out.append(FrameLandmarks(i * 0.2, person_detected=False))
+    return out
+
+
+def test_cutaways_do_not_count_against_the_wrist_share():
+    # 60 percent speaker shots with wrists usable: 0.6 of all frames, 1.0 of speaker frames.
+    d = evaluate(cutaway_footage(0.6))
+    assert d.framing_ok
+    assert d.upper_body_share == pytest.approx(0.6) and d.wrist_share == pytest.approx(1.0)
+
+
+def test_cutaways_with_hidden_wrists_still_skip():
+    d = evaluate(cutaway_footage(0.6, wrists=False))
+    assert not d.framing_ok and d.reason == REASON_WRISTS_NOT_VISIBLE
+
+
+def test_mostly_zero_body_footage_still_skips():
+    # Speaker visible on only 20 percent of frames: a slide or screen clip, not a speaker clip.
+    d = evaluate(cutaway_footage(0.2))
+    assert not d.framing_ok and d.reason == REASON_NO_UPPER_BODY
+
+
+def test_corner_webcam_with_a_few_lucky_frames_skips():
+    # Face bubble: shoulders in frame, wrists only rarely inside the frame.
+    frames = [frame(i * 0.2, wrists=(i % 25 == 0)) for i in range(N)]
+    d = evaluate(frames)
+    assert not d.framing_ok and d.reason == REASON_WRISTS_NOT_VISIBLE
+
+
+def test_absolute_usable_frame_floor():
+    # Perfect wrist share, but fewer than min_usable_frames usable frames.
+    p = GateParams.from_config({"framing_gate": {"min_sample_frames": 5}})
+    frames = full_body()[: p.min_usable_frames - 1]
+    d = evaluate(frames, p)
+    assert not d.framing_ok and d.reason == REASON_WRISTS_NOT_VISIBLE
+    assert evaluate(full_body()[: p.min_usable_frames], p).framing_ok
 
 
 def test_skip_never_emits_zero_events():
@@ -111,6 +158,6 @@ def test_params_read_config_with_fallbacks():
     p = GateParams.from_config(cfg)
     assert p.min_sample_frames == cfg["framing_gate"]["min_sample_frames"]
     assert p.wrist_visibility == 0.5  # fallback: key absent from the config
-    custom = GateParams.from_config({"framing_gate": {"min_sample_frames": 3}})
-    assert custom.min_sample_frames == 3 and custom.min_wrist_share == 0.5
+    custom = GateParams.from_config({"framing_gate": {"min_sample_frames": 3, "min_usable_frames": 3}})
+    assert custom.min_sample_frames == 3 and custom.min_wrist_share == 0.6
     assert len(evaluate(full_body()[:5], custom).passing_times) == 5
