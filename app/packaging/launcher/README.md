@@ -1,7 +1,7 @@
 # Launcher (issue #48)
 
 Starts the bundled FastAPI server on `127.0.0.1` (a free port), waits until it
-answers, and opens the UI on the Upload screen (`/intake/`) in its own desktop
+answers, and opens the UI on the consent screen (`/consent/`, which leads to Upload) in its own desktop
 window (pywebview on Edge WebView2, which is built into Windows 10/11; #141).
 Closing the window stops the server. The server also stops if the launcher is
 killed (on Windows the child is tied to a kill-on-close job object).

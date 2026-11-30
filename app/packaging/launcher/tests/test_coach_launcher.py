@@ -209,8 +209,8 @@ class FakeWebview:
             self.on_start(self, func)
 
 
-def test_ui_url_opens_upload_screen():
-    assert cl.ui_url(4321) == "http://127.0.0.1:4321/intake/"
+def test_ui_url_opens_consent_screen():
+    assert cl.ui_url(4321) == "http://127.0.0.1:4321/consent/"
 
 
 def test_ui_mode_choices():
