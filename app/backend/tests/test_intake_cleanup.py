@@ -36,7 +36,7 @@ def test_oversize_upload_is_rejected_and_cleaned(tmp_path, monkeypatch) -> None:
 
 
 def test_disk_error_is_cleaned(tmp_path, monkeypatch) -> None:
-    def boom(*a, **k):  # noqa: ANN002, ANN003
+    def boom(*a, **k):
         raise OSError("disk full")
 
     monkeypatch.setattr(intake, "_save", boom)

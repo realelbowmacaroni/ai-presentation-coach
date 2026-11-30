@@ -13,7 +13,7 @@ SECRET = "today i want to talk about trees on the street"
 def test_codex_failure_logs_no_cli_output(monkeypatch, caplog) -> None:
     monkeypatch.setattr(llm_byok.shutil, "which", lambda name: "codex")
 
-    def fake_run(cmd, **kw):  # noqa: ANN001, ANN003
+    def fake_run(cmd, **kw):
         return subprocess.CompletedProcess(cmd, 1, stdout=SECRET, stderr=f"user: {SECRET}\nerror")
 
     monkeypatch.setattr(llm_byok.subprocess, "run", fake_run)
