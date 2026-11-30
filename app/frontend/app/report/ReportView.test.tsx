@@ -36,6 +36,10 @@ describe("ReportView", () => {
     expect(screen.getByText(/three points/)).toBeInTheDocument();
     expect(screen.getByText(/hands were not reliably in the frame/)).toBeInTheDocument();
     expect(screen.getByText(/no overall score/i)).toBeInTheDocument();
+    const legend = screen.getByTestId("legend");
+    expect(legend).toHaveTextContent("How to read this profile");
+    for (const k of ["E1", "E2", "E3", "E4", "M2", "Experimental"]) expect(legend).toHaveTextContent(k);
+    expect(legend.textContent ?? "").not.toMatch(/(good|bad|poor)/i);
   });
 
   it("never renders shadow ratings or M3 events", () => {

@@ -26,7 +26,13 @@
 
 .badges {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 0.3rem;
+}
+
+.code {
+  font-size: 0.75em;
+  opacity: 0.8;
 }
 
 .badges abbr {
