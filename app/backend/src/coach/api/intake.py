@@ -116,6 +116,12 @@ class JobStore:
         with self._lock:
             return [sid for sid, st in reversed(self._sessions.items()) if st.status == "done"]
 
+    def discard(self, sid: str) -> None:
+        """Forget a session that never started (a rejected upload) and delete its folder."""
+        with self._lock:
+            self._sessions.pop(sid, None)
+        shutil.rmtree(self.upload_dir / sid, ignore_errors=True)
+
     def _update(self, sid: str, **kw: Any) -> None:
         with self._lock:
             state = self._sessions[sid]
@@ -145,8 +151,8 @@ class JobStore:
                 result = self.runner(request, progress)
                 self._update(sid, status="done", stage="done", progress=1.0, result=result)
             except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
-                # Server log only (never shown to the user); messages carry no local paths.
-                _log.warning("job %s failed: %s: %s", sid[:8], type(exc).__name__, str(exc)[:300])
+                # Server log only: the exception type, never its text (it can echo transcript content).
+                _log.warning("job %s failed: %s", sid[:8], type(exc).__name__)
                 self._update(sid, status="error", stage="failed", error=type(exc).__name__)
             finally:
                 self._cleanup(request)
@@ -237,10 +243,10 @@ def intake(
     store = _store(request)
     sid = store.create()
     d = store.upload_dir / sid
-    d.mkdir(parents=True, exist_ok=True)
     vpath = d / f"video{ext}"
     ppath: Path | None = None
     try:
+        d.mkdir(parents=True, exist_ok=True)
         _save(video, vpath, MAX_VIDEO_BYTES)
         if has_pdf and talk_type == "deck":
             ppath = d / "deck.pdf"
@@ -249,8 +255,11 @@ def intake(
                 if f.read(5) != b"%PDF-":
                     raise HTTPException(415, "Deck must be a PDF.")
     except HTTPException:
-        shutil.rmtree(d, ignore_errors=True)
+        store.discard(sid)  # 413, 415, failed PDF check: no stuck "queued" session, no folder
         raise
+    except OSError:
+        store.discard(sid)  # disk error while saving
+        raise HTTPException(500, "Could not save the upload.") from None
     # The Settings switch counts too, as in the criteria draft route (#167, #221).
     saved = getattr(request.app.state, "settings_state", None)
     saved_metrics_only = bool(getattr(saved, "metrics_only", False))
