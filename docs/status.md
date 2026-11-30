@@ -1,9 +1,9 @@
-owner: maintainer
+owner: director-laptop
 state: handed-off
-task: Phase 1 split into bite-sized lock issues (#9-#50, #52) under trackers #2-#6; branch protection hardened; wave 0 contracts (#10-#14) ready to claim
-updated: 2026-11-30T16:03:01+08:00
+task: work the `## TODO` queue below, top to bottom, until it is empty (start at `### dev-phase-1 queue`)
+updated: 
 session: public-redacted
-resume-after: none
+resume-after: 2026-11-30T19:05:00+08:00
 active-worktree: none
 
 # Project Status — AI Presentation Coach
@@ -22,6 +22,20 @@ active-worktree: none
 - OR-11 (2026-11-29, governance): Harden branch protection (ruleset blocking force-push/deletion on `main` and `dev` for everyone; `dev` PR-required with 0 approvals; conversation resolution on both) and document no-force-push + collab-lock rules for agents — done
 
 ## TODO
+
+### dev-phase-1 queue (director-laptop handoff, 2026-11-30)
+Lane `dev-phase-1`. Feature PRs merge into `dev-phase-1`; close issues by hand (`Closes #n` does not fire there).
+- [x] #177 header nav + Back on Settings — PR #181
+- [x] #174 report cards show research context (`caveats` from `thresholds.yaml`) — PR #182
+- [x] #176 plain badges + "How to read this profile" legend — PRs #183, #184
+- [ ] Merge status PR #188 (this file) once CI passes; status PR #147 is also open
+- [ ] #186 pace card with one window says slowest = fastest and "1 windows" (`components/profile/summarize.ts`). Done when: one-window text drops the slowest/fastest sentence, plural fixed, tests for 1 and 2+ windows, checks rerun
+- [ ] #185 flaky `CriteriaEditor` focus test (1 in 5 runs). Done when: 10 consecutive full `npm test` runs pass
+- [ ] needs owner — #189 BYOK key saved under `anthropic` but Slot G uses `codex_cli`/`openai`, so the key is never used; plus UI must explain what the AI does (notes on every talk; checklist only with a goal/rubric). Owner picks: Settings asks for the provider, or one fixed keyed provider. Shared files (integrator #9)
+- [ ] #169 reports lost when the app closes; #170 minor (see issues)
+- [ ] needs owner — #178 rubric attachments (blocked on #167/#168 follow-ups)
+- [ ] needs owner — release hold: no `dev-phase-1 → main` PR and no #52 release until the owner says the #152 spec-drift batch has landed; then clean bundle + installer rebuild, in-window E2E, silent install/uninstall check, prepare the PR; only the owner merges `main` and runs `gh release create v0.1.0-mvp`
+- Owner decisions 2026-11-30: no §3.7 spec change; #179 closed (not planned); no caveat-copy rewrite; #187 closed — keeping media stays opt-in for the MVP; never claim/build/merge `[2.*]` issues (#129–#139)
 
 ### Completed Setup
 - [x] Initial clean documentation bootstrap on `main` (`c38a133`, `656cdc6`)
@@ -66,3 +80,4 @@ Trackers (never claim): `#2` Backend core · `#3` Models & analyzers · `#4` Web
 - 2026-11-30T15:32:50+08:00 — End-to-end check of #152 on the merged `dev-phase-1` (real server and real pipeline, Metrics-Only, synthetic spoken clip and 3-page PDF, media deleted afterwards): a no-deck Props talk gave no B1/D events and the speech-only line; a deck talk gave D1 per slide, no D2, and the auto-sync line (nothing asks to type times); a typed goal was stored on the job and did not appear in the report. `overall_score` null in all three. Speech slots were not installed in the test environment, so S1–S4 were not exercised. Not checked: the frontend in a browser and the launcher window.
 - 2026-11-30T16:03:01+08:00 — HITL binary checklist on `dev-phase-1` (#152 follow-up; drafted and approved before upload, so a running job never pauses): merged #171 (integrator #9: `thresholds.yaml` `criteria:` keys, `SlotGLLM.draft_criteria`, `pipeline.build_llm`, only `approved_criteria` reach `LLMRequest.criteria`), #172 (#167: `POST /api/criteria/draft` via Slot G, blocked in Metrics-Only by the request flag and the saved setting; `approved_criteria` validated at intake), #173 (integrator: router registered), #175 (#168: edit and approve the checklist on the intake screen, tagged AI-assisted, unvalidated; saved Metrics-Only now reaches the form and the upload). Closed #167 and #168 by hand; #9 unassigned. Checks rerun before each merge: backend 358 passed, 2 skipped; frontend 84 passed, lint, typecheck and build clean; CI green. Not checked: real providers, a real browser or screen reader. Next: an issue to show evaluated checklist results in the report.
 - 2026-11-30T16:43:58+08:00 — Lane `director-laptop` run on `dev-phase-1` (owner feedback after the in-window E2E): merged #181 (#177 header nav on every page: Home, Upload a talk → consent, Settings; Back on Settings; hidden in print), #182 (#174 report routes serve `caveats` from `thresholds.yaml`; every no-deck card shows its research-context line), #183 and #184 (#176 badges and a "How to read this profile" legend in everyday wording, codes kept; labels follow spec §3.2 over the issue's example). Closed #174, #176, #177 by hand. Checks rerun before each merge; tip `3d563d0`: frontend 95 passed (typecheck, lint, build clean), backend 349 passed; CI green. Desktop window (offline bundle rebuild, synthetic spoken clip, Metrics-Only, clip deleted): header, Back and caveat lines confirmed; the final wording confirmed on the same bundle backend in a browser, because the window has no reload. Filed #185 (flaky `CriteriaEditor` focus test, 1 in 5 runs), #186 (pace card says slowest = fastest with one window), #187 (owner request: keep the video until the app closes; changes §4.6, needs spec update and owner sign-off). Hold on `main` and the release unchanged.
+- 2026-11-30T16:58:16+08:00 — Lane `director-laptop` handoff to a different Claude account on the same laptop (5-hour usage at the stop line). Owner BYOK test found #189 (saved key never used; UI doesn't say what the AI does); owner closed #187 (keep media stays opt-in). Queue above; `resume-after` set to the 5-hour reset.
