@@ -25,6 +25,43 @@ export interface ChecklistLabels {
   not_observed: string;
 }
 
+export interface LegendNamed {
+  name: string;
+  text: string;
+}
+export interface LegendLane {
+  label: string;
+  /** Short unit shown under the row label. */
+  unit_short: string;
+  unit: string;
+  shows: string;
+}
+
+/** Legend, plain-name and reason-code copy from the config (UI-LEG); the UI has no text of its own. */
+export interface Legend {
+  heading: string;
+  intro: string;
+  badges_heading: string;
+  tiers: Record<string, LegendNamed>;
+  statuses: Record<string, LegendNamed>;
+  display: Record<"measured" | "experimental", LegendNamed>;
+  not_measured: string;
+  not_measured_text: string;
+  unnamed_measure: string;
+  not_assessed_generic: string;
+  timeline: {
+    heading: string;
+    intro: string;
+    time_axis: { label: string; unit: string };
+    marks_heading: string;
+    marks: Record<string, LegendNamed>;
+    lanes_heading: string;
+    lanes: Record<string, LegendLane>;
+  };
+  metric_names: Record<string, string>;
+  reasons: Record<string, string>;
+}
+
 /** Mirrors the backend ReportPayload (the UI projection after the firewall). */
 export interface ReportPayload {
   session_id: string;
@@ -43,6 +80,8 @@ export interface ReportPayload {
   what_we_did_not_assess: string[];
   /** Caveat text by caveat key, served from the config. Empty if absent. */
   caveats: Record<string, string>;
+  /** Legend and plain-label copy from the config; null hides the legend and falls back to short labels. */
+  legend: Legend | null;
 }
 
 /**
@@ -74,6 +113,7 @@ export function parsePayload(raw: unknown): ReportPayload {
     for (const [k, v] of Object.entries(rawCaveats)) if (typeof v === "string") caveats[k] = v;
   }
   obj.caveats = caveats;
+  obj.legend = parseLegend(obj.legend);
   const items = parseChecklist(obj.checklist);
   const labels = parseLabels(obj.checklist_labels);
   // Fail closed: a second check after the backend firewall.
@@ -100,6 +140,39 @@ function parseChecklist(raw: unknown): PayloadChecklistItem[] {
   return out;
 }
 
+const isText = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function recordOf<T>(raw: unknown, ok: (v: Record<string, unknown>) => boolean): Record<string, T> | null {
+  if (!isRec(raw)) return null;
+  for (const v of Object.values(raw)) if (!isRec(v) || !ok(v)) return null;
+  return raw as Record<string, T>;
+}
+
+/** Fail closed: any missing or malformed piece drops the whole legend. */
+export function parseLegend(raw: unknown): Legend | null {
+  if (!isRec(raw) || !isRec(raw.timeline) || !isRec(raw.display)) return null;
+  const t = raw.timeline;
+  const named = (v: Record<string, unknown>) => isText(v.name) && isText(v.text);
+  const lane = (v: Record<string, unknown>) => isText(v.label) && isText(v.unit_short) && isText(v.unit) && isText(v.shows);
+  const tiers = recordOf<LegendNamed>(raw.tiers, named);
+  const statuses = recordOf<LegendNamed>(raw.statuses, named);
+  const display = recordOf<LegendNamed>(raw.display, named);
+  const marks = recordOf<LegendNamed>(t.marks, named);
+  const lanes = recordOf<LegendLane>(t.lanes, lane);
+  const axis = t.time_axis;
+  const names = raw.metric_names;
+  const reasons = raw.reasons;
+  const strings = (r: unknown) => isRec(r) && Object.values(r).every(isText);
+  if (!tiers || !statuses || !display || !marks || !lanes || !strings(names) || !strings(reasons)) return null;
+  if (!display.measured || !display.experimental) return null;
+  if (!isRec(axis) || !isText(axis.label) || !isText(axis.unit)) return null;
+  const top = [raw.heading, raw.intro, raw.badges_heading, raw.not_measured, raw.not_measured_text, raw.unnamed_measure, raw.not_assessed_generic];
+  const sub = [t.heading, t.intro, t.marks_heading, t.lanes_heading];
+  if (![...top, ...sub].every(isText)) return null;
+  return { ...raw, tiers, statuses, display, metric_names: names, reasons, timeline: { ...t, marks, lanes, time_axis: axis } } as unknown as Legend;
+}
+
 function parseLabels(raw: unknown): ChecklistLabels | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const { heading, observed, not_observed } = raw as Record<string, unknown>;
@@ -122,8 +195,10 @@ export function inferDuration(p: ReportPayload): number {
 }
 
 /** Manifest entries may be ids (snake_case) or full text; show ids as words. */
-export function manifestText(entry: string): string {
+export function manifestText(entry: string, legend?: Pick<Legend, "not_assessed_generic"> | null): string {
   if (/\s/.test(entry)) return entry;
+  // A bare key is never shown: it becomes the configured generic sentence.
+  if (legend?.not_assessed_generic) return legend.not_assessed_generic;
   const words = entry.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from coach.gating.axes import caveat_key_for, status_for
-from coach.gating.manifest import ANALYZER_FAILED, NO_PDF_TRACK_A, Exclusion
+from coach.gating.manifest import ANALYZER_FAILED, NO_PDF_TRACK_A, Exclusion, render_exclusion
 from coach.schemas import Event
 
 D1_TIER = "E3"  # same tier the pipeline gives static slide metrics
@@ -99,11 +99,7 @@ class PdfStaticResult:
 
 def _skip(cfg: Mapping[str, Any], ex: Exclusion) -> PdfStaticResult:
     copy = ((cfg.get("copy") or {}).get("not_assessed")) or {}
-    template = copy.get(ex.key)
-    if template:
-        text = str(template).format(metric=ex.metric or "", reason=ex.reason or "").strip()
-    else:
-        text = " ".join(p for p in (ex.key, ex.metric, ex.reason) if p)
+    text = render_exclusion(copy, ex, cfg.get("legend") or {})
     return PdfStaticResult(skipped=True, exclusion=ex, reason=text)
 
 

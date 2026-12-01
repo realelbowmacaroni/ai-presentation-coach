@@ -2,6 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import Timeline from "./Timeline";
 import type { TimelineEvent } from "./labels";
+import { parsePayload } from "../../app/report/payload";
+import fixture from "../profile/fixtures/real1-report.json";
+
+const legend = parsePayload(fixture).legend;
 
 const ev = (id: string, metric: string, t_start: number, t_end: number, value = {}): TimelineEvent => ({
   id,
@@ -82,5 +86,31 @@ describe("Timeline", () => {
     expect(second).toHaveTextContent("2");
     fireEvent.click(second);
     expect(onSeek).toHaveBeenCalledWith(40);
+  });
+  it("says Not measured and draws no line for a row whose events carry no value", () => {
+    const evs = [
+      ev("B3-0", "B3", 0, 30, { kind: "window", facing_share: null }),
+      ev("B3-1", "B3", 30, 60, { kind: "window", facing_share: null }),
+      ev("S1-0", "S1", 0, 30, { kind: "window", wpm: 130 }),
+    ];
+    const { container } = render(<Timeline events={evs} durationS={60} onSeek={vi.fn()} legend={legend} />);
+    const lane = screen.getByTestId("lane-B3");
+    expect(lane).toHaveTextContent("Not measured");
+    expect(lane.querySelector("polyline")).toBeNull();
+    expect(lane.querySelectorAll("button")).toHaveLength(0);
+    expect(container.querySelector('[data-testid="lane-S1"]')).not.toHaveTextContent("Not measured");
+  });
+
+  it("shows plain row names with a unit and a unit on the time axis, from the legend copy", () => {
+    render(<Timeline events={sample} durationS={100} onSeek={vi.fn()} legend={legend} />);
+    expect(screen.getByTestId("lane-S1")).toHaveTextContent("words/min");
+    expect(screen.getByTestId("lane-S2")).toHaveTextContent("seconds");
+    expect(screen.getByTestId("time-axis-label")).toHaveTextContent("minutes:seconds");
+  });
+
+  it("never names an unknown row by its raw id when the legend is present", () => {
+    render(<Timeline events={[ev("X9-0", "X9", 0, 5, {})]} durationS={10} onSeek={vi.fn()} legend={legend} />);
+    expect(screen.getByTestId("lane-X9")).toHaveTextContent(legend!.unnamed_measure);
+    expect(screen.getByTestId("lane-X9").textContent).not.toContain("X9");
   });
 });

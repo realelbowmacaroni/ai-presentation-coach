@@ -37,7 +37,16 @@ def build_report(request: Request, session_id: str) -> dict[str, Any]:
         labels = _checklist_labels()
         if labels:
             payload["checklist_labels"] = labels
+    legend = _legend()
+    if legend:
+        payload["legend"] = legend
     return payload
+
+
+def _legend() -> dict[str, Any] | None:
+    """Legend, plain-name and reason-code copy from the config (UI-LEG); None if absent."""
+    raw = load_config()[0].get("legend")
+    return raw if isinstance(raw, dict) and raw else None
 
 
 def _checklist_labels() -> dict[str, str] | None:

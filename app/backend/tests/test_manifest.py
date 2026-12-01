@@ -143,3 +143,33 @@ def test_slide_sync_copy_names_both_skipped_metrics_and_current_state():
         assert "D2" in line and "D3" in line and "time per slide" in line
     unavailable = copy[m.D2_AUTO_SYNC_UNAVAILABLE]
     assert "was not available for this run" in unavailable
+
+
+def test_reason_codes_decode_to_plain_sentences():
+    cfg, _ = load_config()
+    out = build_manifest(cfg, framing_ok=False, framing_skip_reason="wrists_not_in_frame_or_low_visibility")
+    assert any("Your hands weren't reliably visible in the frame." in line for line in out)
+    out = build_manifest(cfg, framing_ok=False, framing_skip_reason="some_unknown_code")
+    text = " ".join(out)
+    assert "some_unknown_code" not in text
+    assert cfg["legend"]["reasons"]["generic"] in text
+
+
+def test_manifest_lines_never_lead_with_a_bare_metric_id():
+    cfg, _ = load_config()
+    out = build_manifest(cfg, blocked_metrics=["S4"], exclusions=[(m.ANALYZER_FAILED, "B2")])
+    assert "Pitch variation (S4) was not shown" in " ".join(out)
+    assert "Illustrative gestures (B2) could not be computed" in " ".join(out)
+
+
+def test_legend_config_covers_every_lane_badge_and_name():
+    legend = load_config()[0]["legend"]
+    assert set(legend["tiers"]) == {"E1", "E2", "E3", "E4"}
+    assert set(legend["statuses"]) == {"M1", "M2", "M3"}
+    for metric in ("S1", "S2", "S3", "S4", "S5", "B1", "B2", "B3", "D1", "D1b", "D2", "D3"):
+        assert metric in legend["metric_names"]
+    for lane in (*legend["metric_names"], "notes", "checklist"):
+        if lane in legend["timeline"]["lanes"]:
+            assert legend["timeline"]["lanes"][lane]["unit"]
+    banned = __import__("re").compile(r"\b(good|bad|poor)\b|aim for", __import__("re").I)
+    assert not banned.search(str(legend))

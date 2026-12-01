@@ -42,9 +42,9 @@ export function describeEvent(e: TimelineEvent): string {
     case "S3":
       return typeof v.word === "string" ? `filler word "${v.word}"` : "filler word";
     case "B1":
-      return num(v.energy) !== null ? `gesture movement ${v.energy}` : "gesture movement";
+      return num(v.energy) !== null ? `gesture movement ${v.energy} (relative to shoulder width)` : "gesture movement";
     case "S4":
-      return "pitch variation window";
+      return num(v.sd_semitones) !== null ? `pitch spread ${v.sd_semitones} semitones` : "pitch variation window";
     case "S5":
       return num(v.rms_dbfs) !== null ? `level ${v.rms_dbfs} dBFS` : "loudness window";
     case "B3":

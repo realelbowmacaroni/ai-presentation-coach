@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { fmtTime } from "../../components/timeline";
 import ReportView from "./ReportView";
 import { parsePayload } from "./payload";
+import sample from "../../components/profile/fixtures/real1-report.json";
 
 const raw = {
   session_id: "s1",
@@ -28,6 +29,7 @@ const raw = {
   ],
   ai_tag: "AI-written, unvalidated",
   what_we_did_not_assess: ["Gesture and hand movement (B1) were not assessed: your hands were not reliably in the frame."],
+  legend: sample.legend,
 };
 
 describe("ReportView", () => {
@@ -52,6 +54,17 @@ describe("ReportView", () => {
       expect(legend).toHaveTextContent(t);
     expect(legend.textContent ?? "").not.toMatch(/\b(good|bad|poor)\b/i);
     expect(legend.textContent ?? "").not.toMatch(/correlational/i);
+  });
+
+  it("has a timeline legend with lanes, units and marks, and the sample shows no raw keys or codes", () => {
+    render(<ReportView report={parsePayload(sample)} />);
+    const tl = screen.getByTestId("timeline-legend");
+    for (const t of ["Pace", "words per minute", "Pauses", "Shaded span", "minutes:seconds", "Not measured"])
+      expect(tl).toHaveTextContent(t);
+    expect(tl.textContent ?? "").not.toMatch(/(good|bad|poor)|aim for/i);
+    const text = document.body.textContent ?? "";
+    expect(text).not.toMatch(/no pdf track a|wrists_not_in_frame|upper_body_not_present/i);
+    expect(screen.getAllByText(/Slide metrics|do not apply/).length).toBeGreaterThan(0);
   });
 
   it("labels a no-deck talk as No slides, not Voice-only", () => {
@@ -84,7 +97,8 @@ describe("ReportView skip reasons", () => {
     };
     render(<ReportView report={parsePayload(payload)} />);
     const section = screen.getByRole("heading", { name: "What we did not assess" }).closest("section")!;
-    expect(section).toHaveTextContent("Llm no key");
+    expect(section).not.toHaveTextContent(/llm no key/i);
+    expect(section).toHaveTextContent("Something was not assessed in this run.");
     expect(section).toHaveTextContent(/AI-written observations are not available for this run/);
   });
 });
@@ -144,7 +158,7 @@ describe("ReportView header and tiles", () => {
     for (const k of ["E1", "E2", "E3", "E4", "M1", "M2"]) {
       expect(within(how).getByText(new RegExp(`\\(${k}\\):`))).toBeInTheDocument();
     }
-    expect(within(how).getByText(/^M3:/)).toBeInTheDocument();
+    expect(within(how).getByText(/\(M3\):/)).toBeInTheDocument();
   });
 
   it("ends with an upload-another-talk link and a plain Slides heading", () => {

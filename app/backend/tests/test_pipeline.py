@@ -139,11 +139,11 @@ def test_slot0_failure_still_deletes_media(upload):
 def test_framing_gate_skip_lists_b1(upload):
     class PiP:
         def track(self, frames):
-            return LandmarkTrack(samples=(), framing_ok=False, skip_reason="pip")
+            return LandmarkTrack(samples=(), framing_ok=False, skip_reason="wrists_not_in_frame_or_low_visibility")
 
     out = run_pipeline("r1", inputs(upload), full_slots(pose=PiP()), CFG)
     assert "B1" not in {e["metric"] for e in out["events"]}
-    assert any("hands were not reliably" in line for line in out["what_we_did_not_assess"])
+    assert any("hands weren't reliably visible" in line for line in out["what_we_did_not_assess"])
 
 
 def test_stock_whisper_never_yields_s3(upload):

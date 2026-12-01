@@ -233,6 +233,75 @@ presets:
   Other:
     description: "Any other setting."
 
+# Legend and plain labels for the report (UI-LEG). Every label, unit and code-to-sentence line the
+# report shows comes from here; the UI only lays it out. The legend says what is shown, not what
+# is desirable. {reason} codes decode to the sentences under `reasons`.
+legend:
+  heading: "How to read this profile"
+  intro: "Each measurement carries two badges. The first (E1 to E4) says how strong the research behind it is; the second (M1 to M3) says whether this tool's measurement has been checked locally. Each card says what was measured in your talk, then what research says about it, then leaves the decision to you."
+  badges_heading: "Badges"
+  tiers:
+    E1: {name: "Tested in controlled studies", text: "Experiments checked this directly."}
+    E2: {name: "Linked in studies, cause not proven", text: "Studies found it goes along with how talks are received, but did not show it causes the difference."}
+    E3: {name: "Based on a learning principle", text: "Comes from research on how people learn from slides and speech; how much it applies depends on your setting."}
+    E4: {name: "Research is mixed or only describes it", text: "Researchers disagree, or the research only describes it, so there is no agreed right amount."}
+  statuses:
+    M1: {name: "Checked against human raters", text: "We compared the app's results with people scoring the same talks."}
+    M2: {name: "Not yet checked against human raters", text: "The app measures this automatically; we have not yet compared its results with people scoring the same talks. Every measurement in this version is M2."}
+    M3: {name: "Known to be unreliable", text: "This detector is known to be unreliable, so it is blocked and never shown here."}
+  display:
+    measured: {name: "Measured", text: "a direct count or timing from your recording."}
+    experimental: {name: "Experimental", text: "an early measurement that is less settled; treat it as a rough description, not a finding."}
+  not_measured: "Not measured"
+  not_measured_text: "A lane or card that says Not measured had no usable data in this run, so nothing is drawn for it."
+  unnamed_measure: "Other measurement"
+  not_assessed_generic: "Something was not assessed in this run."
+  timeline:
+    heading: "What the timeline shows"
+    intro: "Each row is one measurement over the length of your talk. Left is the start. Height or position inside a row is scaled to that row's own range, so rows cannot be compared with each other. Select anything to jump to that time."
+    time_axis: {label: "Time since the start of the talk", unit: "minutes:seconds"}
+    marks_heading: "Marks"
+    marks:
+      line: {name: "Line with dots", text: "One dot per analysis window, joined by a line. Higher means a larger value within that row."}
+      bar: {name: "Bar", text: "One bar per event. Taller means a larger value within that row."}
+      span: {name: "Shaded span", text: "A stretch of time, from where it starts to where it ends. Pauses are drawn this way."}
+      tick: {name: "Dashed tick", text: "A single moment. Filler words are drawn this way."}
+      marker: {name: "Numbered marker", text: "A note or checklist point placed at the moment it refers to."}
+      playhead: {name: "Thin vertical line", text: "The current playback or selected time."}
+    lanes_heading: "Rows"
+    lanes:
+      S1: {label: "Pace", unit_short: "words/min", unit: "words per minute", shows: "Words per minute in each analysis window, as a line with dots."}
+      S4: {label: "Pitch", unit_short: "semitones", unit: "semitones (spread around your own median pitch)", shows: "How much your pitch varied in each analysis window, as a line with dots."}
+      S5: {label: "Loudness", unit_short: "dBFS", unit: "dBFS (decibels relative to digital full scale)", shows: "Speech level in each analysis window, as a line with dots. Values are negative; a higher number is a louder signal."}
+      B1: {label: "Gesture", unit_short: "rel. to shoulder width", unit: "movement energy, relative to shoulder width (no unit)", shows: "How much your hands and arms moved in each five-second bin. Bar height follows the value."}
+      B3: {label: "Facing", unit_short: "% facing", unit: "% of the window facing the camera", shows: "The share of each analysis window in which a visible face was turned toward the camera, as a line with dots."}
+      S2: {label: "Pauses", unit_short: "seconds", unit: "seconds", shows: "Each shaded span is one pause; a wider span is a longer pause."}
+      S3: {label: "Fillers", unit_short: "count", unit: "count (one tick per filler word)", shows: "Each dashed tick is one counted filler word, at the moment it was said."}
+      D3: {label: "Slides", unit_short: "seconds", unit: "seconds on each slide", shows: "Each bar is one slide, spanning the time it was on screen. Bar height follows the seconds on that slide."}
+      notes: {label: "Notes", unit_short: "note no.", unit: "note number", shows: "Each numbered marker is one AI-written note, placed at the moment it refers to."}
+      checklist: {label: "Checklist", unit_short: "item no.", unit: "item number", shows: "Each numbered marker is a moment where a checklist item was claimed. A filled marker is observed; a hollow marker is not clearly observed."}
+  # Plain names. An ID such as S1 may follow a plain name as secondary text, never stand alone.
+  metric_names:
+    S1: "Speaking pace"
+    S2: "Pause profile"
+    S3: "Filler words"
+    S4: "Pitch variation"
+    S5: "Loudness and audibility"
+    B1: "Gesture and hand movement"
+    B2: "Illustrative gestures"
+    B3: "Facing the camera"
+    D1: "Slide text density"
+    D1b: "Slide layout (headline and visual)"
+    D2: "Slide reading overlap"
+    D3: "Time per slide"
+    G: "AI-written observations"
+  # Internal reason codes -> plain sentences (no final full stop; the surrounding copy adds it).
+  reasons:
+    generic: "This could not be measured reliably in this run"
+    too_few_sampled_frames: "The video had too few usable frames to measure reliably"
+    upper_body_not_present: "Your upper body wasn't reliably in the frame"
+    wrists_not_in_frame_or_low_visibility: "Your hands weren't reliably visible in the frame"
+
 caveats:
   wpm_no_target: "No speaking rate is 'right'. Studies disagree on whether pace affects how talks are rated, so this shows your own range and changes, not a target."
   pause_descriptive: "Pauses are shown as they happened. There is no research-backed rule for how many pauses there are or how long they last."
@@ -283,7 +352,7 @@ copy:
     identity_inference: "No face recognition, identity tracking or demographic inference is done."
     persuasion_word_choice: "Word choice and persuasiveness are not scored. No validated automatic measure exists."
     no_video: "Gesture and hand movement ({metric}) were not assessed because no video was provided."
-    framing_skip_b1: "Gesture and hand movement ({metric}) were not assessed: your hands were not reliably in the frame ({reason})."
+    framing_skip_b1: "Gesture and hand movement ({metric}) were not assessed. {reason}."
     no_pdf_track_a: "Words per slide ({metric}) were not assessed because no slide deck was provided."
     no_pdf_track_b: "Slide-reading overlap ({metric}) was not assessed because no slide deck was provided."
     speech_only_override: "Body movement and slide metrics were not assessed because this talk was marked as using props, a demo or a mix, so only your speech was measured."
@@ -292,10 +361,10 @@ copy:
     metrics_only_llm_off: "Written observations were not generated because Metrics-Only mode keeps the AI service off."
     s3_unavailable: "Filler words ({metric}) were not assessed because no verbatim speech engine was available."
     s3_discourse_markers: "Words used as fillers, such as \"right\", \"you know\" or \"like\", were not counted. The filler count covers only um/uh-type sounds. Whether that matters for your talk is your call."
-    blocked_detector: "{metric} was not shown because this detector is not reliable enough yet."
+    blocked_detector: "{metric_name} ({metric}) was not shown because this detector is not reliable enough yet."
     slide_sync_low_confidence: "Slide-reading overlap and time per slide ({metric}, D3) were not assessed: the speech could not be matched to the slides confidently enough."
-    analyzer_failed: "{metric} could not be computed in this run: {reason}."
-    plugin_disabled: "{metric} was not assessed because this optional measurement is switched off in this app's configuration."
+    analyzer_failed: "{metric_name} ({metric}) could not be computed in this run: {reason}."
+    plugin_disabled: "{metric_name} ({metric}) was not assessed because this optional measurement is switched off in this app's configuration."
     b2_no_vision_adapter: "Illustrative gestures ({metric}) were not assessed because {provider} does not have a vision adapter configured in this app."
     llm_no_key: "AI-written observations were not generated because no API key is saved for {provider}. Add one in Settings to turn them on. Nothing was sent, and all measurements were computed locally."
     analyzer_failed_G: "AI-written observations are not available for this run: {provider} could not be reached or declined the request. All measurements above were computed locally and are unaffected."
