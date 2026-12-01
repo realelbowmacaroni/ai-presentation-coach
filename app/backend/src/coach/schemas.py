@@ -155,6 +155,7 @@ class ReportPayload(_Strict):
     observations: list[Observation] = Field(default_factory=list)
     checklist: list[ChecklistItem] = Field(default_factory=list)
     ai_tag: str | None = None
+    llm: dict[str, str] | None = None  # {provider, model, prompt_version} of the AI notes
     what_we_did_not_assess: list[str]
 
     @model_validator(mode="after")

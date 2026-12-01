@@ -197,6 +197,7 @@ def run_pipeline(
     shadows: list[ShadowRating] = []
     observations: list[Observation] = []
     checklist: list[ChecklistItem] = []
+    llm_run: dict[str, str] | None = None
     media = [p for p in (inputs.media_path, inputs.pdf_path) if p]
 
     def attempt(metric: str, fn: Callable[[], Any], provider: str | None = None) -> Any:
@@ -460,6 +461,7 @@ def run_pipeline(
                 result = None
             if result is not None:
                 observations, shadows, checklist = _parse_llm(result.payload, inputs.criteria)
+                llm_run = _llm_run_record(slots, result)
 
         # -------- store
         progress("store", 0.95)
@@ -496,6 +498,8 @@ def run_pipeline(
         payload["checklist"] = [c.model_dump(mode="json") for c in checklist]
         if observations or checklist:
             payload["ai_tag"] = AI_TAG
+        if llm_run is not None:
+            payload["llm"] = llm_run
         report = project_for_ui(payload, manifest=manifest)
         progress("done", 1.0)
         return report.model_dump(mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}})
@@ -553,6 +557,19 @@ class _FaceFrames:
 
         picked = subsample(frames, self.landmarker.params.sample_fps)
         return self.landmarker.track(picked, load_image=lambda f: load_rgb(self.frame_path(f)))
+
+
+def _llm_run_record(slots: Slots, result: Any) -> dict[str, str] | None:
+    """{provider, model, prompt_version} of the Slot G run, or None if any is unknown.
+    Built from the selected provider id and the adapter's pinned values, never key material."""
+    pid = slots.llm_provider or getattr(slots.llm, "provider", None)
+    pid = pid or (getattr(result, "params", None) or {}).get("provider")
+    record = {
+        "provider": str(pid or "").strip(),
+        "model": str(getattr(result, "model", "") or "").strip(),
+        "prompt_version": str(getattr(result, "prompt_version", "") or "").strip(),
+    }
+    return record if all(record.values()) else None
 
 
 def _llm_label(slots: Slots, config: dict[str, Any]) -> str:
