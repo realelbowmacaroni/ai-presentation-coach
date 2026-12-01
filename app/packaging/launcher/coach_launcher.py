@@ -9,9 +9,13 @@ default browser instead. Stdlib only, plus the optional pywebview import.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import os
+import secrets
 import shlex
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -33,6 +37,8 @@ DEFAULT_READY_TIMEOUT_S = 60.0  # packaging config: cold start of a bundled Pyth
 POLL_INTERVAL_S = 0.25
 STOP_GRACE_S = 5.0
 STDERR_TAIL_LINES = 15
+INSTANCE_FILE = "ai-presentation-coach-instance.json"  # in the per-user temp folder
+INSTANCE_TIMEOUT_S = 2.0
 
 # Run inside the child interpreter. argv: port, static_dir ("" = app default).
 SERVER_CODE = (
@@ -125,7 +131,98 @@ def load_webview():
     return webview
 
 
-def run_window(webview, url: str, proc, poll_s: float = 0.5) -> None:
+class SingleInstance:
+    """One running app per user, using a loopback-only control socket.
+
+    The first launch listens on 127.0.0.1 (ephemeral port) and records the port
+    and a random token in a small file in the per-user temp folder. A later
+    launch reads that file, sends the token and "focus", and exits when the
+    first instance answers "ok". A file left by a crashed run is detected
+    (nobody answers) and replaced. Nothing is reachable off this machine.
+    """
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or Path(tempfile.gettempdir()) / INSTANCE_FILE
+        self.token = secrets.token_hex(16)
+        self.focus = None  # set to a callable once there is a window to bring forward
+        self._server: socketserver.TCPServer | None = None
+
+    def signal_existing(self, timeout: float = INSTANCE_TIMEOUT_S) -> bool:
+        """True when a live first instance accepted the focus request."""
+        try:
+            info = json.loads(self.path.read_text(encoding="utf-8"))
+            port, token = int(info["port"]), str(info["token"])
+            with socket.create_connection((HOST, port), timeout=timeout) as conn:
+                conn.settimeout(timeout)
+                conn.sendall(f"{token} focus\n".encode())
+                return conn.recv(16).strip() == b"ok"
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+    def _listen(self) -> int:
+        owner = self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self) -> None:
+                with contextlib.suppress(Exception):  # a bad client must not kill the app
+                    line = self.rfile.readline(256).decode("utf-8", "replace").strip()
+                    token, _, command = line.partition(" ")
+                    if not secrets.compare_digest(token, owner.token) or command != "focus":
+                        return
+                    self.wfile.write(b"ok\n")
+                    callback = owner.focus
+                    if callback is not None:
+                        callback()
+
+        server = socketserver.TCPServer((HOST, 0), Handler)
+        server.timeout = 1.0
+        self._server = server
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return int(server.server_address[1])
+
+    def acquire(self) -> bool:
+        """True when this process is now the only instance; False when one already runs."""
+        for _ in range(2):
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                if self.signal_existing():
+                    return False
+                try:
+                    self.path.unlink()  # stale: its owner is gone
+                except OSError:
+                    pass
+                continue
+            port = self._listen()
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"port": port, "token": self.token}, f)
+            return True
+        return False
+
+    def release(self) -> None:
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+            self._server = None
+        try:
+            self.path.unlink()
+        except OSError:
+            pass
+
+
+def bring_forward(window) -> None:
+    """Restore a minimised window and raise it above others (best effort)."""
+    for step in (
+        lambda: window.restore(),
+        lambda: window.show(),
+        lambda: setattr(window, "on_top", True),
+        lambda: setattr(window, "on_top", False),
+    ):
+        with contextlib.suppress(Exception):  # not every pywebview backend has every call
+            step()
+
+
+def run_window(webview, url: str, proc, poll_s: float = 0.5, instance=None) -> None:
     """Show the UI in a desktop window; return when the window closes.
 
     A watcher thread closes the window if the server dies, so the caller can
@@ -146,6 +243,8 @@ def run_window(webview, url: str, proc, poll_s: float = 0.5) -> None:
         height=WINDOW_SIZE[1],
         min_size=WINDOW_MIN_SIZE,
     )
+    if instance is not None:
+        instance.focus = lambda: bring_forward(window)
     closed = threading.Event()
 
     def watch() -> None:
@@ -290,6 +389,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Open the default browser instead of the desktop window.",
     )
     p.add_argument("--no-browser", action="store_true", help="Do not open any UI (server only).")
+    p.add_argument(
+        "--allow-multiple",
+        action="store_true",
+        help="Skip the single-instance check (for testing).",
+    )
     p.add_argument("--dry-run", action="store_true", help="Print what would run and exit 0.")
     p.add_argument("--pause-on-error", action="store_true", help="Wait for Enter after an error.")
     return p.parse_args(argv)
@@ -304,7 +408,12 @@ def ui_mode(args: argparse.Namespace, webview) -> str:
     return "window"
 
 
-def run(args: argparse.Namespace, out=print, webview_loader=load_webview) -> int:
+def run(
+    args: argparse.Namespace,
+    out=print,
+    webview_loader=load_webview,
+    instance_factory=SingleInstance,
+) -> int:
     root = args.root or install_root(Path(__file__))
     python = resolve_python(root)
     static_dir = resolve_static_dir(root)
@@ -330,6 +439,18 @@ def run(args: argparse.Namespace, out=print, webview_loader=load_webview) -> int
             f"Port {port} is already in use. Close the other program or choose another port."
         )
 
+    instance = None if args.allow_multiple else instance_factory()
+    if instance is not None and not instance.acquire():
+        out("AI Presentation Coach is already running; brought it to the front.")
+        return 0
+    try:
+        return _serve(args, out, webview, mode, python, cmd, env, port, instance)
+    finally:
+        if instance is not None:
+            instance.release()
+
+
+def _serve(args, out, webview, mode, python, cmd, env, port, instance) -> int:
     log_fd, log_name = tempfile.mkstemp(prefix="coach-server-", suffix=".log")
     log_path = Path(log_name)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -351,7 +472,7 @@ def run(args: argparse.Namespace, out=print, webview_loader=load_webview) -> int
             wait_until_ready(proc, ready_url(port), args.timeout, log_path)
             out(f"AI Presentation Coach is ready at {ui_url(port)}")
             if mode == "window":
-                run_window(webview, ui_url(port), proc)
+                run_window(webview, ui_url(port), proc, instance=instance)
                 if proc.poll() is None:
                     return 0  # the user closed the window
                 raise LauncherError(
@@ -359,6 +480,8 @@ def run(args: argparse.Namespace, out=print, webview_loader=load_webview) -> int
                 )
             if mode == "browser":
                 webbrowser.open(ui_url(port))
+            if instance is not None and mode != "window":
+                instance.focus = lambda: webbrowser.open(ui_url(port)) if mode == "browser" else None
             out("Close this window (or press Ctrl+C) to stop the server.")
             while proc.poll() is None:
                 time.sleep(0.5)

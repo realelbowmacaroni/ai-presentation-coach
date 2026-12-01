@@ -1,6 +1,7 @@
 import socket
 import subprocess
 import sys
+import threading
 from collections import UserDict
 from pathlib import Path
 
@@ -310,3 +311,133 @@ def test_server_code_passes_loopback_allowed_hosts_and_compiles():
     compile(cl.SERVER_CODE, "<server>", "exec")
     assert "from coach.api.app import create_app, LOOPBACK_HOSTS" in cl.SERVER_CODE
     assert "allowed_hosts=LOOPBACK_HOSTS" in cl.SERVER_CODE
+
+
+# --- single instance (#323) ---
+
+
+def test_first_instance_acquires_and_release_removes_file(tmp_path):
+    inst = cl.SingleInstance(tmp_path / "inst.json")
+    assert inst.acquire() is True
+    assert (tmp_path / "inst.json").is_file()
+    inst.release()
+    assert not (tmp_path / "inst.json").exists()
+
+
+def test_second_instance_focuses_first_and_does_not_acquire(tmp_path):
+    path = tmp_path / "inst.json"
+    first = cl.SingleInstance(path)
+    focused = threading.Event()
+    first.focus = focused.set
+    assert first.acquire() is True
+    try:
+        second = cl.SingleInstance(path)
+        assert second.acquire() is False
+        assert focused.wait(timeout=5)
+    finally:
+        first.release()
+
+
+def test_second_instance_before_window_exists_still_defers(tmp_path):
+    path = tmp_path / "inst.json"
+    first = cl.SingleInstance(path)
+    assert first.acquire() is True
+    try:
+        assert cl.SingleInstance(path).acquire() is False
+    finally:
+        first.release()
+
+
+def test_stale_file_is_replaced(tmp_path):
+    path = tmp_path / "inst.json"
+    port = cl.find_free_port()  # nobody listens here
+    path.write_text(f'{{"port": {port}, "token": "x"}}', encoding="utf-8")
+    inst = cl.SingleInstance(path)
+    assert inst.acquire() is True
+    inst.release()
+
+
+def test_garbage_file_is_replaced(tmp_path):
+    path = tmp_path / "inst.json"
+    path.write_text("not json", encoding="utf-8")
+    inst = cl.SingleInstance(path)
+    assert inst.acquire() is True
+    inst.release()
+
+
+def test_wrong_token_is_rejected(tmp_path):
+    import socket
+
+    path = tmp_path / "inst.json"
+    first = cl.SingleInstance(path)
+    focused = threading.Event()
+    first.focus = focused.set
+    assert first.acquire() is True
+    try:
+        import json
+
+        port = json.loads(path.read_text(encoding="utf-8"))["port"]
+        with socket.create_connection((cl.HOST, port), timeout=2) as c:
+            c.settimeout(2)
+            c.sendall(b"wrong focus\n")
+            assert c.recv(16) == b""
+        assert not focused.is_set()
+    finally:
+        first.release()
+
+
+def test_listener_is_loopback_only(tmp_path):
+    first = cl.SingleInstance(tmp_path / "inst.json")
+    assert first.acquire() is True
+    try:
+        assert first._server.server_address[0] == "127.0.0.1"
+    finally:
+        first.release()
+
+
+def test_run_exits_cleanly_when_already_running(tmp_path):
+    class Held:
+        def acquire(self):
+            return False
+
+        def release(self):
+            raise AssertionError("must not release an instance we never held")
+
+    lines = []
+    args = cl.parse_args(["--root", str(tmp_path)])
+    code = cl.run(args, out=lines.append, webview_loader=lambda: None, instance_factory=Held)
+    assert code == 0
+    assert any("already running" in line for line in lines)
+
+
+def test_run_window_wires_focus_to_bring_forward():
+    class Win(FakeWindow):
+        def __init__(self):
+            super().__init__()
+            self.calls = []
+            self._top = False
+
+        def restore(self):
+            self.calls.append("restore")
+
+        def show(self):
+            self.calls.append("show")
+
+        @property
+        def on_top(self):
+            return self._top
+
+        @on_top.setter
+        def on_top(self, v):
+            self.calls.append(f"on_top={v}")
+
+    wv = FakeWebview()
+    wv.window = Win()
+    inst = cl.SingleInstance(Path("unused"))
+    cl.run_window(wv, cl.ui_url(4321), FakeProc(code=None), instance=inst)
+    inst.focus()
+    assert wv.window.calls == ["restore", "show", "on_top=True", "on_top=False"]
+
+
+def test_bring_forward_survives_missing_methods():
+    cl.bring_forward(object())
