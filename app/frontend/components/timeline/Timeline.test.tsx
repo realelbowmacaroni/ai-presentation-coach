@@ -63,4 +63,24 @@ describe("Timeline", () => {
     render(<Timeline events={sample} durationS={0} onSeek={vi.fn()} />);
     expect(screen.getAllByRole("button")).toHaveLength(3);
   });
+
+  it("shows AI notes as numbered markers that seek to their time", () => {
+    const onSeek = vi.fn();
+    render(
+      <Timeline
+        events={sample}
+        durationS={100}
+        onSeek={onSeek}
+        notes={[
+          { t: 5, label: "introduction" },
+          { t: 40, label: "word choice" },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId("lane-notes")).toBeInTheDocument();
+    const second = screen.getByRole("button", { name: /^Note 2, word choice, at 0:40/ });
+    expect(second).toHaveTextContent("2");
+    fireEvent.click(second);
+    expect(onSeek).toHaveBeenCalledWith(40);
+  });
 });

@@ -115,7 +115,7 @@ describe("ReportView header and tiles", () => {
     expect(within(screen.getByTestId("report-chips")).getByText("Slides")).toBeInTheDocument();
   });
 
-  it("renders one tile per shown metric and scrolls to its card on click", () => {
+  it("renders one tile per shown metric and shows its card in the spotlight on click", () => {
     const scroll = vi.fn();
     const original = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scroll;
@@ -129,7 +129,10 @@ describe("ReportView header and tiles", () => {
     expect(screen.queryByTestId("tile-S3")).toBeNull();
     fireEvent.click(tile);
     expect(scroll).toHaveBeenCalled();
-    expect(scroll.mock.contexts[0]).toBe(document.getElementById("metric-S1"));
+    const spot = document.getElementById("metric-spotlight")!;
+    expect(scroll.mock.contexts[0]).toBe(spot);
+    expect(spot).toHaveAttribute("data-metric", "S1");
+    expect(tile).toHaveAttribute("aria-pressed", "true");
     Element.prototype.scrollIntoView = original;
   });
 
