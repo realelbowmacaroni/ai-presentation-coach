@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CriteriaEditor from "./CriteriaEditor";
 
@@ -90,5 +91,94 @@ describe("CriteriaEditor too-long goal (#316)", () => {
     render(<CriteriaEditor goal="A goal" metricsOnly={false} onApprovedChange={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
     expect(await screen.findByTestId("criteria-unavailable")).toHaveTextContent("The goal or rubric is too long.");
+  });
+});
+
+describe("CriteriaEditor waiting, cancel and disabled state (#321)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  function pendingFetch() {
+    let resolve: (r: Response) => void = () => {};
+    const p = new Promise<Response>((r) => {
+      resolve = r;
+    });
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(p));
+    return (body: unknown) =>
+      resolve(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }));
+  }
+
+  it("shows elapsed seconds and a Cancel button while drafting", () => {
+    vi.useFakeTimers();
+    pendingFetch();
+    render(<CriteriaEditor goal="A goal" metricsOnly={false} onApprovedChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(screen.getByTestId("criteria-elapsed")).toHaveTextContent("0 s");
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByTestId("criteria-elapsed")).toHaveTextContent("3 s");
+  });
+
+  it("Cancel stops waiting, says so, and ignores the late answer", async () => {
+    const answer = pendingFetch();
+    const onApproved = vi.fn();
+    render(<CriteriaEditor goal="A goal" metricsOnly={false} onApprovedChange={onApproved} />);
+    fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Suggest checklist" })).toBeEnabled();
+    expect(screen.getByTestId("criteria-unavailable")).toHaveTextContent(/cancelled/);
+    await act(async () => {
+      answer({ available: true, criteria: ["Late item"], ai_tag: "AI-assisted, unvalidated", prompt_version: "v1" });
+    });
+    expect(screen.queryByLabelText("Checklist item 1")).toBeNull();
+    expect(screen.getByTestId("criteria-unavailable")).toHaveTextContent(/cancelled/);
+    expect(onApproved).not.toHaveBeenCalledWith(["Late item"]);
+  });
+
+  it("a new draft after Cancel is not disturbed by the old late answer", async () => {
+    const first = pendingFetch();
+    render(<CriteriaEditor goal="A goal" metricsOnly={false} onApprovedChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const second = pendingFetch();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+    await act(async () => {
+      first({ available: true, criteria: ["Old"], ai_tag: "AI-assisted, unvalidated", prompt_version: "v1" });
+    });
+    expect(screen.queryByLabelText("Checklist item 1")).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    await act(async () => {
+      second({ available: true, criteria: ["New"], ai_tag: "AI-assisted, unvalidated", prompt_version: "v1" });
+    });
+    expect(await screen.findByLabelText("Checklist item 1")).toHaveValue("New");
+  });
+
+  it("shows the server's unavailable message when it answers", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({ available: false, reason: "busy", message: "Gemini is busy right now.", criteria: [], ai_tag: "AI-assisted, unvalidated" }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
+    render(<CriteriaEditor goal="A goal" metricsOnly={false} onApprovedChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+    expect(await screen.findByTestId("criteria-unavailable")).toHaveTextContent("Gemini is busy right now.");
+  });
+
+  it("makes the disabled button look disabled when the goal is empty", () => {
+    render(<CriteriaEditor goal="  " metricsOnly={false} onApprovedChange={vi.fn()} />);
+    const btn = screen.getByRole("button", { name: "Suggest checklist" });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveStyle({ opacity: "0.5", cursor: "not-allowed" });
+  });
+
+  it("the enabled button has no dimming style", () => {
+    render(<CriteriaEditor goal="A goal" metricsOnly={false} onApprovedChange={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Suggest checklist" })).not.toHaveStyle({ opacity: "0.5" });
   });
 });

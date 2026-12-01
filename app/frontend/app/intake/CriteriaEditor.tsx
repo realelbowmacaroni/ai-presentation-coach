@@ -20,6 +20,8 @@ type Focus = { kind: "row"; id: number } | { kind: "add" } | null;
 
 const METRICS_ONLY_TEXT =
   "A checklist needs the optional AI service, which Metrics-Only mode keeps switched off. Your goal is still saved and is not sent to the AI service.";
+const DRAFT_CANCELLED_TEXT =
+  "Drafting was cancelled. Your goal is still saved, and you can upload without a checklist.";
 const DRAFT_FAILED_TEXT =
   "The checklist could not be drafted just now. Your goal is still saved, and you can upload without a checklist.";
 
@@ -35,6 +37,8 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
   const [loading, setLoading] = useState(false);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [elapsed, setElapsed] = useState(0);
+  const attempt = useRef(0); // which draft request is current; a cancelled one is ignored when it ends
   const nextId = useRef(1);
   const inputs = useRef(new Map<number, HTMLInputElement>());
   const addButton = useRef<HTMLButtonElement | null>(null);
@@ -54,6 +58,13 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
     el.focus();
   });
 
+  useEffect(() => {
+    if (!loading) return;
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [loading]);
+
   function newRow(text: string): Row {
     return { id: nextId.current++, text };
   }
@@ -68,6 +79,8 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
 
   async function suggest() {
     if (!hasGoal || loading) return;
+    const mine = ++attempt.current;
+    setElapsed(0);
     setLoading(true);
     setNotice("");
     setUnavailable(null);
@@ -75,6 +88,7 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
     onApprovedChange(null);
     try {
       const res = await draftCriteria(goal.trim(), false);
+      if (mine !== attempt.current) return; // cancelled while waiting: ignore the late answer
       setAiTag(res.ai_tag);
       if (res.available) {
         setRows(res.criteria.map((c) => newRow(c)));
@@ -84,11 +98,22 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
         setUnavailable(res.message);
       }
     } catch (err) {
+      if (mine !== attempt.current) return;
       // A 422 carries the server's own reason, e.g. "The goal or rubric is too long."
       setUnavailable(err instanceof ApiError && err.status === 422 && err.detail ? err.detail : DRAFT_FAILED_TEXT);
     } finally {
-      setLoading(false);
+      if (mine === attempt.current) setLoading(false);
     }
+  }
+
+  /** Stop waiting. The request cannot be aborted here, so its late answer is dropped. */
+  function cancel() {
+    attempt.current++;
+    setLoading(false);
+    setRows([]);
+    setAiTag(null);
+    setNotice("");
+    setUnavailable(DRAFT_CANCELLED_TEXT);
   }
 
   function editRow(id: number, text: string) {
@@ -153,9 +178,26 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
         Turn your goal into yes/no items you can edit. Only a checklist you approve is sent. You can skip this.
       </p>
       <div>
-        <button type="button" onClick={suggest} disabled={!hasGoal || loading}>
+        <button
+          type="button"
+          onClick={suggest}
+          disabled={!hasGoal || loading}
+          // Visibly different when off, not just a changed hint (#321).
+          style={!hasGoal || loading ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
+        >
           {loading ? "Drafting..." : "Suggest checklist"}
         </button>
+        {loading && (
+          <>
+            {" "}
+            <span className="muted" data-testid="criteria-elapsed">
+              {elapsed} s
+            </span>{" "}
+            <button type="button" onClick={cancel}>
+              Cancel
+            </button>
+          </>
+        )}
         {!hasGoal && <span className="muted"> Type or attach a goal or rubric above first.</span>}
       </div>
 
