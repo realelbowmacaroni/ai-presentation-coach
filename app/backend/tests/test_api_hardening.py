@@ -2,12 +2,10 @@
 Synthetic data and fakes only; nothing is networked."""
 
 import logging
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from coach.analyzers import llm_byok
 from coach.api import intake as intake_mod
 from coach.api.app import LOOPBACK_HOSTS, _host_name, create_app
 
@@ -168,19 +166,6 @@ def test_folder_creation_error_drops_session(tmp_path, monkeypatch):
 
 
 # ---- quiet logs
-
-
-def test_codex_failure_logs_exit_code_only(monkeypatch, caplog):
-    secret = "TRANSCRIPT-TEXT-SHOULD-NOT-LEAK"
-    monkeypatch.setattr(llm_byok.shutil, "which", lambda name: "codex")
-    monkeypatch.setattr(
-        llm_byok.subprocess,
-        "run",
-        lambda *a, **k: SimpleNamespace(returncode=3, stderr=secret, stdout=""),
-    )
-    with caplog.at_level(logging.DEBUG), pytest.raises(llm_byok.LLMTransportError):
-        llm_byok._run_codex_cli("prompt", "m", 5.0)
-    assert "3" in caplog.text and secret not in caplog.text
 
 
 def test_job_failure_logs_exception_type_only(tmp_path, caplog):

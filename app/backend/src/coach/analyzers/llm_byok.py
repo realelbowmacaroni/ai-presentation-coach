@@ -1,12 +1,11 @@
 """Slot G adapter: bring-your-own-key LLM, provider-agnostic (section 4.5 contract).
 
 Providers: anthropic, openai, gemini, openrouter (plain HTTPS with the user's own
-key) and the optional local ``claude`` command-line tool. The model gets the
-transcript-derived text, must return strict JSON, and every observation is
-checked against the transcript before it is kept. All prose is tagged with the
-AI label. Numeric grades are never accepted. In Metrics-Only mode the adapter
-refuses to run, before any network or process call. The key and the prompt are
-never logged, never put in errors and never stored; only a prompt hash is pinned.
+key). The model gets the transcript-derived text, must return strict JSON, and every
+observation is checked against the transcript before it is kept. All prose is tagged
+with the AI label. Numeric grades are never accepted. In Metrics-Only mode the adapter
+refuses to run, before any network call. The key and the prompt are never logged,
+never put in errors and never stored; only a prompt hash is pinned.
 """
 
 from __future__ import annotations
@@ -16,14 +15,10 @@ import hashlib
 import json
 import logging
 import re
-import shutil
-import subprocess
-import tempfile
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
@@ -38,7 +33,7 @@ from coach.schemas import (
 )
 from coach.slots import CriteriaDraft, CriteriaDraftRequest, LLMRequest, LLMResult
 
-PROVIDERS = ("anthropic", "openai", "gemini", "openrouter", "claude_cli", "codex_cli")
+PROVIDERS = ("anthropic", "openai", "gemini", "openrouter")
 # Reasoning-family OpenAI models accept only the default temperature.
 _FIXED_TEMPERATURE_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
 _log = logging.getLogger(__name__)
@@ -508,57 +503,6 @@ def _response_text(provider: str, data: dict[str, Any]) -> str:
     raise LLMError("unknown provider")
 
 
-def _run_claude_cli(prompt: str, model: str, timeout: float) -> str:
-    exe = shutil.which("claude")
-    if not exe:
-        raise LLMTransportError("local claude command not found")
-    cmd = [exe, "-p", "--output-format", "json", "--model", model, "--tools", "",
-           "--no-session-persistence"]
-    try:
-        p = subprocess.run(
-            cmd, check=False, input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=timeout
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        raise LLMTransportError("local claude command failed") from None
-    if p.returncode != 0:
-        raise LLMTransportError(f"local claude command exited {p.returncode}")
-    try:
-        env = json.loads(p.stdout)
-    except ValueError:
-        raise LLMOutputError("local claude output is not JSON") from None
-    if env.get("is_error"):
-        raise LLMTransportError("local claude command reported an error")
-    if isinstance(env.get("structured_output"), dict):
-        return json.dumps(env["structured_output"])
-    return str(env.get("result") or "")
-
-
-def _run_codex_cli(prompt: str, model: str, timeout: float) -> str:
-    """GPT through the local Codex CLI (the user's own ChatGPT sign-in), read-only
-    sandbox, no repository access. Returns the final message text."""
-    exe = shutil.which("codex")
-    if not exe:
-        raise LLMTransportError("local codex command not found")
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "last.txt"
-        cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only",
-               "--output-last-message", str(out), "-C", tmp]
-        if model:
-            cmd += ["--model", model]
-        cmd.append("-")  # prompt on stdin
-        try:
-            p = subprocess.run(
-                cmd, check=False, input=prompt, capture_output=True, text=True,
-                encoding="utf-8", timeout=timeout,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            raise LLMTransportError("local codex command failed") from None
-        if p.returncode != 0 or not out.is_file():
-            _log.warning("codex exited %s", p.returncode)  # never stderr: it can echo the prompt
-            raise LLMTransportError(f"local codex command exited {p.returncode}")
-        return out.read_text(encoding="utf-8")
-
-
 # ------------------------------------------------------------------ adapter
 
 
@@ -576,7 +520,6 @@ class ByokLLM:
         metrics_only: bool = False,
         params: dict[str, Any] | None = None,
         transport: Transport | None = None,
-        cli_runner: Callable[[str, str, float], str] | None = None,
         retry: dict[str, Any] | None = None,
         sleep: Callable[[float], None] | None = None,
     ) -> None:
@@ -593,8 +536,6 @@ class ByokLLM:
         self.retry = {**RETRY_DEFAULTS, **(retry or {})}
         self._sleep = sleep or time.sleep
         self._transport = transport or default_transport
-        self._cli = cli_runner or _run_claude_cli
-        self._codex = cli_runner or _run_codex_cli
 
     @classmethod
     def from_config(
@@ -622,10 +563,6 @@ class ByokLLM:
     def _complete(self, prompt: str) -> str:
         """Send one prompt through the configured provider and return the raw text."""
         timeout = float(self.params["timeout_s"])
-        if self.provider == "claude_cli":
-            return self._cli(prompt, self.model, timeout)
-        if self.provider == "codex_cli":
-            return self._codex(prompt, self.model, timeout)
         if not self._key:
             raise LLMError("no API key provided")
         try:

@@ -301,28 +301,52 @@ def run_pipeline(
 
         # -------- Slot F (B2): illustrative-gesture band on flagged clips; never in Metrics-Only
         b1_events = [e for e in events if e.metric == "B1"]
-        if on["B2"] and has_video and framing_ok and b1_events and slots.b2 and not inputs.metrics_only:
+        if (
+            on["B2"]
+            and has_video
+            and not speech_only
+            and framing_ok
+            and b1_events
+            and not inputs.metrics_only
+        ):
             from coach.analyzers import illustrators
-            from coach.slots import ClipRef
 
-            def run_b2() -> list[Event]:
-                src = illustrators.VideoFrameSource(inputs.media_path)
-                words = transcript.words if transcript is not None else ()
-                try:
-                    clf = illustrators.IllustratorClassifier(
-                        slots.b2["provider"],
-                        slots.b2["model"],
-                        frame_source=lambda t, px: src(t, px),
-                        passage_source=lambda a, b: illustrators.passage_for(words, ClipRef(a, b)),
-                        api_key=slots.b2.get("key"),
-                        consent=True,  # intake requires consent before any upload is processed
-                        params=illustrators.B2Params.from_config(config),
-                    )
-                    return illustrators.analyze(b1_events, clf, config, cfg_hash, dur)
-                finally:
-                    src.close()
+            b2_provider = (slots.b2 or {}).get("provider") or slots.llm_provider
+            if slots.b2 and slots.b2.get("provider") in illustrators.PROVIDERS:
+                from coach.slots import ClipRef
 
-            events += attempt("B2", run_b2) or []
+                def run_b2() -> list[Event]:
+                    src = illustrators.VideoFrameSource(inputs.media_path)
+                    words = transcript.words if transcript is not None else ()
+                    try:
+                        clf = illustrators.IllustratorClassifier(
+                            slots.b2["provider"],
+                            slots.b2["model"],
+                            frame_source=lambda t, px: src(t, px),
+                            passage_source=lambda a, b: illustrators.passage_for(
+                                words, ClipRef(a, b)
+                            ),
+                            api_key=slots.b2.get("key"),
+                            consent=True,  # intake requires consent before any upload is processed
+                            params=illustrators.B2Params.from_config(config),
+                        )
+                        return illustrators.analyze(b1_events, clf, config, cfg_hash, dur)
+                    finally:
+                        src.close()
+
+                events += attempt("B2", run_b2) or []
+            elif (
+                b2_provider
+                and b2_provider != "none"
+                and b2_provider not in illustrators.PROVIDERS
+            ):
+                from coach.settings.keys import provider_label
+
+                fallback = (((config.get("copy") or {}).get("ai")) or {}).get(
+                    "provider_fallback", ""
+                )
+                label = provider_label(config, str(b2_provider)) or str(fallback)
+                exclusions.append(mf.Exclusion("b2_no_vision_adapter", "B2", None, label))
 
         # -------- Slot D head orientation (B3): facing the camera, not gaze; no identity
         if not on["B3"]:
@@ -581,9 +605,6 @@ def _llm_label(slots: Slots, config: dict[str, Any]) -> str:
     return provider_label(config, pid) or str(fallback)
 
 
-_CLI_PROVIDERS = ("claude_cli", "codex_cli")
-
-
 def selected_provider(config: dict[str, Any], store: Any = None) -> str:
     """Provider for Slot G: the Settings choice if there is one, else ``llm.provider``."""
     chosen = None
@@ -622,13 +643,11 @@ def resolve_llm(
         provider = selected_provider(config, store)
         if provider == "none":
             return None, "provider_off"
-        key = None
-        if provider in LLM_PROVIDERS:
-            key = store.get_secret(provider)
-            if not key:
-                return None, "no_key"
-        elif provider not in _CLI_PROVIDERS:
+        if provider not in LLM_PROVIDERS:
             return None, "provider_error"
+        key = store.get_secret(provider)
+        if not key:
+            return None, "no_key"
         entry = (section.get("providers") or {}).get(provider) or {}
         params = {k: section[k] for k in (
             "timeout_s",
@@ -706,22 +725,21 @@ def default_slots(
             from coach.settings.keys import LLM_PROVIDERS, KeyStore
 
             provider = str(slots.llm_provider)
-            if provider in _il.PROVIDERS:
-                section = config.get("llm") or {}
-                entry = (section.get("providers") or {}).get(provider) or {}
-                key = None
-                if provider in LLM_PROVIDERS:
-                    key = (key_store if key_store is not None else KeyStore()).get_secret(provider)
-                slots.b2 = {
-                    "provider": provider,
-                    "model": str(
-                        (config.get("B2") or {}).get("model")
-                        or entry.get("model")
-                        or section.get("model")
-                        or ""
-                    ),
-                    "key": key,
-                }
+            if provider in _il.PROVIDERS and provider in LLM_PROVIDERS:
+                key = (key_store if key_store is not None else KeyStore()).get_secret(provider)
+                if key:
+                    section = config.get("llm") or {}
+                    entry = (section.get("providers") or {}).get(provider) or {}
+                    slots.b2 = {
+                        "provider": provider,
+                        "model": str(
+                            (config.get("B2") or {}).get("model")
+                            or entry.get("model")
+                            or section.get("model")
+                            or ""
+                        ),
+                        "key": key,
+                    }
     return slots
 
 

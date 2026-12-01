@@ -7,12 +7,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from coach import pipeline
+from coach.analyzers import illustrators
 from coach.analyzers.llm_byok import ByokLLM, LLMTransportError
 from coach.api.app import ProviderKeyStore, create_app
 from coach.config import load_config
 from coach.pipeline import PipelineInputs, Slots, run_pipeline
 from coach.settings.keys import KeyStore, KeyStoreError
-from coach.slots import CriteriaDraftRequest
+from coach.slots import CriteriaDraftRequest, LandmarkTrack, PoseSample
 from coach.testing import fakes
 
 CFG = load_config()[0]
@@ -68,7 +69,7 @@ def test_selected_provider_round_trip_and_validation(store):
     assert store.selected_provider() is None
     store.set_selected_provider("openrouter")
     assert KeyStore(store.dir, use_keyring=False).selected_provider() == "openrouter"
-    for bad in ("asr_api", "codex_cli", "none", ""):
+    for bad in ("asr_api", "claude_cli", "codex_cli", "none", ""):
         with pytest.raises(KeyStoreError) as err:
             store.set_selected_provider(bad)
         assert KEY not in str(err.value)
@@ -114,6 +115,13 @@ def test_no_keys_at_all_is_no_key_never_a_cli(store):
     cfg = {**CFG, "llm": {**CFG["llm"], "provider": "codex_cli"}}
     store.set_selected_provider("gemini")
     assert pipeline.resolve_llm(cfg, False, store=store) == (None, "no_key")
+
+
+@pytest.mark.parametrize("bad", ["claude_cli", "codex_cli"])
+def test_cli_providers_rejected_by_resolve_and_build_llm(store, bad):
+    cfg = {**CFG, "llm": {**CFG["llm"], "provider": bad}}
+    assert pipeline.resolve_llm(cfg, False, store=store) == (None, "provider_error")
+    assert pipeline.build_llm(cfg, False, store=store) is None
 
 
 def test_metrics_only_returns_none_and_never_calls_transport(store):
@@ -301,7 +309,7 @@ def test_settings_provider_then_key_round_trip_per_provider(tmp_path):
 
 def test_settings_unknown_provider_is_422_and_changes_nothing(tmp_path):
     c, ks = api(tmp_path)
-    for bad in ("asr_api", "codex_cli", "nope"):
+    for bad in ("asr_api", "claude_cli", "codex_cli", "nope"):
         r = put(c, llm_provider=bad, api_key=KEY)
         assert r.status_code == 422 and KEY not in r.text
     assert ks.backend.selected_provider() is None
@@ -439,3 +447,94 @@ def test_fake_key_never_in_any_response(tmp_path):
         c.post("/api/criteria/draft", json={"goal": "x", "metrics_only": True}).text,
     ]
     assert all(KEY not in t for t in texts)
+
+
+# -------------------------------------------------------- B2 vision gating
+
+
+class MovingPose:
+    """Wrists move so B1 emits non-zero energy and B2 would run if supported."""
+
+    def track(self, frames):
+        samples = tuple(
+            PoseSample(
+                t=f.t,
+                person_detected=True,
+                left_wrist=(0.3 + 0.2 * (f.index % 2), 0.5),
+                right_wrist=(0.7, 0.5 - 0.2 * (f.index % 2)),
+                shoulder_width=0.4,
+            )
+            for f in frames
+        )
+        return LandmarkTrack(samples=samples, framing_ok=True)
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "openrouter"])
+def test_default_slots_leaves_b2_none_for_non_vision_provider(store, provider):
+    store.set_key(provider, KEY)
+    store.set_selected_provider(provider)
+    slots = pipeline.default_slots(CFG, False, key_store=store)
+    assert slots.llm is not None and slots.llm_provider == provider
+    assert slots.b2 is None
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+def test_default_slots_populates_b2_for_vision_provider_with_key(store, provider):
+    store.set_key(provider, KEY)
+    store.set_selected_provider(provider)
+    slots = pipeline.default_slots(CFG, False, key_store=store)
+    assert slots.b2 == {
+        "provider": provider,
+        "model": CFG["llm"]["providers"][provider]["model"],
+        "key": KEY,
+    }
+    mo_slots = pipeline.default_slots(CFG, True, key_store=store)
+    assert mo_slots.llm is None and mo_slots.b2 is None
+
+
+@pytest.mark.parametrize(
+    ("provider", "label"),
+    [("anthropic", "Anthropic (Claude)"), ("openrouter", "OpenRouter")],
+)
+def test_b2_non_vision_provider_skipped_with_manifest_line_and_zero_calls(
+    tmp_path, monkeypatch, provider, label
+):
+    calls = []
+
+    def fail_b2(*a, **kw):
+        calls.append((a, kw))
+        raise AssertionError("B2 must not be called for a non-vision provider")
+
+    monkeypatch.setattr(illustrators, "VideoFrameSource", fail_b2)
+    monkeypatch.setattr(illustrators, "IllustratorClassifier", fail_b2)
+
+    cfg = {**CFG, "plugins": {**CFG["plugins"], "B2": True}}
+    d = tmp_path / "uploads" / "r1"
+    d.mkdir(parents=True)
+    (d / "video.mp4").write_bytes(b"x")
+    (d / "deck.pdf").write_bytes(b"y")
+    inputs = PipelineInputs(
+        media_path=str(d / "video.mp4"),
+        pdf_path=str(d / "deck.pdf"),
+        upload_dir=d.parent,
+        keep_media=True,
+    )
+    slots = make_slots(pose=MovingPose(), b2=None, llm_provider=provider)
+    out = run_pipeline("r1", inputs, slots, cfg)
+    assert calls == []
+    metrics = {e["metric"] for e in out["events"]}
+    assert "B1" in metrics and "B2" not in metrics
+    expected = CFG["copy"]["not_assessed"]["b2_no_vision_adapter"].format(
+        metric="B2", provider=label
+    )
+    assert expected in out["what_we_did_not_assess"]
+    assert out["overall_score"] is None
+
+    # Same run in Metrics-Only skips B2 with zero calls and omits b2_no_vision_adapter.
+    mo_out = run_pipeline("r2", replace(inputs, metrics_only=True), slots, cfg)
+    assert calls == []
+    assert "B2" not in {e["metric"] for e in mo_out["events"]}
+    assert expected not in mo_out["what_we_did_not_assess"]
+    assert not any("vision adapter" in line for line in mo_out["what_we_did_not_assess"])
+    assert CFG["copy"]["not_assessed"]["metrics_only_llm_off"] in mo_out["what_we_did_not_assess"]
+    assert mo_out["overall_score"] is None
