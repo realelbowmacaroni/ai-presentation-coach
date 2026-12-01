@@ -14,17 +14,22 @@ export interface TimelineProps {
   onSeek: (t: number) => void;
   /** Optional playhead position in seconds. */
   currentTime?: number;
+  /** AI notes shown as numbered markers in a "Notes" lane above the measurements. */
+  notes?: { t: number; label: string }[];
 }
 
 const MIN_WIDTH_PCT = 0.4;
 /** Per-slide deck measurements: shown on the deck card; the "Slides" lane (D3) shows timing. */
 const NOT_TIMED = new Set(["D1", "D1b", "D2", "B2"]);
 
+/** Pauses draw as spans across the lane, filler words as thin dashed ticks; the rest as bars. */
+const KIND_CLASS: Record<string, string> = { S2: "span", S3: "tick" };
+
 function pct(t: number, dur: number): number {
   return Math.max(0, Math.min(100, (t / dur) * 100));
 }
 
-export default function Timeline({ events, durationS, onSeek, currentTime }: TimelineProps) {
+export default function Timeline({ events, durationS, onSeek, currentTime, notes = [] }: TimelineProps) {
   const dur = durationS > 0 ? durationS : 1;
 
   const lanes = useMemo(() => {
@@ -70,6 +75,32 @@ export default function Timeline({ events, durationS, onSeek, currentTime }: Tim
 
   return (
     <div className={styles.timeline} role="group" aria-label="Timeline of timed events">
+      {notes.length > 0 && (
+        <div className={styles.lane} data-testid="lane-notes">
+          <span className={styles.label}>Notes</span>
+          <div className={`${styles.track} ${styles.notesTrack}`} onClick={seekFromTrack}>
+            {notes.map((n, i) => (
+              <button
+                key={`${n.t}-${i}`}
+                type="button"
+                className={styles.note}
+                style={{ left: `${pct(n.t, dur)}%` }}
+                aria-label={`Note ${i + 1}, ${n.label}, at ${fmtTime(n.t)}. Seek to ${fmtTime(n.t)}.`}
+                title={`${n.label} · ${fmtTime(n.t)}`}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  onSeek(n.t);
+                }}
+              >
+                {i + 1}
+              </button>
+            ))}
+            {currentTime !== undefined && (
+              <span className={styles.cursor} style={{ left: `${pct(currentTime, dur)}%` }} aria-hidden="true" />
+            )}
+          </div>
+        </div>
+      )}
       {lanes.map(({ metric, list, lo, hi, isWindow }) => (
         <div key={metric} className={styles.lane} data-testid={`lane-${metric}`}>
           <span className={styles.label}>{laneLabel(metric)}</span>
@@ -113,7 +144,7 @@ export default function Timeline({ events, durationS, onSeek, currentTime }: Tim
                 <button
                   key={e.id}
                   type="button"
-                  className={`${styles.event} ${e.display === "experimental" ? styles.experimental : ""}`}
+                  className={`${styles.event} ${KIND_CLASS[e.metric] ? styles[KIND_CLASS[e.metric]] : ""} ${e.display === "experimental" ? styles.experimental : ""}`}
                   style={{ left: `${left}%`, width: `${width}%`, height: `${h}%` }}
                   aria-label={eventAriaLabel(e)}
                   title={eventAriaLabel(e)}

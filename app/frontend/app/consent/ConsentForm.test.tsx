@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import ConsentForm from "./ConsentForm";
 import { FALLBACK_COPY, loadCopy } from "./copy";
 
-const continueBtn = () => screen.getByRole("button", { name: "Continue" });
+const continueBtn = () => screen.getByRole("button", { name: /^Continue to upload/ });
 
 afterEach(() => vi.unstubAllGlobals());
 

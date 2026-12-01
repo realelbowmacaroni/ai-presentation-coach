@@ -161,7 +161,10 @@ function describeValues(metric: string, all: ProfileEvent[], durationS?: number)
   if (metric === "B2") {
     const band = String(sum.band ?? "insufficient");
     return {
-      headline: band === "insufficient" ? "not enough clear clips" : `band: ${band}`,
+      headline:
+        band === "insufficient"
+          ? "not enough clear clips"
+          : `${band.charAt(0).toUpperCase()}${band.slice(1)} of the checked clips show illustrating gestures`,
       text:
         band === "insufficient"
           ? `${sum.segments_checked ?? 0} of your most active clips were checked, but too few could be labelled clearly to give a band.`
