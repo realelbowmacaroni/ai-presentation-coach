@@ -29,6 +29,24 @@
     "lock_file": "requirements.lock",
     "note": "PyTorch is not pinned by the backend and is not installed by this script."
   },
+  "gpu": {
+    "variant": "gpu",
+    "replaces": "torch",
+    "requirement": "torch @ https://download.pytorch.org/whl/cu132/torch-2.15.0%2Bcu132-cp312-cp312-win_amd64.whl",
+    "sha256": "14424b1514fc10a8a2352710234869c9af86a9223b582c3767b7512ec038f979",
+    "source_page": "https://download.pytorch.org/whl/cu132/torch/",
+    "ctranslate2_cublas": {
+      "version": "nvidia-cublas-cu12 12.9.1.4 (win_amd64)",
+      "url": "https://files.pythonhosted.org/packages/py3/n/nvidia-cublas-cu12/nvidia_cublas_cu12-12.9.1.4-py3-none-win_amd64.whl",
+      "sha256": "1e5fee10662e6e52bd71dec533fbbd4971bb70a5f24f3bc3793e5c2e9dc640bf",
+      "source_page": "https://pypi.org/project/nvidia-cublas-cu12/12.9.1.4/#files",
+      "members": ["nvidia/cublas/bin/cublas64_12.dll", "nvidia/cublas/bin/cublasLt64_12.dll"],
+      "license_member": "nvidia_cublas_cu12-12.9.1.4.dist-info/licenses/License.txt",
+      "dest": "ctranslate2",
+      "note": "ctranslate2 4.9.1 (faster-whisper) is built against CUDA 12 and loads cublas64_12.dll from its own package folder only; the CUDA torch wheel ships CUDA 13 DLLs. Without these two DLLs faster-whisper fails on the GPU with 'Library cublas64_12.dll is not found'."
+    },
+    "note": "Used only by bundle.py --gpu. Swaps the CPU-only torch wheel in requirements.lock for the CUDA 13.2 build of the same version, so CrisperWhisper and faster-whisper run on an NVIDIA GPU. The CUDA runtime ships inside the wheel; the PC needs an NVIDIA driver that supports CUDA 13.2. Without one, torch reports no GPU and the app runs on the CPU as before."
+  },
   "launcher": {
     "packages": ["pywebview==6.2.1"],
     "build_from_source": ["proxy_tools==0.1.0"],
