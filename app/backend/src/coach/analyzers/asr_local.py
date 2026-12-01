@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import gc
+import logging
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -41,6 +42,10 @@ CRISPER_DIR = "CrisperWhisper"
 CRISPER_WEIGHTS = "model.safetensors"
 
 _MODEL_CACHE: dict[tuple[Any, ...], Any] = {}
+# Set while Slot A+B re-runs on the CPU after the GPU ran out of memory (see transcribe()).
+_FORCE_CPU = False
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -143,15 +148,37 @@ def _free() -> None:
             torch.cuda.empty_cache()
 
 
+def _cuda_ok() -> bool:
+    """True when a CUDA GPU can be used (and no CPU fallback is in force)."""
+    if _FORCE_CPU:
+        return False
+    try:
+        import torch
+
+        return bool(torch.cuda.is_available())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def is_gpu_oom(exc: BaseException) -> bool:
+    """A CUDA out-of-memory error from torch or ctranslate2 (both say "out of memory")."""
+    return type(exc).__name__ == "OutOfMemoryError" or "out of memory" in str(exc).lower()
+
+
+@contextlib.contextmanager
+def _cpu_only():
+    global _FORCE_CPU
+    previous, _FORCE_CPU = _FORCE_CPU, True
+    try:
+        yield
+    finally:
+        _FORCE_CPU = previous
+
+
 def _device(asr_cfg: dict[str, Any]) -> tuple[str, str]:
     dev = asr_cfg.get("device", "auto")
-    if dev == "auto":
-        try:
-            import torch
-
-            dev = "cuda" if torch.cuda.is_available() else "cpu"
-        except Exception:  # noqa: BLE001
-            dev = "cpu"
+    if dev == "auto" or (dev == "cuda" and _FORCE_CPU):
+        dev = "cuda" if _cuda_ok() else "cpu"
     ct = asr_cfg.get("compute_type", "auto")
     if ct == "auto":
         ct = "float16" if dev == "cuda" else "int8"
@@ -248,7 +275,7 @@ def crisper_words(audio: AudioClip, model_id: str, main_words: Sequence[Word]) -
     # model_id names the engine (guarded for M3); weights always come from the installed folder.
     folder = local_model_dir(CRISPER_DIR, CRISPER_WEIGHTS, "CrisperWhisper")
     path = str(folder)
-    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    dev = "cuda" if _cuda_ok() else "cpu"
     dtype = torch.float16 if dev == "cuda" else torch.float32
     proc = _cached(
         ("cw-proc", path),
@@ -333,6 +360,19 @@ class LocalVerbatimASR:
         return f"{self.filler_engine} (verbatim) + faster-whisper {self.asr_cfg.get('model', '')}"
 
     def transcribe(self, audio: AudioClip) -> Transcript:
+        try:
+            return self._transcribe(audio)
+        except Exception as exc:
+            if not is_gpu_oom(exc) or _FORCE_CPU:
+                raise
+            # The GPU ran out of memory (an 8 GB card shared with other apps can). Drop the GPU
+            # models and run this step on the CPU: slower, but S1/S2/S3 still get measured.
+            log.warning("Slot A+B: GPU out of memory, retrying on the CPU")
+            clear_model_cache()
+            with _cpu_only():
+                return self._transcribe(audio)
+
+    def _transcribe(self, audio: AudioClip) -> Transcript:
         main = self.main_backend(audio)
         verbatim = self.filler_backend(audio, main)
         # ``verbatim`` describes the filler source (the CrisperWhisper pass, which ran). The
