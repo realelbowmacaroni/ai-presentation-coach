@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { peekPendingUpload, setPendingUpload } from "../lib/pendingUpload";
 import Home from "./page";
 
@@ -62,18 +62,28 @@ describe("Home", () => {
     );
   });
 
-  it("shows the session-only empty state after a restart", async () => {
+  it("shows no profiles card when this session has none (as in the mockup)", async () => {
+    const sessions = vi.fn(async () => new Response(JSON.stringify({ sessions: [] })));
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url === "/api/sessions"
-          ? new Response(JSON.stringify({ sessions: [] }))
-          : new Response(JSON.stringify({})),
+        url === "/api/sessions" ? sessions() : new Response(JSON.stringify({})),
       ),
     );
     render(<Home />);
-    expect(await screen.findByText(/stay only until you close the app/i)).toBeInTheDocument();
-    expect(screen.getByText(/No profiles from this session yet/)).toBeInTheDocument();
+    await waitFor(() => expect(sessions).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: /your profiles/i })).not.toBeInTheDocument();
+  });
+
+  it("shows Berny's note and the drag hint while a file is over the drop zone", () => {
+    render(<Home />);
+    expect(screen.getByRole("button", { name: /another note from berny/i })).toBeInTheDocument();
+    expect(screen.getByText(/I measure on this computer/)).toBeInTheDocument();
+    const zone = screen.getByRole("link", { name: /choose a recording/i });
+    fireEvent.dragEnter(zone);
+    expect(screen.getByText("Drop it here and I'll take a look.")).toBeInTheDocument();
+    fireEvent.dragLeave(zone, { relatedTarget: document.body });
+    expect(screen.queryByText("Drop it here and I'll take a look.")).not.toBeInTheDocument();
   });
 
   it("lists current-session reports by label with the keep-a-copy note", async () => {
