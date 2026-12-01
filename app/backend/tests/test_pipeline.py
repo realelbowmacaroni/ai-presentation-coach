@@ -405,3 +405,12 @@ def test_slot_g_request_transcript_has_time_prefixed_lines(upload, tmp_path):
     assert lines and all(re.match(r"^\[\d+\.\d\] \S", ln) for ln in lines)
     starts = [float(ln[1 : ln.index("]")]) for ln in lines]
     assert starts == sorted(starts)
+
+
+def test_llm_run_record_uses_provider_id_and_never_empty(upload):
+    out = run_pipeline("r1", inputs(upload), full_slots(llm_provider="gemini"), CFG)
+    assert out["llm"] == {"provider": "gemini", "model": "fake-llm", "prompt_version": "fake-0"}
+    out = run_pipeline("r1", inputs(upload), full_slots(), CFG)
+    assert out["llm"] is None  # unknown provider id: no record, never ""
+    out = run_pipeline("r1", inputs(upload, metrics_only=True), full_slots(llm=None), CFG)
+    assert out["llm"] is None

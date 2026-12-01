@@ -100,3 +100,28 @@ def test_checklist_without_ai_tag_fails_closed():
 def test_invalid_checklist_item_fails_closed():
     with pytest.raises(FirewallError):
         project_for_ui(record().model_dump() | {"checklist": [{"met": True}], "ai_tag": AI_TAG})
+
+
+LLM_RUN = {"provider": "gemini", "model": "m-1", "prompt_version": "obs-0.1"}
+
+
+def test_llm_run_passes_through_as_string_map():
+    out = project_for_ui(record().model_dump() | {"llm": LLM_RUN})
+    assert out.llm == LLM_RUN
+    assert project_for_ui(record().model_dump()).llm is None
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"provider": "", "model": "m", "prompt_version": "v"},
+        {"provider": "gemini", "model": "m"},
+        {**LLM_RUN, "api_key": "x"},
+        {**LLM_RUN, "model": 3},
+        {**LLM_RUN, "model": "m" * 500},
+        ["gemini"],
+    ],
+)
+def test_bad_llm_run_fails_closed(bad):
+    with pytest.raises(FirewallError):
+        project_for_ui(record().model_dump() | {"llm": bad})

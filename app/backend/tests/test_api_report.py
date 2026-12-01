@@ -116,3 +116,52 @@ def test_report_not_ready_missing_and_bad_shape():
 def test_settings_router_is_separate_from_report():
     assert not any(r.path.startswith("/settings") for r in report.router.routes)
     assert settings.router.routes
+
+
+# ---- #298: the report records which model wrote the AI notes
+FAKE_KEY = "test-key-123"
+
+
+def _run(tmp_path, **slot_kw):
+    from coach.config import load_config
+    from coach.pipeline import PipelineInputs, Slots, run_pipeline
+    from coach.testing import fakes
+
+    up = tmp_path / "uploads" / "r1"
+    up.mkdir(parents=True)
+    (up / "video.mp4").write_bytes(b"x")
+    slots = Slots(demuxer=fakes.FakeDemuxer(), transcriber=fakes.FakeTranscriber(), **slot_kw)
+    inputs = PipelineInputs(media_path=str(up / "video.mp4"), upload_dir=up.parent)
+    return run_pipeline("r1", inputs, slots, load_config()[0])
+
+
+def _get_json(result):
+    r = client(result).get("/api/session/s1/json")
+    assert r.status_code == 200
+    return r
+
+
+def test_report_records_model_that_wrote_the_notes(tmp_path):
+    from coach.testing import fakes
+
+    class KeyedFake(fakes.FakeLLM):
+        _key = FAKE_KEY  # held by the adapter, must never be serialised
+
+    r = _get_json(_run(tmp_path, llm=KeyedFake(), llm_provider="gemini"))
+    llm = r.json()["llm"]
+    assert llm == {"provider": "gemini", "model": "fake-llm", "prompt_version": "fake-0"}
+    assert llm["provider"] != ""
+    assert FAKE_KEY not in r.text
+    assert r.json()["overall_score"] is None
+
+
+def test_report_without_provider_id_records_no_llm_not_empty_string(tmp_path):
+    from coach.testing import fakes
+
+    assert _get_json(_run(tmp_path, llm=fakes.FakeLLM())).json()["llm"] is None
+
+
+def test_report_without_llm_has_null_llm(tmp_path):
+    for reason in ("metrics_only", "no_key", "provider_error"):
+        r = _get_json(_run(tmp_path / reason, llm=None, llm_reason=reason))
+        assert r.json()["llm"] is None
