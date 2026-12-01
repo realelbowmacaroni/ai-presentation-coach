@@ -87,6 +87,9 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
   }
 
   const noKey = !keySet;
+  // Words for the "Keep the video" checkbox, served from thresholds.yaml (`settings.keep_media`).
+  const keepCopy = (view as SettingsView & { keep_media_copy?: { label: string; detail: string } })
+    .keep_media_copy;
   const copy = view.test_key_copy;
   const testOff = view.metrics_only
     ? (copy?.reasons.metrics_only ?? null)
@@ -250,6 +253,28 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
           />
           <span>Metrics-Only (no AI or filler services)</span>
         </label>
+        {keepCopy?.label && (
+          <>
+            <label className={styles.row}>
+              <input
+                type="checkbox"
+                checked={view.keep_media_default}
+                disabled={busy}
+                aria-describedby="keep-media-detail"
+                onChange={(e) =>
+                  void push(
+                    { keep_media_default: e.target.checked, metrics_only: view.metrics_only },
+                    "Setting saved.",
+                  )
+                }
+              />
+              <span>{keepCopy.label}</span>
+            </label>
+            <p id="keep-media-detail" className="muted">
+              {keepCopy.detail}
+            </p>
+          </>
+        )}
       </section>
 
       <AiExplainer key={explainerKey} />

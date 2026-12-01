@@ -216,6 +216,15 @@ class KeyStore:
     def set_metrics_only(self, on: bool) -> None:
         self._update(self._settings_path, lambda data: data.update({"metrics_only": bool(on)}))
 
+    # ----------------------------------------------------- keep video
+
+    def keep_media_toggle(self) -> bool:
+        """Whether uploads keep their video after measuring. Off unless the user turned it on."""
+        return self._read(self._settings_path).get("keep_media_default") is True
+
+    def set_keep_media(self, on: bool) -> None:
+        self._update(self._settings_path, lambda data: data.update({"keep_media_default": bool(on)}))
+
     def is_metrics_only(self) -> bool:
         """True when the user toggled Metrics-Only on or no key is set."""
         return self.metrics_only_toggle() or not self.providers_set()
