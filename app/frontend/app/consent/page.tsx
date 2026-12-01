@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getSettings } from "../../lib/api";
+import { markConsented } from "../../lib/consentGate";
 import ConsentForm from "./ConsentForm";
 import { FALLBACK_COPY, loadCopy } from "./copy";
 import type { ConsentCopy } from "./copy";
@@ -43,6 +44,7 @@ export default function ConsentPage() {
         copy={copy}
         savedMetricsOnly={savedMetricsOnly}
         onDone={() => {
+          markConsented();
           router.push("/intake/");
         }}
       />

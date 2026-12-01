@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,7 +24,14 @@ from coach.config import compute_hash, load_config
 from coach.gating import axes
 from coach.gating import manifest as mf
 from coach.gating.firewall import project_for_ui
-from coach.schemas import AI_TAG, Event, Observation, SessionRecord, ShadowRating
+from coach.schemas import (
+    AI_TAG,
+    ChecklistItem,
+    Event,
+    Observation,
+    SessionRecord,
+    ShadowRating,
+)
 from coach.slots import (
     LandmarkTrack,
     LLMRequest,
@@ -158,6 +165,14 @@ _PLAIN_REASONS = {
 }
 
 
+# Slot G failure class (from ``classify_error``) -> manifest copy key in thresholds.yaml.
+_LLM_REASON_KEYS = {
+    "busy": mf.LLM_BUSY,
+    "no_credit": mf.LLM_NO_CREDIT,
+    "bad_key": mf.LLM_BAD_KEY,
+}
+
+
 def _plain_reason(exc: Exception) -> str:
     """One plain sentence fragment for the manifest; never a path or exception text."""
     return _PLAIN_REASONS.get(type(exc).__name__, "an unexpected error occurred while running it")
@@ -181,6 +196,8 @@ def run_pipeline(
     events: list[Event] = []
     shadows: list[ShadowRating] = []
     observations: list[Observation] = []
+    checklist: list[ChecklistItem] = []
+    llm_run: dict[str, str] | None = None
     media = [p for p in (inputs.media_path, inputs.pdf_path) if p]
 
     def attempt(metric: str, fn: Callable[[], Any], provider: str | None = None) -> Any:
@@ -284,28 +301,52 @@ def run_pipeline(
 
         # -------- Slot F (B2): illustrative-gesture band on flagged clips; never in Metrics-Only
         b1_events = [e for e in events if e.metric == "B1"]
-        if on["B2"] and has_video and framing_ok and b1_events and slots.b2 and not inputs.metrics_only:
+        if (
+            on["B2"]
+            and has_video
+            and not speech_only
+            and framing_ok
+            and b1_events
+            and not inputs.metrics_only
+        ):
             from coach.analyzers import illustrators
-            from coach.slots import ClipRef
 
-            def run_b2() -> list[Event]:
-                src = illustrators.VideoFrameSource(inputs.media_path)
-                words = transcript.words if transcript is not None else ()
-                try:
-                    clf = illustrators.IllustratorClassifier(
-                        slots.b2["provider"],
-                        slots.b2["model"],
-                        frame_source=lambda t, px: src(t, px),
-                        passage_source=lambda a, b: illustrators.passage_for(words, ClipRef(a, b)),
-                        api_key=slots.b2.get("key"),
-                        consent=True,  # intake requires consent before any upload is processed
-                        params=illustrators.B2Params.from_config(config),
-                    )
-                    return illustrators.analyze(b1_events, clf, config, cfg_hash, dur)
-                finally:
-                    src.close()
+            b2_provider = (slots.b2 or {}).get("provider") or slots.llm_provider
+            if slots.b2 and slots.b2.get("provider") in illustrators.PROVIDERS:
+                from coach.slots import ClipRef
 
-            events += attempt("B2", run_b2) or []
+                def run_b2() -> list[Event]:
+                    src = illustrators.VideoFrameSource(inputs.media_path)
+                    words = transcript.words if transcript is not None else ()
+                    try:
+                        clf = illustrators.IllustratorClassifier(
+                            slots.b2["provider"],
+                            slots.b2["model"],
+                            frame_source=lambda t, px: src(t, px),
+                            passage_source=lambda a, b: illustrators.passage_for(
+                                words, ClipRef(a, b)
+                            ),
+                            api_key=slots.b2.get("key"),
+                            consent=True,  # intake requires consent before any upload is processed
+                            params=illustrators.B2Params.from_config(config),
+                        )
+                        return illustrators.analyze(b1_events, clf, config, cfg_hash, dur)
+                    finally:
+                        src.close()
+
+                events += attempt("B2", run_b2) or []
+            elif (
+                b2_provider
+                and b2_provider != "none"
+                and b2_provider not in illustrators.PROVIDERS
+            ):
+                from coach.settings.keys import provider_label
+
+                fallback = (((config.get("copy") or {}).get("ai")) or {}).get(
+                    "provider_fallback", ""
+                )
+                label = provider_label(config, str(b2_provider)) or str(fallback)
+                exclusions.append(mf.Exclusion("b2_no_vision_adapter", "B2", None, label))
 
         # -------- Slot D head orientation (B3): facing the camera, not gaze; no identity
         if not on["B3"]:
@@ -323,6 +364,17 @@ def run_pipeline(
         if not speech_only:
             progress("slides", 0.75)
         if not speech_only and not voice_only and has_pdf:
+            # D1a clutter + D1c contrast: static Track A, PDF alone (no sync, no model, no network).
+            from coach.analyzers import pdf_static
+
+            static = attempt(
+                "D1a/D1c", lambda: pdf_static.analyze_pdf_static(inputs.pdf_path, config, cfg_hash)
+            )
+            if static is not None:
+                events += list(static.events)
+                # A missing file is already the "no deck" line (D1); anything else is listed once.
+                if static.exclusion is not None and static.exclusion.key != mf.NO_PDF_TRACK_A:
+                    exclusions.append(static.exclusion)
             deck: SlideDeck | None = None
             if slots.slides is None:
                 unavailable("D1")
@@ -398,18 +450,42 @@ def run_pipeline(
             exclusions.append(mf.Exclusion(key, "G", reason, label))
         elif transcript is not None:
             progress("llm", 0.9)
+            from coach.analyzers.llm_byok import DEFAULTS as _llm_defaults
+            from coach.analyzers.llm_byok import build_timed_transcript
+
+            llm_cfg = {**_llm_defaults, **(config.get("llm") or {})}
             request = LLMRequest(
-                transcript=transcript.text,
+                transcript=build_timed_transcript(
+                    transcript.words,
+                    int(llm_cfg["transcript_line_words"]),
+                    float(llm_cfg["transcript_pause_s"]),
+                ),
                 metrics=_metrics_for_llm(events),
                 criteria=inputs.criteria,
                 slide_timeline=tuple(slide_spans),
                 duration_s=dur,
             )
-            result = attempt(
-                "G", lambda: slots.llm.run(request), provider=_llm_label(slots, config)
-            )
+            llm_label = _llm_label(slots, config)
+            try:
+                result = slots.llm.run(request)
+            except Exception as exc:  # noqa: BLE001 - AI notes are optional; never abort the run
+                from coach.analyzers.llm_byok import classify_error
+
+                failure = exc
+                specific = _LLM_REASON_KEYS.get(classify_error(exc))
+                if specific is None:
+
+                    def _reraise() -> None:
+                        raise failure
+
+                    attempt("G", _reraise, provider=llm_label)
+                else:
+                    log.warning("analyzer G failed: %s", classify_error(exc))
+                    exclusions.append(mf.Exclusion(specific, "G", None, llm_label))
+                result = None
             if result is not None:
-                observations, shadows = _parse_llm(result.payload)
+                observations, shadows, checklist = _parse_llm(result.payload, inputs.criteria)
+                llm_run = _llm_run_record(slots, result)
 
         # -------- store
         progress("store", 0.95)
@@ -443,8 +519,11 @@ def run_pipeline(
         )
         payload = record.model_dump(mode="json")
         payload["observations"] = [o.model_dump(mode="json") for o in observations]
-        if observations:
+        payload["checklist"] = [c.model_dump(mode="json") for c in checklist]
+        if observations or checklist:
             payload["ai_tag"] = AI_TAG
+        if llm_run is not None:
+            payload["llm"] = llm_run
         report = project_for_ui(payload, manifest=manifest)
         progress("done", 1.0)
         return report.model_dump(mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}})
@@ -467,7 +546,9 @@ def _metrics_for_llm(events: list[Event]) -> dict[str, Any]:
     return {m: [v for v in vals if v.get("kind") == "summary"] or vals for m, vals in out.items()}
 
 
-def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowRating]]:
+def _parse_llm(
+    payload: dict[str, Any], criteria: Sequence[str] = ()
+) -> tuple[list[Observation], list[ShadowRating], list[ChecklistItem]]:
     obs: list[Observation] = []
     for o in payload.get("observations") or []:
         with contextlib.suppress(ValueError):
@@ -476,7 +557,14 @@ def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowR
     for s in payload.get("shadow_ratings") or []:
         with contextlib.suppress(ValueError):
             shadow.append(ShadowRating.model_validate(s))
-    return obs, shadow
+    approved = set(criteria)  # only criteria the user approved; anything else is dropped
+    checklist: list[ChecklistItem] = []
+    for c in payload.get("checklist") or []:
+        with contextlib.suppress(ValueError):
+            item = ChecklistItem.model_validate(c)
+            if item.criterion in approved:
+                checklist.append(item)
+    return obs, shadow, checklist
 
 
 # ------------------------------------------------------------- API entry point
@@ -495,6 +583,19 @@ class _FaceFrames:
         return self.landmarker.track(picked, load_image=lambda f: load_rgb(self.frame_path(f)))
 
 
+def _llm_run_record(slots: Slots, result: Any) -> dict[str, str] | None:
+    """{provider, model, prompt_version} of the Slot G run, or None if any is unknown.
+    Built from the selected provider id and the adapter's pinned values, never key material."""
+    pid = slots.llm_provider or getattr(slots.llm, "provider", None)
+    pid = pid or (getattr(result, "params", None) or {}).get("provider")
+    record = {
+        "provider": str(pid or "").strip(),
+        "model": str(getattr(result, "model", "") or "").strip(),
+        "prompt_version": str(getattr(result, "prompt_version", "") or "").strip(),
+    }
+    return record if all(record.values()) else None
+
+
 def _llm_label(slots: Slots, config: dict[str, Any]) -> str:
     """Provider label for manifest lines. Never contains key material."""
     from coach.settings.keys import provider_label
@@ -502,9 +603,6 @@ def _llm_label(slots: Slots, config: dict[str, Any]) -> str:
     pid = slots.llm_provider or getattr(slots.llm, "provider", None)
     fallback = (((config.get("copy") or {}).get("ai")) or {}).get("provider_fallback", "")
     return provider_label(config, pid) or str(fallback)
-
-
-_CLI_PROVIDERS = ("claude_cli", "codex_cli")
 
 
 def selected_provider(config: dict[str, Any], store: Any = None) -> str:
@@ -545,16 +643,21 @@ def resolve_llm(
         provider = selected_provider(config, store)
         if provider == "none":
             return None, "provider_off"
-        key = None
-        if provider in LLM_PROVIDERS:
-            key = store.get_secret(provider)
-            if not key:
-                return None, "no_key"
-        elif provider not in _CLI_PROVIDERS:
+        if provider not in LLM_PROVIDERS:
             return None, "provider_error"
+        key = store.get_secret(provider)
+        if not key:
+            return None, "no_key"
         entry = (section.get("providers") or {}).get(provider) or {}
-        params = {k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section}
-        extra = {"transport": transport} if transport is not None else {}
+        params = {k: section[k] for k in (
+            "timeout_s",
+            "max_tokens",
+            "temperature",
+            "quote_time_tolerance_s",
+            "quote_min_words",
+        ) if k in section}
+        extra: dict[str, Any] = {"transport": transport} if transport is not None else {}
+        extra["retry"] = section.get("retry")
         llm = ByokLLM(
             provider,
             str(entry.get("model") or section.get("model") or ""),
@@ -622,22 +725,21 @@ def default_slots(
             from coach.settings.keys import LLM_PROVIDERS, KeyStore
 
             provider = str(slots.llm_provider)
-            if provider in _il.PROVIDERS:
-                section = config.get("llm") or {}
-                entry = (section.get("providers") or {}).get(provider) or {}
-                key = None
-                if provider in LLM_PROVIDERS:
-                    key = (key_store if key_store is not None else KeyStore()).get_secret(provider)
-                slots.b2 = {
-                    "provider": provider,
-                    "model": str(
-                        (config.get("B2") or {}).get("model")
-                        or entry.get("model")
-                        or section.get("model")
-                        or ""
-                    ),
-                    "key": key,
-                }
+            if provider in _il.PROVIDERS and provider in LLM_PROVIDERS:
+                key = (key_store if key_store is not None else KeyStore()).get_secret(provider)
+                if key:
+                    section = config.get("llm") or {}
+                    entry = (section.get("providers") or {}).get(provider) or {}
+                    slots.b2 = {
+                        "provider": provider,
+                        "model": str(
+                            (config.get("B2") or {}).get("model")
+                            or entry.get("model")
+                            or section.get("model")
+                            or ""
+                        ),
+                        "key": key,
+                    }
     return slots
 
 

@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +16,8 @@ from coach.storage.store import EventStore
 from coach.testing import fakes
 
 CFG, _ = load_config()
+# D2/D3 default off until gate TODO-16 clears (#282); these tests check the sync path itself.
+SYNC_ON = {**CFG, "plugins": {**CFG["plugins"], "D2": True, "D3": True}}
 
 
 def full_slots(**over):
@@ -59,12 +62,12 @@ class SpyLLM:
 
 def test_pipeline_end_to_end_with_fakes(upload, tmp_path):
     with EventStore(tmp_path / "t.db") as store:
-        out = run_pipeline("r1", inputs(upload), full_slots(), CFG, store=store)
+        out = run_pipeline("r1", inputs(upload), full_slots(), SYNC_ON, store=store)
         stored = store.get_run("r1")
     metrics = {e["metric"] for e in out["events"]}
     assert {"S1", "S2", "S3", "S4", "B1", "D1", "D2"} <= metrics
     assert stored.pipeline_version == CFG["pipeline_version"]
-    assert stored.config_hash == compute_hash(CFG)
+    assert stored.config_hash == compute_hash(SYNC_ON)
     assert len(stored.events) == len(out["events"]) > 0
     assert all(e.pipeline_version == stored.pipeline_version for e in stored.events)
     assert all(e.measurement_status == "M2" for e in stored.events)
@@ -240,7 +243,7 @@ def test_delivery_override_is_speech_only(upload):
 
 
 def test_deck_without_sync_slot_lists_d2_auto_sync_unavailable(upload):
-    out = run_pipeline("r1", inputs(upload), full_slots(sync=None), CFG)
+    out = run_pipeline("r1", inputs(upload), full_slots(sync=None), SYNC_ON)
     metrics = {e["metric"] for e in out["events"]}
     assert "D1" in metrics and "D2" not in metrics
     lines = out["what_we_did_not_assess"]
@@ -251,7 +254,7 @@ def test_deck_without_sync_slot_lists_d2_auto_sync_unavailable(upload):
 
 
 def test_deck_with_sync_slot_yields_d2(upload):
-    out = run_pipeline("r1", inputs(upload), full_slots(), CFG)
+    out = run_pipeline("r1", inputs(upload), full_slots(), SYNC_ON)
     assert "D2" in {e["metric"] for e in out["events"]}
 
 
@@ -329,15 +332,94 @@ def test_metrics_only_never_calls_slot_g_even_with_criteria(upload, tmp_path):
 
 def test_build_llm_none_in_metrics_only_and_provider_none(tmp_path):
     store = KeyStore(tmp_path, use_keyring=False)
-    assert pipeline.build_llm({"llm": {"provider": "claude_cli"}}, True, store=store) is None
+    store.set_key("gemini", "sk-test-key")
+    assert pipeline.build_llm({"llm": {"provider": "gemini"}}, True, store=store) is None
     assert pipeline.build_llm({"llm": {"provider": "none"}}, False, store=store) is None
     assert pipeline.build_llm({"llm": {"provider": "none"}}, True, store=store) is None
 
 
 def test_build_llm_builds_adapter_with_criteria_version(tmp_path):
+    store = KeyStore(tmp_path, use_keyring=False)
+    store.set_key("gemini", "sk-test-key")
     llm = pipeline.build_llm(
-        {"llm": {"provider": "claude_cli", "model": "m"}, "criteria": {"draft_prompt_version": "crit-7"}},
+        {"llm": {"provider": "gemini", "model": "m"}, "criteria": {"draft_prompt_version": "crit-7"}},
         False,
-        store=KeyStore(tmp_path, use_keyring=False),
+        store=store,
     )
     assert llm is not None and llm.criteria_prompt_version == "crit-7"
+
+
+@pytest.mark.parametrize("bad", ["claude_cli", "codex_cli"])
+def test_build_llm_rejects_cli_providers(tmp_path, bad):
+    store = KeyStore(tmp_path, use_keyring=False)
+    assert pipeline.build_llm({"llm": {"provider": bad, "model": "m"}}, False, store=store) is None
+
+
+class ChecklistLLM:
+    """Fake Slot G returning two approved items and one the user never approved."""
+
+    def run(self, request):
+        def item(criterion, met):
+            return {"criterion": criterion, "met": met, "claim_timestamps": [1.0]}
+
+        payload = {
+            "ai_tag": "AI-written, unvalidated",
+            "observations": [],
+            "shadow_ratings": [],
+            "checklist": [
+                item("Opens with a question", True),
+                item("States the ask", False),
+                item("Unapproved extra", True),
+            ],
+        }
+        base = fakes.FakeLLM().run(request)
+        return replace(base, payload=payload)
+
+
+def test_checklist_reaches_payload_with_ai_tag_and_no_score(upload, tmp_path):
+    crit = ("Opens with a question", "States the ask")
+    with EventStore(tmp_path / "t.db") as store:
+        out = run_pipeline(
+            "r1", inputs(upload, criteria=crit), full_slots(llm=ChecklistLLM()), CFG, store=store
+        )
+    assert [c["criterion"] for c in out["checklist"]] == list(crit)
+    assert out["ai_tag"] == "AI-written, unvalidated"
+    assert out["overall_score"] is None
+    ReportPayload.model_validate(out)
+    assert not {"met_count", "score", "total", "percent"} & set(out)
+
+
+def test_checklist_empty_in_metrics_only(upload, tmp_path):
+    with EventStore(tmp_path / "t.db") as store:
+        out = run_pipeline(
+            "r1",
+            inputs(upload, metrics_only=True, criteria=("Opens with a question",)),
+            full_slots(llm=ChecklistLLM()),
+            CFG,
+            store=store,
+        )
+    assert out["checklist"] == [] and out["ai_tag"] is None
+    assert any("Metrics-Only" in line for line in out["what_we_did_not_assess"])
+
+
+def test_parse_llm_drops_unapproved_and_invalid_items():
+    raw = {"checklist": [{"criterion": "A", "met": True}, {"criterion": "B", "met": True}, {"x": 1}]}
+    assert [i.criterion for i in pipeline._parse_llm(raw, ("A",))[2]] == ["A"]
+    assert pipeline._parse_llm(raw)[2] == []
+
+def test_slot_g_request_transcript_has_time_prefixed_lines(upload, tmp_path):
+    llm = RecordingLLM()
+    run_pipeline("r1", inputs(upload), full_slots(llm=llm), CFG, store=EventStore(tmp_path / "t.db"))
+    lines = llm.requests[0].transcript.splitlines()
+    assert lines and all(re.match(r"^\[\d+\.\d\] \S", ln) for ln in lines)
+    starts = [float(ln[1 : ln.index("]")]) for ln in lines]
+    assert starts == sorted(starts)
+
+
+def test_llm_run_record_uses_provider_id_and_never_empty(upload):
+    out = run_pipeline("r1", inputs(upload), full_slots(llm_provider="gemini"), CFG)
+    assert out["llm"] == {"provider": "gemini", "model": "fake-llm", "prompt_version": "fake-0"}
+    out = run_pipeline("r1", inputs(upload), full_slots(), CFG)
+    assert out["llm"] is None  # unknown provider id: no record, never ""
+    out = run_pipeline("r1", inputs(upload, metrics_only=True), full_slots(llm=None), CFG)
+    assert out["llm"] is None

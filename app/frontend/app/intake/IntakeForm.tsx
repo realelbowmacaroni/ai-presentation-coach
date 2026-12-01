@@ -1,17 +1,23 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, FormEvent } from "react";
 import { ApiError, extractRubric, submitIntake } from "../../lib/api";
+import { clearPendingUpload, peekPendingUpload } from "../../lib/pendingUpload";
 import type { IntakeRequest, IntakeResponse, Setting } from "../../lib/api";
 import {
+  VIDEO_ACCEPT,
+  VIDEO_TYPES_LABEL,
   VISUAL_AIDS,
   formatBytes,
   inferTalkType,
   isMedia,
   isPdf,
   profileIncludes,
+  unsupportedMediaMessage,
 } from "./infer";
+import Icon from "../../components/icons/Icon";
+import type { IconName } from "../../components/icons/Icon";
 import CriteriaEditor from "./CriteriaEditor";
 import type { VisualAids } from "./infer";
 import styles from "./intake.module.css";
@@ -21,18 +27,26 @@ export interface IntakeFormProps {
   onDone?: (sessionId: string) => void;
   /** Metrics-Only mode (no AI or filler services): the checklist is never drafted. */
   metricsOnly?: boolean;
+  /** The saved "keep the video" setting from Settings; sent with the upload. */
+  keepMedia?: boolean;
+  /** Called after a successful upload (the page uses it to use up this consent). */
+  onUploaded?: () => void;
 }
 
-const SETTINGS: { value: Setting; label: string; hint: string }[] = [
-  { value: "class", label: "Class", hint: "Coursework or lectures" },
-  { value: "pitch", label: "Pitch", hint: "Selling an idea" },
-  { value: "lab", label: "Lab / research", hint: "Talks about findings" },
-  { value: "other", label: "Other", hint: "Anything else" },
+const SETTINGS: { value: Setting; label: string; hint: string; icon: IconName }[] = [
+  { value: "class", icon: "graduation-cap", label: "Class", hint: "Coursework or lectures" },
+  { value: "pitch", icon: "presentation", label: "Pitch", hint: "Selling an idea" },
+  { value: "lab", icon: "flask-conical", label: "Lab / research", hint: "Talks about findings" },
+  { value: "other", icon: "ellipsis", label: "Other", hint: "Anything else" },
 ];
 
 export function plainError(err: unknown): string {
   if (err instanceof ApiError && err.status === 413) {
     return "That file is too large to upload. Try a shorter or smaller recording.";
+  }
+  // The server's own plain-language reason, e.g. "The goal or rubric is too long."
+  if (err instanceof ApiError && err.status === 422 && err.detail) {
+    return `${err.detail} Nothing was analysed.`;
   }
   if (err instanceof ApiError && err.status && err.status >= 400 && err.status < 500) {
     return "The upload was not accepted. Check the files and try again.";
@@ -44,26 +58,19 @@ function defaultSubmit(req: IntakeRequest): Promise<IntakeResponse> {
   return submitIntake(req);
 }
 
-function VideoIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <rect x="2" y="6" width="14" height="12" rx="2" />
-      <path d="m16 10 6-3v10l-6-3z" />
-    </svg>
-  );
-}
-
-function FileIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <path d="M14 2v6h6" />
-    </svg>
-  );
-}
-
-export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly = false }: IntakeFormProps) {
-  const [video, setVideo] = useState<File | null>(null);
+export default function IntakeForm({
+  submit = defaultSubmit,
+  onDone,
+  metricsOnly = false,
+  keepMedia = false,
+  onUploaded,
+}: IntakeFormProps) {
+  // A recording dropped on the home page arrives here after the consent step.
+  const [video, setVideo] = useState<File | null>(() => {
+    const dropped = peekPendingUpload();
+    return dropped && isMedia(dropped) ? dropped : null;
+  });
+  useEffect(() => clearPendingUpload, []);
   const [pdf, setPdf] = useState<File | null>(null);
   const [aids, setAids] = useState<VisualAids | null>(null);
   const [setting, setSetting] = useState<Setting>("class");
@@ -85,7 +92,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
   function pickVideo(file: File | null) {
     if (!file) return;
     if (!isMedia(file)) {
-      setError("That does not look like a video or audio file.");
+      setError(unsupportedMediaMessage(file));
       return;
     }
     setError(null);
@@ -147,7 +154,8 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
       const res = await submit({
         video,
         pdf,
-        consent: true, // the consent screen precedes this page
+        consent: true, // the Upload page only renders after the consent step (consentGate)
+        keepMedia: keepMedia || undefined,
         talkType,
         setting,
         deliveryOverride: talkType === "voice_only" ? aids : null,
@@ -156,6 +164,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
         approvedCriteria: metricsOnly ? null : approvedCriteria,
       });
       setProgress(100);
+      onUploaded?.();
       onDone?.(res.session_id);
     } catch (err) {
       setError(plainError(err));
@@ -181,7 +190,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
         name="video"
         aria-label="Video file"
         tabIndex={-1}
-        accept="video/*,audio/*,.mp4,.mov,.mkv,.webm,.m4a,.wav"
+        accept={VIDEO_ACCEPT}
         onChange={(e) => {
           pickVideo(e.target.files?.[0] ?? null);
           e.target.value = "";
@@ -214,7 +223,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
           {video ? (
             <div className={`${styles.file} ${dragging ? styles.dragging : ""}`} data-testid="video-card">
               <span className={styles.ico}>
-                <VideoIcon />
+                <Icon name="video" size={20} />
               </span>
               <div className={styles.fileText}>
                 <b>{video.name}</b>
@@ -227,11 +236,11 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
           ) : (
             <div className={`${styles.drop} ${dragging ? styles.dragging : ""}`}>
               <span className={styles.ico}>
-                <VideoIcon />
+                <Icon name="video" size={20} />
               </span>
               <div className={styles.fileText}>
-                <b>Drop a video or audio file here</b>
-                <small>MP4, MOV, MKV, WebM, M4A or WAV</small>
+                <b>Drop a video file here</b>
+                <small>{VIDEO_TYPES_LABEL}</small>
               </div>
               <button type="button" onClick={() => videoInput.current?.click()}>
                 Choose a video
@@ -255,6 +264,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
                 checked={setting === s.value}
                 onChange={() => setSetting(s.value)}
               />
+              <Icon name={s.icon} size={20} />
               <b>{s.label}</b>
               <span>{s.hint}</span>
             </label>
@@ -269,7 +279,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
         {pdf ? (
           <div className={styles.file} data-testid="pdf-card">
             <span className={styles.ico}>
-              <FileIcon />
+              <Icon name="file-text" size={16} />
             </span>
             <div className={styles.fileText}>
               <b>{pdf.name}</b>
@@ -293,7 +303,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
                 : "Add the deck as a PDF to include slide measurements."}
             </span>
             <button type="button" onClick={() => pdfInput.current?.click()}>
-              <FileIcon />
+              <Icon name="file-text" size={16} />
               Add a PDF
             </button>
           </div>
@@ -322,8 +332,10 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
         </fieldset>
       )}
 
-      <div>
-        <label htmlFor="intake-goal">Goal or rubric (optional)</label>
+      <section className={styles.step}>
+        <h2>
+          <label htmlFor="intake-goal">Goal or rubric (optional)</label>
+        </h2>
         <textarea
           id="intake-goal"
           name="goal"
@@ -333,7 +345,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
           onChange={(e) => setGoal(e.target.value)}
           aria-describedby="intake-goal-hint"
         />
-        <p id="intake-goal-hint" className="muted">
+        <p id="intake-goal-hint" className={`muted ${styles.hint}`}>
           A goal, or paste or attach a rubric (.txt, .md or .pdf). A rubric file is read on this computer and is not kept.
         </p>
         <div>
@@ -350,16 +362,16 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
             aria-describedby="intake-rubric-status"
           />
           <button type="button" disabled={reading} onClick={() => rubricInput.current?.click()}>
-            <FileIcon />
+            <Icon name="file-text" size={16} />
             Attach a rubric file (optional)
           </button>
         </div>
         <p id="intake-rubric-status" role="status" aria-live="polite" className="muted">
           {rubricStatus}
         </p>
-      </div>
 
-      <CriteriaEditor goal={goal} metricsOnly={metricsOnly} onApprovedChange={setApprovedCriteria} />
+        <CriteriaEditor goal={goal} metricsOnly={metricsOnly} onApprovedChange={setApprovedCriteria} />
+      </section>
 
       {busy && <progress className={styles.progress} aria-label="Upload progress" value={progress} max={100} />}
 
@@ -375,7 +387,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
         <div className={styles.go}>
           <button type="submit" className={`primary ${styles.analyse}`} disabled={busy}>
             {busy ? "Uploading..." : "Analyse talk"}
-            {!busy && <span aria-hidden="true"> →</span>}
+            {!busy && <Icon name="arrow-right" size={16} />}
           </button>
         </div>
       </div>

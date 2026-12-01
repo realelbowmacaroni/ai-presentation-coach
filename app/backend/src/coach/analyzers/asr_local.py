@@ -20,6 +20,7 @@ import contextlib
 import gc
 import re
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,14 @@ CRISPER_DIR = "CrisperWhisper"
 CRISPER_WEIGHTS = "model.safetensors"
 
 _MODEL_CACHE: dict[tuple[Any, ...], Any] = {}
+
+
+@dataclass(frozen=True)
+class ApproxWord(Word):
+    """A word whose time is only the start of its audio chunk (timed decode failed)."""
+
+    approx_time: bool = True
+
 
 MainBackend = Callable[[AudioClip], list[Word]]
 FillerBackend = Callable[[AudioClip, Sequence[Word]], list[Word]]
@@ -122,7 +131,7 @@ def decode_words(
 
 def pick_filler_words(words: Sequence[Word], lexicon: Sequence[str]) -> list[Word]:
     lex = {x.lower() for x in lexicon}
-    return [Word(norm(w.text), w.t0, w.t1) for w in words if norm(w.text) in lex]
+    return [replace(w, text=norm(w.text)) for w in words if norm(w.text) in lex]
 
 
 def _free() -> None:
@@ -288,7 +297,7 @@ def crisper_words(audio: AudioClip, model_id: str, main_words: Sequence[Word]) -
                 if stamped:
                     out_words.append(Word(w, round(c0 + t0, 3), round(c0 + t1, 3)))
                 else:
-                    out_words.append(Word(w, round(c0, 3), round(c0, 3)))
+                    out_words.append(ApproxWord(w, round(c0, 3), round(c0, 3)))
     finally:
         _free()
     return out_words
@@ -326,9 +335,12 @@ class LocalVerbatimASR:
     def transcribe(self, audio: AudioClip) -> Transcript:
         main = self.main_backend(audio)
         verbatim = self.filler_backend(audio, main)
+        # ``verbatim`` describes the filler source (the CrisperWhisper pass, which ran). The
+        # ``words`` are stock faster-whisper output; the split engine name tells the S3
+        # analyzer not to scan them, so an empty filler list means "zero fillers found".
         return Transcript(
             engine=self.engine_name,
-            verbatim=True,
+            verbatim=verbatim is not None,
             words=tuple(main),
             filler_words=tuple(pick_filler_words(verbatim, self.lexicon)),
         )

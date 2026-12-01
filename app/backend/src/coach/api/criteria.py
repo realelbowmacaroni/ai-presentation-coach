@@ -87,8 +87,10 @@ def draft(request: Request, body: DraftBody) -> dict[str, Any]:
         raise HTTPException(422, "Enter a goal or rubric first.")
     if len(goal) > int(config["intake"]["goal_max_chars"]):
         raise HTTPException(422, "The goal or rubric is too long.")
-    saved = getattr(request.app.state, "settings_state", None)
-    if body.metrics_only or bool(getattr(saved, "metrics_only", False)):
+    from coach.api.settings import settings_state
+
+    # The saved switch counts too, including one saved before the app restarted (#317).
+    if body.metrics_only or settings_state(request.app.state).metrics_only:
         return _unavailable(cfg, "metrics_only", _provider_label(request, config))
     max_items = int(cfg["max_items"])
     max_chars = int(cfg["max_chars_per_item"])
@@ -106,8 +108,11 @@ def draft(request: Request, body: DraftBody) -> dict[str, Any]:
         result = llm.draft_criteria(CriteriaDraftRequest(goal, max_items, max_chars))
         criteria = _clean(result.criteria, max_items, max_chars)
         version = result.prompt_version
-    except Exception:  # noqa: BLE001  never echo provider details
-        return _unavailable(cfg, "provider_error", label)
+    except Exception as exc:  # noqa: BLE001  never echo provider details
+        from coach.analyzers.llm_byok import classify_error
+
+        reason = classify_error(exc)
+        return _unavailable(cfg, reason if reason in cfg["unavailable_copy"] else "provider_error", label)
     return {
         "available": True,
         "criteria": criteria,

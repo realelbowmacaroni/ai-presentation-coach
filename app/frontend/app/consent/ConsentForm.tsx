@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
+import Link from "next/link";
 import AiExplainer from "../../components/AiExplainer";
+import Icon from "../../components/icons/Icon";
+import { clearPendingUpload } from "../../lib/pendingUpload";
 import { postConsent } from "./copy";
 import type { ConsentChoice, ConsentCopy } from "./copy";
 import styles from "./consent.module.css";
@@ -40,14 +43,14 @@ export default function ConsentForm({ copy, savedMetricsOnly = false, save = (c)
 
   return (
     <form className={styles.form} onSubmit={onSubmit}>
-      <p className="note">{copy.noClaims}</p>
+      <p className={styles.intro}>{copy.noClaims}</p>
       {error && (
         <p role="alert" className={styles.alert}>
           {error}
         </p>
       )}
 
-      <section className="card" aria-labelledby="egress-h">
+      <section className={styles.block} aria-labelledby="egress-h">
         <h2 id="egress-h">What leaves this computer</h2>
         <p>{copy.egress}</p>
         <label className={styles.row}>
@@ -55,33 +58,42 @@ export default function ConsentForm({ copy, savedMetricsOnly = false, save = (c)
             type="checkbox"
             id="metrics-only-cb"
             aria-labelledby="metrics-only-label"
+            aria-describedby="metrics-only-detail"
             name="metrics_only"
             aria-label={copy.metricsOnlyLabel}
             checked={metricsOnly}
             onChange={(e) => setUserChoice(e.target.checked)}
           />
-          <span id="metrics-only-label">{copy.metricsOnlyLabel}</span>
+          <span>
+            <b id="metrics-only-label">{copy.metricsOnlyLabel}</b>
+            <small id="metrics-only-detail">{copy.metricsOnlyDetail}</small>
+          </span>
         </label>
-        <p className="muted">{copy.metricsOnlyDetail}</p>
       </section>
 
       <AiExplainer />
 
-      <section className="card" aria-labelledby="delete-h">
+      <section className={styles.block} aria-labelledby="delete-h">
         <h2 id="delete-h">Storage</h2>
-        <p>{copy.autoDelete}</p>
+        <p className={styles.cline}>
+          <Icon name="trash-2" size={16} />
+          <span>{copy.autoDelete}</span>
+        </p>
       </section>
 
-      <section className="card" aria-labelledby="bans-h">
+      <section className={styles.block} aria-labelledby="bans-h">
         <h2 id="bans-h">What this tool does not do</h2>
-        <ul>
+        <ul className={styles.bans}>
           {copy.bans.map((b) => (
-            <li key={b}>{b}</li>
+            <li key={b}>
+              <Icon name="shield-check" size={14} />
+              <span>{b}</span>
+            </li>
           ))}
         </ul>
       </section>
 
-      <label className={`${styles.row} ${styles.ack}`}>
+      <label className={styles.row}>
         <input
           type="checkbox"
           id="acknowledge-cb"
@@ -91,13 +103,19 @@ export default function ConsentForm({ copy, savedMetricsOnly = false, save = (c)
           checked={acknowledged}
           onChange={(e) => setAcknowledged(e.target.checked)}
         />
-        <span id="acknowledge-label">{copy.acknowledge}</span>
+        <span>
+          <b id="acknowledge-label">{copy.acknowledge}</b>
+        </span>
       </label>
 
-      <div>
-        <button type="submit" className={`primary ${styles.go}`} disabled={!acknowledged || busy}>
-          Continue <span aria-hidden="true">→</span>
+      <div className={styles.go}>
+        <button type="submit" className={`primary ${styles.continue}`} disabled={!acknowledged || busy}>
+          Continue to upload <Icon name="arrow-right" size={16} />
         </button>
+        {/* Cancelling drops a recording dropped on Home, so it is not preselected on a later upload. */}
+        <Link href="/" className={styles.cancel} onClick={() => clearPendingUpload()}>
+          Cancel
+        </Link>
       </div>
     </form>
   );

@@ -17,8 +17,9 @@ const NUMBER = /^(.*?)(-?\d+(?:\.\d+)?%?)(.*)$/;
 
 /** Split a summarize() headline into value + unit. Reuses its numbers; never adds new ones. */
 export function splitHeadline(headline: string): { value: string; unit: string } {
-  const band = /^band:\s*(.+)$/.exec(headline);
-  if (band) return { value: band[1], unit: "band" };
+  // Illustrative-gesture band: "Some of the checked clips show illustrating gestures".
+  const band = /^(None|Some|Many) (of the checked clips .+)$/.exec(headline);
+  if (band) return { value: band[1], unit: band[2] };
   const m = NUMBER.exec(headline);
   if (!m) return { value: headline, unit: "" };
   const before = m[1].trim();

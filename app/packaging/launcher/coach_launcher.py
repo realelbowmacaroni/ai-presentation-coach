@@ -38,9 +38,10 @@ STDERR_TAIL_LINES = 15
 SERVER_CODE = (
     "import sys, uvicorn\n"
     "from pathlib import Path\n"
-    "from coach.api.app import create_app\n"
+    "from coach.api.app import create_app, LOOPBACK_HOSTS\n"
     "port, static = int(sys.argv[1]), sys.argv[2]\n"
-    "app = create_app(static_dir=Path(static) if static else None)\n"
+    "app = create_app(static_dir=Path(static) if static else None,\n"
+    "                 allowed_hosts=LOOPBACK_HOSTS)\n"
     f"uvicorn.run(app, host={HOST!r}, port=port, log_level='warning')\n"
 )
 

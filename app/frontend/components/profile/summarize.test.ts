@@ -82,3 +82,13 @@ describe("summarize null values", () => {
     expect(s5.text).not.toContain("–");
   });
 });
+
+describe("illustrative-gesture band wording", () => {
+  it("reads as plain words, not 'some band'", () => {
+    const s = summarize([ev("B2", 0, { kind: "summary", band: "some", segments_checked: 6, segment_s: 10 })], 60).find(
+      (x) => x.metric === "B2",
+    )!;
+    expect(s.headline).toBe("Some of the checked clips show illustrating gestures");
+    expect(s.headline).not.toMatch(/band/);
+  });
+});

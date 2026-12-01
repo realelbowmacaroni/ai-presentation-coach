@@ -30,8 +30,17 @@ MAX_PDF_BYTES = 50 * 1024**2
 TALK_TYPES = ("deck", "voice_only")
 SETTINGS = ("class", "pitch", "lab", "other")
 DELIVERY_OVERRIDES = ("props", "demo", "mixed")
+# Largest request body /api/intake accepts: both files at their limits plus room for the
+# small form fields and multipart framing. Enforced before the body is read (app.py).
+MAX_INTAKE_BODY_BYTES = MAX_VIDEO_BYTES + MAX_PDF_BYTES + 1024**2
 _CHUNK = 1024 * 1024
 _SID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def form_flag(value: str | None) -> bool:
+    """A yes/no form field. Only an explicit yes counts: "0", "false", "no" and "" are no."""
+    return value is not None and value.strip().lower() in _TRUE_VALUES
 
 
 def valid_session_id(sid: str) -> bool:
@@ -116,6 +125,12 @@ class JobStore:
         with self._lock:
             return [sid for sid, st in reversed(self._sessions.items()) if st.status == "done"]
 
+    def discard(self, sid: str) -> None:
+        """Forget a session that never started (a rejected upload) and delete its folder."""
+        with self._lock:
+            self._sessions.pop(sid, None)
+        shutil.rmtree(self.upload_dir / sid, ignore_errors=True)
+
     def _update(self, sid: str, **kw: Any) -> None:
         with self._lock:
             state = self._sessions[sid]
@@ -145,8 +160,8 @@ class JobStore:
                 result = self.runner(request, progress)
                 self._update(sid, status="done", stage="done", progress=1.0, result=result)
             except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
-                # Server log only (never shown to the user); messages carry no local paths.
-                _log.warning("job %s failed: %s: %s", sid[:8], type(exc).__name__, str(exc)[:300])
+                # Server log only: the exception type, never its text (it can echo transcript content).
+                _log.warning("job %s failed: %s", sid[:8], type(exc).__name__)
                 self._update(sid, status="error", stage="failed", error=type(exc).__name__)
             finally:
                 self._cleanup(request)
@@ -212,13 +227,15 @@ def intake(
     goal: str | None = Form(None),
     approved_criteria: str | None = Form(None),
 ) -> dict[str, str]:
-    if not consent:
+    if not form_flag(consent):
         raise HTTPException(400, "Consent of the person recorded is required.")
     has_pdf = pdf is not None and bool(pdf.filename)
     inferred = "deck" if has_pdf else "voice_only"
     talk_type = inferred if talk_type in (None, "", "auto") else talk_type
     if talk_type not in TALK_TYPES:
         raise HTTPException(422, "Invalid talk type.")
+    if talk_type == "deck" and not has_pdf:
+        raise HTTPException(422, "A talk with slides needs the deck as a PDF.")
     if setting not in SETTINGS:
         raise HTTPException(422, "Invalid setting.")
     delivery_override = (delivery_override or "").strip().lower() or None
@@ -237,10 +254,10 @@ def intake(
     store = _store(request)
     sid = store.create()
     d = store.upload_dir / sid
-    d.mkdir(parents=True, exist_ok=True)
     vpath = d / f"video{ext}"
     ppath: Path | None = None
     try:
+        d.mkdir(parents=True, exist_ok=True)
         _save(video, vpath, MAX_VIDEO_BYTES)
         if has_pdf and talk_type == "deck":
             ppath = d / "deck.pdf"
@@ -249,11 +266,18 @@ def intake(
                 if f.read(5) != b"%PDF-":
                     raise HTTPException(415, "Deck must be a PDF.")
     except HTTPException:
-        shutil.rmtree(d, ignore_errors=True)
+        store.discard(sid)  # 413, 415, failed PDF check: no stuck "queued" session, no folder
         raise
-    # The Settings switch counts too, as in the criteria draft route (#167, #221).
-    saved = getattr(request.app.state, "settings_state", None)
-    saved_metrics_only = bool(getattr(saved, "metrics_only", False))
+    except OSError:
+        store.discard(sid)  # disk error while saving
+        raise HTTPException(500, "Could not save the upload.") from None
+    from coach.api.settings import settings_state
+
+    # The Settings switches count too, as in the criteria draft route (#167, #221), including
+    # a Metrics-Only saved before the app restarted (#317). Keep-media: the form's explicit
+    # choice wins; without one, the saved default applies (deleting stays the default).
+    saved = settings_state(request.app.state)
+    keep = form_flag(keep_media) if keep_media is not None else bool(saved.keep_media_default)
     store.submit(
         JobRequest(
             session_id=sid,
@@ -261,8 +285,8 @@ def intake(
             pdf_path=ppath,
             talk_type=talk_type,
             setting=setting,
-            keep_media=bool(keep_media),
-            metrics_only=bool(metrics_only) or saved_metrics_only,
+            keep_media=keep,
+            metrics_only=form_flag(metrics_only) or saved.metrics_only,
             delivery_override=delivery_override,
             goal=goal,
             approved_criteria=criteria,

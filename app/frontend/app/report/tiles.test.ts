@@ -14,7 +14,10 @@ describe("splitHeadline", () => {
     expect(splitHeadline("SD 2.39 semitones")).toEqual({ value: "2.39", unit: "semitones" });
     expect(splitHeadline("median -24 dBFS while speaking")).toEqual({ value: "-24", unit: "dBFS while speaking" });
     expect(splitHeadline("74% of the time facing the camera").value).toBe("74%");
-    expect(splitHeadline("band: some")).toEqual({ value: "some", unit: "band" });
+    expect(splitHeadline("Some of the checked clips show illustrating gestures")).toEqual({
+      value: "Some",
+      unit: "of the checked clips show illustrating gestures",
+    });
   });
 
   it("keeps a headline with no number as the value", () => {

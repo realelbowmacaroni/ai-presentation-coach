@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, inferTalkType, profileIncludes } from "./infer";
+import { formatBytes, inferTalkType, isAudioOnly, isMedia, profileIncludes } from "./infer";
 
 describe("infer helpers", () => {
   it("infers the talk type from the PDF", () => {
@@ -18,5 +18,18 @@ describe("infer helpers", () => {
     expect(profileIncludes(false)).toContain("No slide measures: no PDF attached");
     expect(profileIncludes(true).some((l) => l.startsWith("Slides:"))).toBe(true);
     expect(profileIncludes(true)).not.toContain("No slide measures: no PDF attached");
+  });
+
+  it("accepts exactly the server video types (#316)", () => {
+    const f = (name: string, type = "") => new File(["x"], name, { type });
+    for (const name of ["a.mp4", "a.MOV", "a.m4v", "a.mkv", "a.webm"]) expect(isMedia(f(name))).toBe(true);
+    for (const name of ["a.m4a", "a.wav", "a.mp3", "a.txt"]) expect(isMedia(f(name))).toBe(false);
+    expect(isMedia(f("clip", "video/mp4"))).toBe(false); // the server checks the name
+  });
+
+  it("recognises audio-only files", () => {
+    expect(isAudioOnly(new File(["x"], "a.m4a", { type: "audio/mp4" }))).toBe(true);
+    expect(isAudioOnly(new File(["x"], "a.wav"))).toBe(true);
+    expect(isAudioOnly(new File(["x"], "a.mp4", { type: "video/mp4" }))).toBe(false);
   });
 });

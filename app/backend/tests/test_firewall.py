@@ -77,3 +77,51 @@ def test_unknown_shape_fails_closed():
         project_for_ui("nope")  # type: ignore[arg-type]
     with pytest.raises(FirewallError):
         project_for_ui(None)  # type: ignore[arg-type]
+
+
+def test_checklist_passes_through_with_ai_tag_and_shadow_still_stripped():
+    sr = ShadowRating(area="introduction", score=3)
+    item = {"criterion": "States the goal early", "met": True, "claim_timestamps": [4.0]}
+    d = record([ev(shadows=[sr]), ev("S3", status="M3"), ev("B4"), ev("L1", display="shadow")], [sr])
+    d = d.model_dump() | {"checklist": [item], "ai_tag": AI_TAG}
+    out = project_for_ui(d)
+    assert [c.criterion for c in out.checklist] == ["States the goal early"]
+    assert out.ai_tag == AI_TAG and out.overall_score is None
+    assert [e.metric for e in out.events] == ["S1"]
+    assert all(e.shadow_ratings == [] for e in out.events)
+
+
+def test_checklist_without_ai_tag_fails_closed():
+    item = {"criterion": "c", "met": False}
+    with pytest.raises(FirewallError):
+        project_for_ui(record().model_dump() | {"checklist": [item]})
+
+
+def test_invalid_checklist_item_fails_closed():
+    with pytest.raises(FirewallError):
+        project_for_ui(record().model_dump() | {"checklist": [{"met": True}], "ai_tag": AI_TAG})
+
+
+LLM_RUN = {"provider": "gemini", "model": "m-1", "prompt_version": "obs-0.1"}
+
+
+def test_llm_run_passes_through_as_string_map():
+    out = project_for_ui(record().model_dump() | {"llm": LLM_RUN})
+    assert out.llm == LLM_RUN
+    assert project_for_ui(record().model_dump()).llm is None
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"provider": "", "model": "m", "prompt_version": "v"},
+        {"provider": "gemini", "model": "m"},
+        {**LLM_RUN, "api_key": "x"},
+        {**LLM_RUN, "model": 3},
+        {**LLM_RUN, "model": "m" * 500},
+        ["gemini"],
+    ],
+)
+def test_bad_llm_run_fails_closed(bad):
+    with pytest.raises(FirewallError):
+        project_for_ui(record().model_dump() | {"llm": bad})

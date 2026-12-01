@@ -1,11 +1,10 @@
-"""Slot F (B2) tests. Transport and CLI are fakes; nothing is networked or run."""
+"""Slot F (B2) tests. Transport is a fake; nothing is networked except optional slow live checks."""
 
 from __future__ import annotations
 
 import base64
 import json
 import os
-from pathlib import Path
 
 import pytest
 
@@ -232,44 +231,33 @@ def test_openai_needs_key_and_provider_is_checked():
     c, _ = make(Transport(), api_key=None)
     with pytest.raises(LLMError):
         c.classify((ClipRef(0.0, 10.0),))
+
+
+@pytest.mark.parametrize("bad", ["codex_cli", "claude_cli", "anthropic", "openrouter"])
+def test_unsupported_and_cli_providers_are_rejected(bad):
     with pytest.raises(LLMError):
-        IllustratorClassifier("anthropic", "m", lambda t, m: b"", lambda a, b: "")
+        IllustratorClassifier(bad, "m", lambda t, m: b"", lambda a, b: "")
+    with pytest.raises(LLMError):
+        IllustratorClassifier.from_config(
+            {"llm": {"provider": bad, "model": "m"}}, lambda t, m: b"", lambda a, b: "", "k"
+        )
 
 
-def test_codex_runner_gets_frames_and_prompt():
-    calls = []
-
-    def runner(prompt, model, timeout, frames):
-        calls.append((prompt, model, timeout, frames))
-        return reply("illustrator")
-
-    c, _ = make(provider="codex_cli", cli_runner=runner, api_key=None)
-    out = c.classify((ClipRef(0.0, 10.0),))
-    assert out[0].label == "illustrator"
-    assert calls[0][3] == [JPEG] * 3 and calls[0][1] == "vision-model"
-
-
-def test_codex_command_attaches_images_and_cleans_up(monkeypatch):
-    seen = {}
-
-    def fake_run(cmd, **kw):
-        seen["cmd"], seen["input"] = cmd, kw["input"]
-        paths = [Path(cmd[i + 1]) for i, a in enumerate(cmd) if a == "-i"]
-        seen["existed"] = [p.is_file() for p in paths]
-        seen["paths"] = paths
-        Path(cmd[cmd.index("--output-last-message") + 1]).write_text(reply("other"), "utf-8")
-
-        class R:
-            returncode, stderr = 0, ""
-
-        return R()
-
-    monkeypatch.setattr(ill.shutil, "which", lambda n: "codex")
-    monkeypatch.setattr(ill.subprocess, "run", fake_run)
-    assert parse_label(ill._run_codex_cli_images("PROMPT", "m", 5.0, [JPEG, JPEG])) == "other"
-    assert seen["cmd"][-2:] == ["--", "-"] and seen["input"] == "PROMPT"
-    assert seen["existed"] == [True, True]
-    assert not any(p.exists() for p in seen["paths"])  # temp frames deleted
+def test_from_config_defaults_to_gemini_and_resolves_provider_model():
+    default = IllustratorClassifier.from_config({}, lambda t, m: b"", lambda a, b: "")
+    assert default.provider == "gemini"
+    cfg = {
+        "llm": {
+            "provider": "openai",
+            "providers": {"openai": {"model": "gpt-vision"}},
+        }
+    }
+    built = IllustratorClassifier.from_config(cfg, lambda t, m: b"", lambda a, b: "", "k")
+    assert built.provider == "openai" and built.model == "gpt-vision"
+    override = IllustratorClassifier.from_config(
+        {**cfg, "B2": {"model": "b2-override"}}, lambda t, m: b"", lambda a, b: "", "k"
+    )
+    assert override.provider == "openai" and override.model == "b2-override"
 
 
 # -------------------------------------------------------------- events
@@ -308,15 +296,26 @@ def test_passage_for_overlap():
 
 
 @pytest.mark.slow
-def test_real_codex_on_local_clip():
-    """Real local check. Needs COACH_B2_VIDEO (a video path) and a signed-in codex CLI."""
+def test_live_b2_on_local_clip():
+    """Optional live check. Needs COACH_B2_VIDEO and COACH_LIVE_GEMINI_KEY or COACH_LIVE_OPENAI_KEY."""
     video = os.environ.get("COACH_B2_VIDEO")
     if not video:
         pytest.skip("COACH_B2_VIDEO not set")
+    provider, env_var = (
+        ("gemini", "COACH_LIVE_GEMINI_KEY")
+        if os.environ.get("COACH_LIVE_GEMINI_KEY")
+        else ("openai", "COACH_LIVE_OPENAI_KEY")
+    )
+    if not os.environ.get(env_var):
+        pytest.skip("COACH_LIVE_GEMINI_KEY and COACH_LIVE_OPENAI_KEY not set")
+    from coach.config import load_config
+
+    cfg, _ = load_config()
+    model = os.environ.get("COACH_B2_MODEL") or cfg["llm"]["providers"][provider]["model"]
     src = ill.VideoFrameSource(video)
     try:
         c = IllustratorClassifier(
-            "codex_cli", os.environ.get("COACH_B2_MODEL", ""), src, lambda a, b: "", consent=True
+            provider, model, src, lambda a, b: "", os.environ[env_var], consent=True
         )
         out = c.classify((ClipRef(10.0, 20.0), ClipRef(30.0, 40.0)))
     finally:

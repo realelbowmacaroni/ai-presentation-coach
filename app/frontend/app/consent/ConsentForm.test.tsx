@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ConsentForm from "./ConsentForm";
 import { FALLBACK_COPY, loadCopy } from "./copy";
+import { peekPendingUpload, setPendingUpload } from "../../lib/pendingUpload";
 
-const continueBtn = () => screen.getByRole("button", { name: "Continue" });
+const continueBtn = () => screen.getByRole("button", { name: /^Continue to upload/ });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -88,6 +89,27 @@ describe("ConsentForm", () => {
     fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
     fireEvent.click(continueBtn());
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not be saved/);
+  });
+});
+
+describe("ConsentForm cancel (#316)", () => {
+  it("drops a recording dropped on Home when the user cancels", () => {
+    setPendingUpload(new File(["x"], "talk.mp4", { type: "video/mp4" }));
+    render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn()} />);
+    fireEvent.click(screen.getByRole("link", { name: "Cancel" }));
+    expect(peekPendingUpload()).toBeNull();
+  });
+
+  it("keeps the dropped recording when the user continues", async () => {
+    const file = new File(["x"], "talk.mp4", { type: "video/mp4" });
+    setPendingUpload(file);
+    const onDone = vi.fn();
+    render(<ConsentForm copy={FALLBACK_COPY} save={vi.fn().mockResolvedValue(undefined)} onDone={onDone} />);
+    fireEvent.click(screen.getByLabelText(FALLBACK_COPY.acknowledge));
+    fireEvent.click(continueBtn());
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(peekPendingUpload()).toBe(file);
+    setPendingUpload(null);
   });
 });
 

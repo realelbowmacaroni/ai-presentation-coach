@@ -6,9 +6,11 @@ import { useSearchParams } from "next/navigation";
 import Progress from "./Progress";
 import ReportView from "./ReportView";
 import { REPORT_GONE } from "./errors";
-import { getSessionStatus } from "../../lib/api";
+import { getSessionStatus, mediaUrl } from "../../lib/api";
 import type { SessionStatus } from "../../lib/api";
-import { loadReport } from "./payload";
+import { loadReport, parsePayload } from "./payload";
+import sampleReport from "../../components/profile/fixtures/real1-report.json";
+import styles from "./report.module.css";
 import type { ReportPayload } from "./payload";
 
 const POLL_MS = 3000;
@@ -93,16 +95,35 @@ function ReportLoader() {
     <ReportView
       report={state.report}
       caveats={state.report.caveats}
-      mediaUrl={`/api/session/${encodeURIComponent(id)}/media`}
+      mediaUrl={mediaUrl(id)}
     />
   );
+}
+
+/** The bundled sample profile from Home's "New here?" card. No upload, no server call. */
+function SampleReport() {
+  const report = parsePayload(sampleReport);
+  return (
+    <>
+      <p className={styles.sampleBanner} role="note">
+        Sample profile · not a real result. This is a bundled example of a 3:40 class talk without
+        slides. <Link href="/consent/">Upload your own talk</Link>
+      </p>
+      <ReportView report={report} caveats={report.caveats} />
+    </>
+  );
+}
+
+function ReportOrSample() {
+  const sample = useSearchParams().get("sample") === "1";
+  return sample ? <SampleReport /> : <ReportLoader />;
 }
 
 export default function ReportPage() {
   return (
     <main className="wide">
       <Suspense fallback={<p className="muted">Loading report...</p>}>
-        <ReportLoader />
+        <ReportOrSample />
       </Suspense>
     </main>
   );

@@ -7,7 +7,10 @@ const loadReport = vi.fn();
 vi.mock("next/navigation", () => ({
   useSearchParams: () => ({ get: () => "s1" }),
 }));
-vi.mock("../../lib/api", () => ({ getSessionStatus: (...a: unknown[]) => getSessionStatus(...a) }));
+vi.mock("../../lib/api", async (orig) => ({
+  ...(await orig<typeof import("../../lib/api")>()),
+  getSessionStatus: (...a: unknown[]) => getSessionStatus(...a),
+}));
 vi.mock("./payload", () => ({ loadReport: (...a: unknown[]) => loadReport(...a) }));
 const reportViewProps = vi.fn();
 vi.mock("./ReportView", () => ({

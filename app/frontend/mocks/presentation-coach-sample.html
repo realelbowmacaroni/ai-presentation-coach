@@ -1,0 +1,1253 @@
+<title>Presentation Coach Sample</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<script src="https://cdn.jsdelivr.net/npm/@animateicons/vanilla@0.2.0/dist/cdn/lucide.js" defer></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Nunito:wght@800;900&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Standalone sample of frontend mock Option D. Layout: a slim sticky control bar over a framed app preview. */
+:root {
+  color-scheme: light dark;
+  --bg: #f3f2ee; --surface: #ffffff; --sunk: #f7f6f3;
+  --fg: #1f2124; --muted: #5f6368; --line: #d9d7d0; --line-strong: #b9b6ad;
+  --accent: #2b5c8a; --accent-fg: #ffffff; --accent-soft: #e3edf7;
+  --warm: #8a6d2b; --warm-soft: #f6efe0;
+  --chrome: #22252a; --chrome-fg: #eeede9; --chrome-muted: #a7aab0;
+  --focus: #2b5c8a; --radius: 6px;
+  --brand-blue: #4a6bd0; --brand-tile: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121417; --surface: #1d2024; --sunk: #181a1e;
+    --fg: #e8e8e6; --muted: #a0a4a8; --line: #33383e; --line-strong: #4a5058;
+    --accent: #7fb0e0; --accent-fg: #101214; --accent-soft: #1f3347;
+    --warm: #e0c27a; --warm-soft: #3a3220;
+    --chrome: #0c0d0f; --focus: #7fb0e0;
+    --brand-blue: #93abf5; --brand-tile: #f4f2ee;
+  }
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121417; --surface: #1d2024; --sunk: #181a1e;
+  --fg: #e8e8e6; --muted: #a0a4a8; --line: #33383e; --line-strong: #4a5058;
+  --accent: #7fb0e0; --accent-fg: #101214; --accent-soft: #1f3347;
+  --warm: #e0c27a; --warm-soft: #3a3220;
+  --chrome: #0c0d0f; --focus: #7fb0e0;
+  --brand-blue: #93abf5; --brand-tile: #f4f2ee;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); background: var(--bg); color: var(--fg); font: 15px/1.5 "Source Sans 3", system-ui, sans-serif; }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+a { color: var(--accent); }
+
+/* ---------- Shared pieces ---------- */
+.badge { display: inline-block; font: 600 11px/1 "IBM Plex Mono", ui-monospace, monospace; padding: 4px 6px; border-radius: 4px; border: 1px solid var(--line-strong); color: var(--muted); text-decoration: none; cursor: help; }
+.badge.measured { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.badge.experimental { background: var(--warm-soft); color: var(--warm); border: 1px dashed var(--warm); }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; text-decoration: none; color: var(--fg); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+.btn:hover { border-color: var(--fg); }
+.btn.primary:hover { filter: brightness(1.08); }
+.muted { color: var(--muted); }
+.ai-tag { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--warm); border: 1px dashed var(--warm); border-radius: 999px; padding: 2px 10px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Timeline */
+.tl { display: grid; grid-template-columns: 74px 1fr; row-gap: 6px; align-items: center; }
+.tl-label { font-size: 12px; color: var(--muted); }
+.tl-lane { position: relative; height: 30px; background: var(--sunk); border-radius: 3px; }
+.tl.tall .tl-lane { height: 40px; }
+.ev { position: absolute; bottom: 0; padding: 0; border: 0; cursor: pointer; }
+.ev.bar { background: var(--accent); opacity: .32; border-radius: 2px 2px 0 0; }
+.ev.bar.exp { background: var(--warm); opacity: .55; }
+.ev.span { top: 0; background: var(--accent-soft); border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); }
+.ev.tick { top: 0; width: 3px !important; margin-left: -1px; background: repeating-linear-gradient(to bottom, var(--warm) 0 4px, transparent 4px 7px); }
+.ev:hover, .ev:focus-visible { opacity: 1; outline-offset: 0; }
+.ev.obs { top: 4px; bottom: auto; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--fg); font: 600 11px/1 "IBM Plex Mono", monospace; color: var(--fg); }
+.ev.obs[aria-pressed="true"] { background: var(--fg); color: var(--surface); }
+.tl-lane.two-rows, .tl.tall .tl-lane.two-rows { height: auto; min-height: 56px; }
+.ph { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--fg); display: none; pointer-events: none; }
+.tl-ruler { grid-column: 2; position: relative; height: 16px; font: 11px "IBM Plex Mono", monospace; color: var(--muted); }
+.tl-ruler span { position: absolute; transform: translateX(-50%); }
+.tl-ruler span:first-child { transform: none; }
+.sel-line { font-size: 13px; color: var(--muted); margin: 10px 0 0; min-height: 20px; }
+.sel-line strong { color: var(--fg); }
+.spark { display: block; width: 100%; height: 34px; }
+
+/* ================= Option D: Inspired ================= */
+.opt-d { font-family: "IBM Plex Sans", system-ui, sans-serif; background: var(--surface); }
+.d-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 32px; border-bottom: 1px solid var(--line); }
+.d-top b { font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.d-top b i { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(135deg, var(--accent) 55%, var(--warm) 55%); }
+.d-top nav { display: flex; align-items: center; gap: 18px; font-size: 14px; }
+.d-top nav a { color: var(--muted); text-decoration: none; cursor: pointer; }
+.d-top nav a[aria-current] { color: var(--fg); font-weight: 600; }
+.d-top nav .btn { border-radius: 999px; padding: 7px 16px; color: var(--accent-fg); }
+.d-wrap { max-width: 1140px; margin: 0 auto; padding: 40px 32px 64px; }
+.d-eyebrow { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; margin: 0 0 14px; }
+.d-hero { display: grid; grid-template-columns: 1fr 1.05fr; gap: 48px; align-items: center; }
+.opt-d h1 { font-size: 44px; line-height: 1.08; margin: 0 0 16px; letter-spacing: -.02em; font-weight: 600; }
+.d-hero p.lede { font-size: 18px; color: var(--muted); margin: 0 0 26px; max-width: 48ch; }
+.d-cta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.d-cta .btn { border-radius: 999px; padding: 13px 24px; font-size: 16px; }
+.d-reassure { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+.d-sample { border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: var(--sunk); box-shadow: 0 18px 40px -24px rgba(0,0,0,.35); }
+.d-sample-tag { font-size: 12px; color: var(--muted); margin: 0 0 12px; display: flex; justify-content: space-between; gap: 8px; }
+.d-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 64px; padding-top: 28px; border-top: 1px solid var(--line); }
+.d-three h3 { margin: 10px 0 6px; font-size: 17px; }
+.d-three p { margin: 0; color: var(--muted); font-size: 14px; }
+.d-ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font: 600 13px "IBM Plex Mono", monospace; }
+.d-ico.warm { background: var(--warm-soft); color: var(--warm); }
+/* scorecard tiles */
+.d-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.d-tile { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.d-tile:hover { border-color: var(--line-strong); }
+.d-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.d-tile .k { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+.d-tile .v { font-size: 24px; font-weight: 600; font-family: "IBM Plex Mono", monospace; letter-spacing: -.02em; }
+.d-tile .rd { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.d-tile .badge { font-size: 10px; padding: 3px 5px; }
+.d-sample .d-tiles { grid-template-columns: 1fr 1fr; }
+.d-sample .d-tile .v { font-size: 20px; }
+/* upload */
+.d-up { max-width: 820px; margin: 0 auto; padding: 36px 32px 64px; }
+.d-up h1 { font-size: 32px; }
+.d-step { margin-top: 28px; }
+.d-step h2 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+.d-step h2 small { font-weight: 400; color: var(--muted); }
+.d-file { display: flex; align-items: center; gap: 14px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 14px 16px; }
+.d-file div { flex: 1; }
+.d-file small { display: block; color: var(--muted); }
+.d-pdf { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border: 1.5px dashed var(--line-strong); border-radius: 12px; padding: 14px 16px; }
+.d-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.d-pick button { text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 14px; cursor: pointer; }
+.d-pick button b { display: block; font-size: 15px; }
+.d-pick button span { font-size: 12.5px; color: var(--muted); }
+.d-pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.d-pick.small { grid-template-columns: repeat(3, 1fr); }
+.d-includes { margin-top: 28px; border-radius: 12px; background: var(--sunk); padding: 16px 18px; display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; }
+.d-includes ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+.d-includes .btn { border-radius: 999px; padding: 12px 24px; font-size: 16px; }
+/* report */
+.d-rep-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.d-rep-head h1 { font-size: 30px; margin: 0 0 6px; }
+.d-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.d-chips span { font-size: 12.5px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--muted); }
+.d-chips span.strong { color: var(--fg); border-color: var(--fg); }
+.d-strip { border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; background: var(--sunk); }
+.d-strip .tl-lane { background: var(--surface); }
+.d-player { display: inline-flex; align-items: center; gap: 10px; background: var(--fg); color: var(--surface); border-radius: 999px; padding: 6px 8px 6px 14px; margin-bottom: 14px; font-size: 13px; }
+.d-player b { font-family: "IBM Plex Mono", monospace; font-weight: 500; }
+.d-player span { opacity: .75; }
+.d-player button { border: 0; border-radius: 999px; padding: 5px 12px; background: var(--surface); color: var(--fg); cursor: pointer; font-size: 12px; }
+.d-section-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 28px 0 10px; }
+.d-section-h h2 { font-size: 18px; margin: 0; }
+.d-split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-top: 16px; align-items: start; }
+.d-spot { border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; }
+.d-spot .k { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.d-spot .big { font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; margin: 6px 0 10px; }
+.d-spot .spark { height: 64px; margin: 6px 0 14px; }
+.d-spot p { margin: 0 0 10px; }
+.d-spot .cav { font-size: 14px; color: var(--muted); border-left: 3px solid var(--line-strong); padding-left: 12px; }
+.d-ai { border: 1.5px dashed var(--warm); background: var(--warm-soft); border-radius: 16px; padding: 18px 20px; }
+.d-ai h3 { margin: 0 0 4px; font-size: 16px; }
+.d-ai-item { border-top: 1px solid color-mix(in srgb, var(--warm) 30%, transparent); padding: 12px 0; }
+.d-ai-item:first-of-type { border-top: 0; }
+.d-ai-item p { margin: 4px 0 0; font-size: 14px; }
+.d-ai-item q { display: block; margin-top: 6px; font-style: italic; color: var(--muted); font-size: 14px; }
+.d-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+.d-foot > div { border-radius: 16px; padding: 18px 20px; background: var(--sunk); font-size: 14px; }
+.d-foot h3 { margin: 0 0 8px; font-size: 16px; }
+.d-foot ul { margin: 0; padding-left: 18px; color: var(--muted); }
+@container (max-width: 760px) {
+  .d-top { padding: 12px 16px; } .d-top nav { gap: 12px; } .d-top nav a[data-noop] { display: none; }
+  .d-wrap, .d-up { padding: 24px 16px 48px; }
+  .opt-d h1 { font-size: 30px; }
+  .d-hero, .d-three, .d-split, .d-foot, .d-includes { grid-template-columns: 1fr; }
+  .d-hero { gap: 28px; } .d-three { margin-top: 36px; gap: 18px; }
+  .d-tiles, .d-pick, .d-pick.small { grid-template-columns: 1fr 1fr; }
+  .d-strip { padding: 12px; }
+  .tl { grid-template-columns: 58px 1fr; }
+}
+/* Option D: animated icons (AnimateIcons, Lucide set) and the analysis progress state */
+animate-icons { display: inline-flex; flex: none; vertical-align: -3px; }
+.d-top nav a { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.d-link { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.d-ico animate-icons { vertical-align: 0; }
+.d-ico.sm { width: 28px; height: 28px; border-radius: 8px; }
+.d-pick button animate-icons { display: flex; color: var(--accent); margin-bottom: 8px; }
+.d-tile .kl { display: inline-flex; align-items: center; gap: 6px; }
+.d-tile .kl animate-icons { color: var(--accent); }
+.d-ai h3 animate-icons { color: var(--warm); }
+.d-progress { max-width: 640px; margin: 24px auto 40px; }
+.d-progress h1 { font-size: 30px; margin: 0 0 6px; }
+.d-bar { height: 8px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line); overflow: hidden; }
+.d-bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.d-pct { font: 13px "IBM Plex Mono", monospace; color: var(--muted); text-align: right; margin: 6px 0 14px; }
+.d-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.d-steps li { display: grid; grid-template-columns: 22px 28px 1fr; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; color: var(--muted); }
+.d-steps li.now { background: var(--accent-soft); color: var(--fg); font-weight: 500; }
+.d-steps li.done { color: var(--fg); }
+.d-steps li.done .st { color: var(--accent); }
+.st { display: inline-flex; }
+/* Option D: Speak Up Berny brand. The bear is cropped out of the supplied logo with CSS and sits
+   on a light tile in both themes (the artwork has a white ground). The wordmark is live text so it
+   stays readable in dark mode. */
+.d-logo { --s: 36px; display: inline-block; flex: none; width: var(--s); height: var(--s); border-radius: calc(var(--s) * .28);
+  background: var(--brand-tile) url("assets/berny-logo.webp") no-repeat;
+  background-size: calc(var(--s) * 3.657) auto; background-position: calc(var(--s) * -.5714) calc(var(--s) * -.6667);
+  box-shadow: 0 0 0 1px var(--line), 0 6px 16px -10px rgba(0, 0, 0, .45); }
+.d-brand { display: flex; align-items: center; gap: 10px; }
+.d-brand .wm { font: 900 19px/1 "Nunito", "IBM Plex Sans", system-ui, sans-serif; letter-spacing: -.01em; color: var(--fg); }
+.d-brand .wm em { font-style: normal; color: var(--brand-blue); }
+.d-start-head { display: flex; align-items: center; gap: 16px; }
+.d-start-head .d-logo { border-radius: 18px; }
+/* Option D: repo sync (consent, legend, plain badges, checklist, delete) */
+a.d-brand { color: inherit; text-decoration: none; border-radius: 10px; }
+.d-rep-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.d-legend { margin: 0 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.d-legend summary { cursor: pointer; padding: 12px 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; list-style: none; }
+.d-legend summary::-webkit-details-marker { display: none; }
+.d-legend summary::after { content: "+"; margin-left: auto; color: var(--muted); font-weight: 400; }
+.d-legend[open] summary::after { content: "−"; }
+.d-legend p, .d-legend ul { margin: 0 16px 12px; font-size: 14px; color: var(--muted); }
+.d-legend ul { padding-left: 18px; display: grid; gap: 6px; }
+.d-legend b { color: var(--fg); font-weight: 600; }
+.d-pbs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.d-pb { font-size: 12.5px; padding: 4px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid transparent; cursor: help; }
+.d-pb.st { background: var(--sunk); color: var(--muted); border-color: var(--line); }
+.d-pb.exp { background: var(--warm-soft); color: var(--warm); border: 1px dashed var(--warm); }
+.d-pb code { font: 600 11px "IBM Plex Mono", monospace; opacity: .8; }
+.d-example { font-size: 12.5px; color: var(--muted); margin: 8px 0 0 !important; font-style: italic; }
+.d-consent { display: grid; gap: 16px; margin-top: 18px; }
+.d-consent p { margin: 0; }
+.d-switch, .d-check { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.d-switch:has(input:checked), .d-check:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.d-switch input, .d-check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+.d-switch small, .d-check small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.d-cline { display: flex; gap: 10px; align-items: flex-start; color: var(--muted); }
+.d-cline animate-icons { color: var(--accent); margin-top: 2px; }
+.d-bans { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 14px; color: var(--muted); }
+.d-bans li { display: flex; gap: 8px; align-items: center; }
+.d-bans animate-icons { color: var(--accent); }
+.d-consent-go { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.d-consent-go .btn { border-radius: 999px; padding: 12px 22px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.d-keep { margin-top: 10px; }
+.d-proposed { font: 600 10px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: .06em; color: var(--warm); border: 1px dashed var(--warm); border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; cursor: help; }
+.d-goal { width: 100%; min-height: 76px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; }
+.d-hint { font-size: 13px; margin: 6px 0 12px; }
+.d-ck { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--sunk); }
+.d-ck-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.d-ck-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.d-ck-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
+.d-ck-yn { font: 600 10.5px "IBM Plex Mono", monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--surface); }
+.d-ck-list input { min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--fg); font: inherit; }
+.d-ck-x { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); cursor: pointer; }
+.d-ck-x:hover { color: var(--fg); border-color: var(--line-strong); }
+.d-ck-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.d-ck-state { font-size: 13px; color: var(--muted); }
+.d-ck-state.ok { color: var(--accent); font-weight: 600; }
+.d-ck-foot { font-size: 13px; margin: 8px 0 0; }
+.d-ck-msg { font-size: 13px; margin: 8px 0 0; color: var(--fg); min-height: 1em; }
+.d-ck-msg:empty { display: none; }
+.d-del { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.d-ghost { background: transparent; color: var(--muted); }
+.d-del-confirm { border: 1px solid var(--line-strong); border-radius: 12px; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: var(--sunk); }
+.d-del-confirm p { margin: 0; flex: 1 1 260px; }
+.d-del-confirm div { display: flex; gap: 8px; }
+.d-danger { background: var(--fg); color: var(--surface); border-color: var(--fg); }
+.d-deleted { max-width: 520px; margin: 48px auto; text-align: center; display: grid; gap: 12px; justify-items: center; }
+.d-deleted animate-icons { color: var(--accent); }
+.d-deleted h1 { font-size: 24px; margin: 0; }
+.d-deleted p { margin: 0; }
+@container (max-width: 480px) {
+  .d-bans { grid-template-columns: 1fr; }
+  .d-ck-yn { display: none; }
+  .d-ck-list li { grid-template-columns: 1fr auto; }
+}
+@container (min-width: 900px) { .d-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Option D: Berny peeks over "Choose a recording" when the drop zone is hovered or focused.
+   The clip box ends at the button's middle, so the lower head is hidden behind the button. */
+:root { --fur: #9b6a4f; --fur-light: #f2d2b4; --ink: #1d2442; --cap: #1f2a4f; --cap-band: #3a4f93; --tassel: #6b9be8; --tongue: #f08f95; }
+.d-peek { position: relative; display: flex; margin-top: 70px; }   /* flex: the wrapper hugs the button, so the paws sit on its edge */
+.d-drop .d-peek .btn { position: relative; z-index: 2; margin-top: 0; }
+.d-peek-clip { position: absolute; z-index: 1; left: 50%; bottom: 50%; width: 96px; height: 100px; margin-left: -48px; overflow: hidden; pointer-events: none; }
+.d-peek-head { position: absolute; left: 0; bottom: 0; width: 96px; height: 88px; transform: translateY(105%); }
+.d-peek-paws { position: absolute; z-index: 3; left: 50%; top: 0; width: 108px; height: 20px; margin-left: -54px; opacity: 0; transform: translateY(6px) scaleY(.2); pointer-events: none; }
+.d-drop:hover .d-peek-head, .d-drop:focus-visible .d-peek-head { transform: translateY(0); }
+.d-drop:hover .d-peek-paws, .d-drop:focus-visible .d-peek-paws { opacity: 1; transform: translateY(-9px); }
+.d-ear-l, .d-ear-r { transform-box: fill-box; transform-origin: 50% 90%; }
+.d-eyes { transform-box: fill-box; transform-origin: 50% 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .d-peek-head { transition: transform .32s cubic-bezier(.34, 1.56, .64, 1); }
+  .d-peek-paws { transition: transform .26s cubic-bezier(.34, 1.56, .64, 1) .08s, opacity .12s .08s; }
+  @keyframes d-wig-l { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(-14deg); } 70% { transform: rotate(6deg); } }
+  @keyframes d-wig-r { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(14deg); } 70% { transform: rotate(-6deg); } }
+  @keyframes d-blink { 0%, 90%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+  .d-drop:hover .d-ear-l, .d-drop:focus-visible .d-ear-l { animation: d-wig-l .5s ease-out .3s 1; }
+  .d-drop:hover .d-ear-r, .d-drop:focus-visible .d-ear-r { animation: d-wig-r .5s ease-out .3s 1; }
+  .d-drop:hover .d-eyes, .d-drop:focus-visible .d-eyes { animation: d-blink 1.4s ease-in-out .35s 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-peek-head { transform: translateY(0); opacity: 0; transition: opacity .2s; }
+  .d-peek-paws { transform: translateY(-9px); transition: opacity .2s; }
+  .d-drop:hover .d-peek-head, .d-drop:focus-visible .d-peek-head { opacity: 1; }
+}
+/* Option D: Home as a start screen */
+.d-start { padding-top: 32px; }
+.d-start-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.d-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; min-height: 380px; padding: 32px 24px; border: 2px dashed var(--line-strong); border-radius: 18px; background: var(--sunk); color: var(--fg); text-decoration: none; }
+.d-drop:hover, .d-drop:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.d-drop b { font-size: 22px; font-weight: 600; }
+.d-drop .btn { margin-top: 12px; border-radius: 999px; padding: 11px 22px; font-size: 15px; }
+.d-drop-ico { width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; background: var(--surface); color: var(--accent); border: 1px solid var(--line); margin-bottom: 6px; }
+.d-drop-foot { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.d-side { display: grid; gap: 16px; align-content: start; }
+.d-card { border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
+.d-card h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.d-card h2 animate-icons { color: var(--accent); }
+.d-card p { margin: 0 0 14px; font-size: 14px; }
+.d-card-sample { background: var(--sunk); border-color: transparent; }
+.d-facts { list-style: none; padding: 0; margin: 0 0 12px; font-size: 14px; }
+.d-facts li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.d-facts li span { color: var(--muted); }
+.d-facts li b { font-weight: 500; text-align: right; }
+.d-card .d-link { font-size: 14px; }
+.d-start-head { margin: 0 0 18px; }
+.d-start-head h1 { font-size: 32px; margin: 0 0 4px; }
+.d-start-head p { margin: 0; font-size: 16px; }
+.d-drop { position: relative; overflow: hidden; isolation: isolate; background:
+  radial-gradient(120% 80% at 50% 0%, var(--accent-soft), transparent 70%), var(--sunk); }
+.d-wave { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; width: 100%; z-index: -1; opacity: .3; -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent); }
+.d-drop { padding-bottom: 72px !important; }
+.d-wave rect { fill: var(--accent); transform-box: fill-box; transform-origin: center; }
+.d-drop-ico { box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--accent) 60%, transparent); }
+.d-how { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; padding: 0; margin: 18px 0 0; font-size: 13px; color: var(--muted); }
+.d-how li { display: inline-flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 9px; }
+.d-how li animate-icons { color: var(--accent); }
+.d-mini { display: block; text-decoration: none; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 12px; }
+.d-mini:hover { border-color: var(--accent); }
+.d-mini-tag { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.d-mini-stats { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.d-mini-stats b { font: 600 16px "IBM Plex Mono", monospace; color: var(--fg); }
+.d-mini-strip { display: grid; gap: 4px; }
+.d-mini-lane { position: relative; display: block; height: 16px; background: var(--sunk); border-radius: 3px; overflow: hidden; }
+.d-mini-lane i { position: absolute; bottom: 0; }
+.d-mini-lane .bar { background: var(--accent); opacity: .35; }
+.d-mini-lane .bar.exp { background: var(--warm); opacity: .6; }
+.d-mini-lane .span { top: 0; background: var(--accent-soft); border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); }
+@container (max-width: 760px) {
+  .d-start-grid { grid-template-columns: 1fr; }
+  .d-drop { min-height: 300px; }
+}
+/* Phone width: give content room and stop rows from colliding. */
+@container (max-width: 480px) {
+  .d-top { padding: 10px 14px; }
+  .d-brand .wm { display: none; }
+  .d-start-head .d-logo { --s: 52px !important; }
+  .d-top nav { gap: 4px; }
+  .d-top nav .lbl { display: none; }
+  .d-top nav a:not(.btn) { width: 40px; height: 40px; justify-content: center; border-radius: 10px; }
+  .d-top nav a[aria-current] { background: var(--accent-soft); color: var(--accent); }
+  .d-top nav .btn { padding: 8px 14px; }
+  .d-wrap, .d-up { padding: 22px 16px 40px; }
+  .d-start-head h1, .d-up h1, .d-rep-head h1, .d-progress h1 { font-size: 26px; }
+  .d-drop { padding: 28px 16px; min-height: 0; }
+  .d-drop b { font-size: 19px; }
+  .d-how { gap: 6px; }
+  .d-how li { padding: 4px 10px 4px 8px; font-size: 12px; }
+  .d-step { margin-top: 22px; }
+  .d-pick { gap: 8px; }
+  .d-pick button { padding: 12px; }
+  .d-pick button span { display: none; }
+  .d-includes { padding: 16px; }
+  .d-includes > div:last-child { text-align: left !important; }
+  .d-includes .btn { width: 100%; justify-content: center; }
+  .d-rep-head { margin-bottom: 14px; }
+  .d-strip { padding: 12px 10px; border-radius: 12px; }
+  .d-player { margin-bottom: 10px; }
+  .tl { grid-template-columns: 1fr; row-gap: 2px; }
+  .tl-label { font-size: 11px; margin-top: 6px; }
+  .tl-ruler { grid-column: 1; }
+  .tl.tall .tl-lane, .tl-lane { height: 28px; }
+  .ev.obs { width: 18px; height: 18px; margin-left: -9px; font-size: 10px; top: 5px; }
+  .d-tiles { gap: 8px; }
+  .d-tile { padding: 12px; }
+  .d-tile .k { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .d-tile .v { font-size: 22px; }
+  .d-spot, .d-ai, .d-foot > div { padding: 16px; border-radius: 12px; }
+  .d-spot .big { font-size: 22px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes d-breathe { from { transform: scaleY(.45); } to { transform: scaleY(1); } }
+  @keyframes d-float { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+  .d-wave rect { animation: d-breathe 1.6s ease-in-out infinite alternate; animation-delay: var(--d); }
+  .d-drop-ico { animation: d-float 2.4s ease-in-out infinite alternate; }
+  .d-drop { transition: border-color .2s, background-color .2s; }
+  .d-drop:hover .d-wave { opacity: .55; }
+  .d-wave { transition: opacity .3s; }
+  .d-mini { transition: border-color .2s, transform .2s; }
+  .d-mini:hover { transform: translateY(-2px); }
+  .d-start-head, .d-drop, .d-side > * { animation: d-rise .45s ease-out both; }
+  .d-drop { animation-delay: .06s; }
+  .d-side > :nth-child(1) { animation-delay: .14s; }
+  .d-side > :nth-child(2) { animation-delay: .2s; }
+}
+.spin { display: inline-flex; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes d-spin { to { transform: rotate(360deg); } }
+  @keyframes d-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes d-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .spin { animation: d-spin 1s linear infinite; }
+  .d-bar i { transition: width .6s ease; }
+  .d-steps li { transition: background-color .3s, color .3s; }
+  .d-progress { animation: d-rise .35s ease-out both; }
+  .reveal .tl-lane { animation: d-wipe .9s cubic-bezier(.2, .7, .2, 1) both; }
+  .reveal .d-tile { animation: d-rise .45s ease-out both; animation-delay: calc(.3s + var(--n) * 60ms); }
+  .reveal .d-split, .reveal .d-foot { animation: d-rise .5s ease-out .5s both; }
+  .d-spot.swap > * { animation: d-rise .28s ease-out both; }
+  .d-tile { transition: transform .15s, border-color .15s, box-shadow .15s; }
+  .d-tile:hover { transform: translateY(-2px); }
+  .d-pick button { transition: border-color .15s, background-color .15s; }
+  .ph { transition: left .25s ease; }
+}
+
+/* ================= Option D polish (2026-11-30) =================
+   Palette taken from the Speak Up Berny logo: ink navy for text, logo blue as the accent, Berny's fur
+   brown for "Experimental". Rounded Nunito headings echo the wordmark. Fewer same-looking boxes on the
+   report: tiles sit on a tinted ground, the spotlight is the one raised card, notes keep their dashed
+   AI frame, and the footer is plain columns. Scoped to .opt-d so options A-C are unchanged. */
+.opt-d {
+  --surface: #ffffff; --sunk: #f5f6fb; --line: #e3e4ee; --line-strong: #c8cad9;
+  --fg: #1b1f30; --muted: #5a6075; --accent: #4560c9; --accent-fg: #ffffff; --accent-soft: #eaeefc;
+  --warm: #8a5a43; --warm-soft: #f7ede6; --focus: #4560c9; --brand-blue: #4560c9;
+  --shadow-sm: 0 1px 2px rgba(27, 31, 48, .06), 0 2px 6px rgba(27, 31, 48, .05);
+  --shadow-md: 0 2px 4px rgba(27, 31, 48, .05), 0 12px 28px -12px rgba(27, 31, 48, .22);
+  --r-sm: 10px; --r-md: 14px; --r-lg: 20px;
+  color: var(--fg); background: var(--surface);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .opt-d {
+    --surface: #161925; --sunk: #11131c; --line: #272b3b; --line-strong: #3a4056;
+    --fg: #eceef6; --muted: #a2a7bb; --accent: #93abf5; --accent-fg: #0e1120; --accent-soft: #1e2748;
+    --warm: #e2b597; --warm-soft: #31241d; --focus: #93abf5; --brand-blue: #93abf5;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3); --shadow-md: 0 14px 32px -14px rgba(0, 0, 0, .7);
+  }
+}
+:root[data-theme="dark"] .opt-d {
+  --surface: #161925; --sunk: #11131c; --line: #272b3b; --line-strong: #3a4056;
+  --fg: #eceef6; --muted: #a2a7bb; --accent: #93abf5; --accent-fg: #0e1120; --accent-soft: #1e2748;
+  --warm: #e2b597; --warm-soft: #31241d; --focus: #93abf5; --brand-blue: #93abf5;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3); --shadow-md: 0 14px 32px -14px rgba(0, 0, 0, .7);
+}
+/* Type: rounded headings like the wordmark, Plex for reading, tabular numbers */
+.opt-d h1, .opt-d h2, .opt-d h3 { font-family: "Nunito", "IBM Plex Sans", system-ui, sans-serif; font-weight: 800; letter-spacing: -.01em; text-wrap: balance; }
+.opt-d h1 { font-weight: 900; }
+.opt-d .d-start-head h1 { font-size: 34px; line-height: 1.1; }
+.opt-d .d-rep-head h1, .opt-d .d-up h1, .opt-d .d-progress h1 { font-size: 32px; line-height: 1.12; }
+.opt-d .d-section-h h2 { font-size: 20px; }
+.opt-d .d-tile .v, .opt-d .d-mini-stats b, .opt-d .d-pct, .opt-d [data-clock] { font-variant-numeric: tabular-nums; }
+.opt-d .muted, .opt-d .d-reassure { color: var(--muted); }
+/* Buttons: one shape, clear press and focus states */
+.opt-d .btn { border-radius: 999px; font-weight: 600; padding: 10px 18px; border-color: var(--line-strong); background: var(--surface); color: var(--fg); box-shadow: var(--shadow-sm); }
+.opt-d .btn:hover { border-color: var(--accent); color: var(--accent); }
+.opt-d .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+.opt-d .btn.primary:hover { color: var(--accent-fg); filter: brightness(1.06); }
+.opt-d .btn:active { transform: translateY(1px); }
+.opt-d .btn:focus-visible, .opt-d a:focus-visible, .opt-d input:focus-visible, .opt-d textarea:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.opt-d .d-eyebrow { background: var(--accent-soft); color: var(--accent); letter-spacing: .1em; }
+/* Top bar */
+.opt-d .d-top { padding: 12px 28px; background: color-mix(in srgb, var(--surface) 88%, var(--sunk)); border-bottom-color: var(--line); }
+.opt-d .d-top nav a:not(.btn) { padding: 7px 10px; border-radius: 999px; }
+.opt-d .d-top nav a:not(.btn):hover { background: var(--sunk); color: var(--fg); }
+.opt-d .d-top nav a[aria-current]:not(.btn) { background: var(--accent-soft); color: var(--accent); }
+/* Home */
+.opt-d .d-drop { border-color: color-mix(in srgb, var(--accent) 35%, var(--line-strong)); border-radius: var(--r-lg); background:
+  radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--accent-soft) 90%, transparent), transparent 70%), var(--sunk); }
+.opt-d .d-drop:hover, .opt-d .d-drop:focus-visible { border-color: var(--accent); }
+.opt-d .d-card { border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-sm); border-color: var(--line); }
+.opt-d .d-card-sample { background: var(--sunk); box-shadow: none; }
+.opt-d .d-mini { border-radius: var(--r-md); box-shadow: var(--shadow-sm); }
+/* Report: one raised card (spotlight); tiles on a tinted ground; footer as plain columns */
+.opt-d .d-chips span { border-color: var(--line); background: var(--surface); }
+.opt-d .d-chips span.strong { background: var(--fg); color: var(--surface); border-color: var(--fg); }
+.opt-d .d-legend { border-radius: var(--r-md); background: var(--sunk); border-color: transparent; }
+.opt-d .d-strip { background: var(--surface); border-color: var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
+.opt-d .d-strip .tl-lane { background: var(--sunk); border-radius: 6px; }
+.opt-d .ev.bar { background: var(--accent); }
+.opt-d .ev.bar.exp { background: var(--warm); }
+.opt-d .ev.span { background: var(--accent-soft); border-color: var(--accent); }
+.opt-d .ev.tick { background: repeating-linear-gradient(to bottom, var(--warm) 0 4px, transparent 4px 7px); }
+.opt-d .ph { background: var(--fg); box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 70%, transparent); }
+.opt-d .d-player { background: var(--fg); color: var(--surface); }
+.opt-d .d-tiles { gap: 10px; }
+.opt-d .d-tile { background: var(--sunk); border: 1px solid transparent; border-radius: var(--r-md); padding: 14px 14px 12px; }
+.opt-d .d-tile:hover { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-sm); }
+.opt-d .d-tile[aria-pressed="true"] { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-md); }
+.opt-d .d-tile .k { color: var(--muted); }
+.opt-d .d-tile .kl animate-icons { color: var(--accent); }
+.opt-d .d-tile .v { font-size: 26px; letter-spacing: -.03em; }
+.opt-d .d-spot { background: var(--surface); border-color: var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-md); padding: 22px 24px; }
+.opt-d .d-spot .big { font-family: "Nunito", "IBM Plex Sans", sans-serif; font-weight: 800; font-size: 28px; }
+.opt-d .d-spot .cav { border-left-color: var(--accent); background: var(--sunk); padding: 10px 12px; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.opt-d .d-ai { border-radius: var(--r-lg); background: var(--warm-soft); border-color: color-mix(in srgb, var(--warm) 70%, transparent); }
+.opt-d .d-ai h3 animate-icons { color: var(--warm); }
+.opt-d .ai-tag { color: var(--warm); border-color: var(--warm); background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.opt-d .d-foot { gap: 28px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.opt-d .d-foot > div { background: none; padding: 0; border-radius: 0; }
+.opt-d .d-del { border-top-color: var(--line); }
+.opt-d .badge { border-radius: 6px; }
+.opt-d .badge.measured { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.opt-d .badge.experimental { background: var(--warm-soft); color: var(--warm); border-color: var(--warm); }
+/* Upload and consent: numbered steps, calmer fields */
+.opt-d .d-up { counter-reset: dstep; }
+.opt-d .d-up .d-step > h2 { font-size: 17px; align-items: center; }
+.opt-d .d-up .d-step > h2::before { counter-increment: dstep; content: counter(dstep); display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font: 700 12px "IBM Plex Mono", monospace; flex: none; }
+.opt-d .d-file { border-radius: var(--r-md); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.opt-d .d-pick button { border-radius: var(--r-md); border-color: var(--line); background: var(--surface); box-shadow: var(--shadow-sm); }
+.opt-d .d-pick button:hover { border-color: var(--line-strong); }
+.opt-d .d-pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.opt-d .d-pdf, .opt-d .d-ck { border-radius: var(--r-md); }
+.opt-d .d-goal, .opt-d .d-ck-list input { border-color: var(--line-strong); border-radius: var(--r-sm); }
+.opt-d .d-goal:focus, .opt-d .d-ck-list input:focus { border-color: var(--accent); }
+.opt-d .d-includes { border-radius: var(--r-lg); background: var(--sunk); border: 1px solid var(--line); }
+.opt-d .d-switch, .opt-d .d-check { border-radius: var(--r-md); background: var(--surface); }
+.opt-d .d-progress .d-bar { height: 10px; background: var(--sunk); }
+.opt-d .d-progress .d-bar i { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #ffffff)); }
+.opt-d .d-steps li.now { background: var(--accent-soft); }
+@container (max-width: 480px) {
+  .opt-d .d-start-head h1 { font-size: 26px; }
+  .opt-d .d-rep-head h1, .opt-d .d-up h1, .opt-d .d-progress h1 { font-size: 26px; }
+  .opt-d .d-top { padding: 10px 14px; }
+  .opt-d .d-strip { padding: 12px 10px; border-radius: var(--r-md); }
+  .opt-d .d-spot { padding: 16px; }
+  .opt-d .d-tile .v { font-size: 22px; }
+  .opt-d .d-foot { gap: 18px; }
+}
+
+/* ================= Option D: Berny on the start screen ================= */
+.opt-d .d-start-head { display: block; margin-bottom: 22px; }
+.b-hero { display: flex; align-items: flex-end; gap: 14px; }
+.b-btn { flex: none; width: 136px; padding: 0; border: 0; cursor: pointer; border-radius: 50%;
+  background: radial-gradient(circle at 50% 58%, var(--accent-soft) 0 58%, color-mix(in srgb, var(--accent-soft) 40%, transparent) 64%, transparent 70%); }
+.b-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 4px; }
+.b-fig { display: block; width: 100%; height: auto; overflow: visible; }
+.b-bubble { position: relative; flex: 1 1 auto; min-width: 0; max-width: 660px; margin-bottom: 22px; padding: 16px 20px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-md); }
+.b-bubble::before { content: ""; position: absolute; left: -9px; bottom: 30px; width: 16px; height: 16px; background: var(--surface);
+  border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
+.b-bubble h1 { margin: 0 0 4px; }
+.b-sub { margin: 0; color: var(--muted); font-size: 16px; }
+.b-note { display: flex; gap: 8px; align-items: baseline; margin: 12px 0 0; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 14px; color: var(--fg); min-height: 2.6em; }
+.b-note::before { content: "Berny's note"; flex: none; font: 600 10.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 3px 8px; }
+.b-hero.drag .b-bubble { border-color: var(--accent); }
+.b-hero.drag .b-note { color: var(--accent); font-weight: 600; }
+.b-hero.drag .b-bubble::before { border-color: var(--accent); }
+.opt-d .d-drop.dragging { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.b-ear-l, .b-ear-r, .b-eyes, .b-paw-l, .b-sound path { transform-box: fill-box; }
+.b-ear-l, .b-ear-r { transform-origin: 50% 90%; }
+.b-eyes { transform-origin: 50% 50%; }
+.b-paw-l { transform-origin: 50% 100%; }
+.b-sound path { opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes b-bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+  @keyframes b-blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.1); } }
+  @keyframes b-wave { 0% { transform: none; } 22% { transform: translate(-4px, -30px) rotate(-16deg); } 38% { transform: translate(-4px, -30px) rotate(14deg); }
+    54% { transform: translate(-4px, -30px) rotate(-16deg); } 70% { transform: translate(-4px, -30px) rotate(10deg); } 100% { transform: none; } }
+  @keyframes b-ear-l { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(-14deg); } 70% { transform: rotate(6deg); } }
+  @keyframes b-ear-r { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(14deg); } 70% { transform: rotate(-6deg); } }
+  @keyframes b-sound { 0%, 100% { opacity: .35; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.1); } }
+  .b-bob { animation: b-bob 3.2s ease-in-out infinite alternate; }
+  .b-eyes { animation: b-blink 5.5s ease-in-out 1.6s infinite; }
+  .b-paw-l { animation: b-wave 1.5s ease-in-out .35s 1; }
+  .b-sound path { animation: b-sound .5s ease-in-out .5s 2; }
+  .b-sound path:nth-child(2) { animation-delay: .6s; } .b-sound path:nth-child(3) { animation-delay: .7s; }
+  .b-btn:hover .b-ear-l, .b-hero.ear .b-ear-l { animation: b-ear-l .5s ease-out 1; }
+  .b-btn:hover .b-ear-r, .b-hero.ear .b-ear-r { animation: b-ear-r .5s ease-out 1; }
+  .b-btn:hover .b-sound path { animation: b-sound .5s ease-in-out 2; }
+  .b-look { transition: transform .15s ease-out; }
+  .b-note { transition: opacity .18s, transform .18s; }
+  .b-note.out { opacity: 0; transform: translateY(4px); }
+  .b-hero.drag .b-fig { transform: translateY(4px) rotate(2deg); }
+  .b-fig { transition: transform .2s ease-out; }
+  .b-bubble { animation: d-rise .45s ease-out .1s both; }
+}
+@container (max-width: 560px) {
+  .b-hero { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .b-btn { width: 104px; margin-left: 6px; }
+  .b-bubble { margin-bottom: 0; padding: 14px 16px 12px; width: 100%; }
+  .b-bubble::before { left: 42px; top: -9px; bottom: auto; border-left: 1px solid var(--line); border-top: 1px solid var(--line); border-bottom: 0; }
+  .b-hero.drag .b-bubble::before { border-color: var(--accent); }
+  .b-note { flex-direction: column; gap: 6px; }
+}
+/* Berny's faces: neutral by default, happy only for the hello, a click, and a file dragged over.
+   Never tied to measurements or results. */
+.d-face-h, .b-face-h { opacity: 0; }
+.b-hero.drag .b-face-h { opacity: 1; }
+.b-hero.drag .b-face-n { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes b-happy { 0%, 100% { opacity: 0; } 12%, 85% { opacity: 1; } }
+  @keyframes b-neutral { 0%, 100% { opacity: 1; } 12%, 85% { opacity: 0; } }
+  .b-face-h { animation: b-happy 1.9s ease .35s 1; }
+  .b-face-n { animation: b-neutral 1.9s ease .35s 1; }
+  .b-hero.ear .b-face-h { animation: b-happy 1.3s ease 1; }
+  .b-hero.ear .b-face-n { animation: b-neutral 1.3s ease 1; }
+  .b-hero.drag .b-face-h, .b-hero.drag .b-face-n { animation: none; }
+}
+/* Easter egg: click Berny's nose. It turns clown red and squishes, and Berny smiles. No sound. */
+.b-nose, .d-nose { transform-box: fill-box; transform-origin: 50% 50%; }
+.b-nose-hit { cursor: pointer; }
+.b-hero.honk .b-nose { fill: #e5484d; }
+.b-hero.honk .b-face-h { opacity: 1; animation: none; }
+.b-hero.honk .b-face-n { opacity: 0; animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes b-squish { 0% { transform: scale(1); } 25% { transform: scale(1.45, .7); } 55% { transform: scale(.9, 1.15); } 100% { transform: scale(1); } }
+  @keyframes b-jolt { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(2px) scaleY(.97); } }
+  .b-nose { transition: fill .15s; }
+  .b-hero.honk .b-nose { animation: b-squish .35s ease-out 1; }
+  .b-hero.honk .b-fig { animation: b-jolt .3s ease-out 1; }
+}
+
+/* Sample page chrome */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--chrome); }
+.mock-bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--chrome); color: var(--chrome-fg); margin: 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-right, 0px))); padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); }
+.mock-bar-row { max-width: 1280px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.mock-bar b { font-size: 14px; letter-spacing: .01em; }
+.mock-bar b span { font-weight: 400; color: var(--chrome-muted); }
+.controls { display: flex; gap: 14px; flex-wrap: wrap; }
+.seg { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--chrome-muted); }
+.seg-btns { display: inline-flex; border: 1px solid #4a4f57; border-radius: 6px; overflow: hidden; }
+.seg-btns button { background: transparent; border: 0; padding: 5px 11px; font-size: 13px; color: var(--chrome-fg); cursor: pointer; }
+.seg-btns button + button { border-left: 1px solid #4a4f57; }
+.seg-btns button[aria-pressed="true"] { background: var(--chrome-fg); color: var(--chrome); }
+.intro { max-width: 1280px; margin: 20px auto 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px 32px; }
+.intro h1 { margin: 0; font: 600 22px/1.25 "IBM Plex Sans", system-ui, sans-serif; text-wrap: balance; }
+.intro p { margin: 0 0 6px; color: var(--muted); max-width: 70ch; }
+.intro ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+.stage { padding-block: 18px 48px; display: flex; justify-content: center; }
+.frame { width: 100%; max-width: 1280px; min-height: 640px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; container-type: inline-size; }
+.frame.phone { max-width: 390px; }
+.a-time { font: 13px "IBM Plex Mono", monospace; background: none; border: 0; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0; }
+.d-export { font-size: 13px; color: var(--muted); align-self: center; }
+@media (max-width: 760px) { .intro { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .mock-bar b span { display: none; } .mock-bar-row { gap: 6px 10px; } .controls { gap: 8px; } .seg { font-size: 0; gap: 0; } .seg-btns button { padding: 5px 9px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+<div class="mock-bar"><div class="mock-bar-row">
+  <b>Speak Up Berny <span>· frontend mock, option D</span></b>
+  <div class="controls">
+    <div class="seg">Screen <div class="seg-btns" data-group="screen"><button data-v="home">Home</button><button data-v="consent">Consent</button><button data-v="upload">Upload</button><button data-v="report">Report</button></div></div>
+    <div class="seg">Width <div class="seg-btns" data-group="width"><button data-v="desktop">Desktop</button><button data-v="phone">Phone</button></div></div>
+  </div></div></div>
+<div class="intro">
+  <h1>A calm, descriptive practice profile, with no overall score</h1>
+  <div><p>Mock for group review. It uses a real sample talk (a 3:40 voice-only class talk) and borrows rule-safe ideas from three speaking-coach products.</p>
+  <ul><li><b>SpeakUp Coach:</b> a sample profile for first-time users, a plain reading under each number, AI notes in their own panel</li>
+  <li><b>Orai:</b> stat tiles, a bar strip across the talk</li>
+  <li><b>Yoodli:</b> picker cards for Setting, a pill player, one metric in the spotlight</li>
+  <li><b>Left out on purpose:</b> scores, good/bad colours, stars, streaks, "try this" instructions</li></ul>
+  <p style="margin-top:8px;font-size:13px">Try it: <b>Upload a talk</b> opens consent first; tick the box to continue. On Upload, press <b>Suggest checklist</b>, approve it, then <b>Analyse talk</b>. In the report, open <b>How to read this profile</b>, click a tile or the timeline, and try <b>Delete this session</b>. Turn on Metrics only on the consent screen to see what changes. Loudness, Pitch, Facing and Illustrators use example values. Play, Settings and Show all notes do nothing here. Easter egg: click Berny’s nose.</p></div>
+</div>
+<div class="stage"><div class="frame" id="frame"></div></div>
+<script>
+/* ---------- Data: real1-report fixture (voice-only class talk) ---------- */
+const DUR = 220;
+const S1 = [[0,30,130],[40,70,78],[50,80,88],[120,150,74],[130,160,80],[170,200,78],[180,210,72]];
+const S2 = [[6.8,8.2,1.4],[14.2,15.5,1.31],[37.2,40.6,3.4],[53.2,54.6,1.41],[57.8,66.6,8.85],[97,99.6,2.69],[126,127.1,1.1],[136.8,144.5,7.64],[147.7,150.6,2.9],[156.3,157.3,1],[179.1,183,3.9],[192.3,200.4,8.16],[207,208.7,1.7]];
+const S3 = [[59.5,"hmm"],[99.9,"um"],[104.4,"uh"],[108.5,"um"],[120.8,"um"],[123.4,"uh"]];
+const B1 = [1.206,1.197,1.037,1.239,1.542,1.397,1.174,1.785,1.601,1.931,1.687,1.561,1.312,1.414,1.096,1.692,2.059,1.483,1.718,1.423,1.575,1.742,1.707,1.52,1.503,2.002,1.937,2.03,1.044,2.04,1.595,2.11,1.842,2.639,2.491,2.2,1.9,2.4,1.8,1.6,2.1,1.7,1.5,1.3];
+const OBS = [
+  ["Introduction", 0.4, "my claim is simple shade is not decoration", "Setup chatter comes before the greeting and the one-line claim. Openings that preview the claim early give listeners a frame; whether the chatter belongs in the final delivery is your call."],
+  ["Supporting materials", 40.6, "some studies have even linked more tree cover with fewer heat related", "A research claim is introduced without naming the source. Naming it is one option; whether your audience expects that is your call."],
+  ["Audience adaptation", 51.7, "here's my question for you where do you walk when", "A direct question is followed by a gap of several seconds. That silence can give listeners time to answer to themselves; whether you want it is your call."],
+  ["Word choice", 77.2, "urban heat island", "A technical term appears without a definition in the same sentence. Some audiences will know it; others may not."],
+  ["Word choice", 99.6, "um what do trees actually do about this", "This transition opens with two filler words around a rhetorical question."],
+  ["Persuasion", 127.1, "where we plant matters as much as how many", "A contrast line links tree cover to neighbourhood income."],
+  ["Organization", 144.5, "So what can a city actually do? Well, there are three", "A signposted list of three actions follows a long pause."],
+  ["Conclusion", 200.4, "ask one question. Where is the", "The close returns to the opening question after a long pause."]
+];
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const r = (n, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
+const fmt = t => { const s = Math.max(0, Math.round(t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const pct = t => (t / DUR) * 100;
+const YOUR_CALL = "Whether it matters for your audience is your call.";
+const pauses = S2.map(p => p[2]);
+const fillerBy = S3.reduce((m, [, w]) => (m[w] = (m[w] || 0) + 1, m), {});
+const METRICS = [
+  { id: "S1", title: "Speaking pace", fig: `${r(mean(S1.map(s => s[2])))} wpm`, figLong: `${r(mean(S1.map(s => s[2])))} words per minute (mean)`, tier: "E4", status: "M2", exp: false,
+    text: `Averaged across ${S1.length} thirty-second windows. Slowest window: 72 at 3:00; fastest: 130 at 0:00.`,
+    caveat: "Advice on speaking rate is mostly practitioner heuristics (E4). A comfortable pace depends on the room, the language and the content.", spark: "S1" },
+  { id: "S2", title: "Pause profile", fig: `${S2.length} pauses`, figLong: `${S2.length} pauses, longest ${Math.max(...pauses)} s`, tier: "E4", status: "M2", exp: false,
+    text: `${r(S2.length / (DUR / 60))} per minute; the longest lasted ${Math.max(...pauses)} s and together they added up to ${r(pauses.reduce((a, b) => a + b, 0))} s.`,
+    caveat: "Pause guidance is practitioner heuristics (E4). Long pauses can be deliberate.", spark: "S2" },
+  { id: "S3", title: "Filler words", fig: `${S3.length} fillers`, figLong: `${S3.length} filler words, ${r(S3.length / (DUR / 60), 2)} per minute`, tier: "E4", status: "M2", exp: true,
+    text: `By word: ${Object.entries(fillerBy).map(([w, n]) => `${w} ${n}`).join(", ")}. Counted with a verbatim speech model.`,
+    caveat: "Experimental. Filler counts are not yet checked against human counts on our pilot set.", spark: "S3" },
+  { id: "B1", title: "Gesture activity", fig: `${r(mean(B1), 2)} energy`, figLong: `mean energy ${r(mean(B1), 2)}`, tier: "E2", status: "M2", exp: true,
+    text: `Hand and arm movement relative to shoulder width, across ${B1.length} five-second bins, peaking at ${r(Math.max(...B1), 2)}.`,
+    caveat: "Experimental. Movement energy is a proxy; it does not say what a gesture meant.", spark: "B1" },
+  { id: "D", title: "Slides", fig: "Not included", figLong: "Not included", tier: "", status: "", exp: false,
+    text: "Add a PDF of your slides with your next upload to get a separate slide section. It is optional.", caveat: "", spark: null }
+];
+const NOT_ASSESSED = ["An overall grade or score", "Emotions", "Who you are (identity)", "Persuasive word choice", "Time spent on each slide", "Slides, because this was a voice-only talk", "Slide text, because no PDF was added"];
+const TIER_HELP = { E1: "E1: validated instrument or controlled experiment on presentations.", E2: "E2: predictive or correlational evidence against human ratings at scale.", E3: "E3: adjacent-field theory.", E4: "E4: practitioner heuristics." };
+const STATUS_HELP = { M1: "M1: validated on our pilot set.", M2: "M2: implemented, not yet validated." };
+
+/* ---------- Shared renderers ---------- */
+const badges = m => m.tier ? `<abbr class="badge ${m.exp ? "experimental" : "measured"}" title="${TIER_HELP[m.tier]}">${m.tier}</abbr> <abbr class="badge" title="${STATUS_HELP[m.status]}">${m.status}</abbr>` : "";
+function lane(label, inner) { return `<span class="tl-label">${label}</span><div class="tl-lane">${inner}<span class="ph"></span></div>`; }
+function timeline({ tall = false, obs = false, extra = "" } = {}) {
+  const maxB = Math.max(...B1);
+  const pace = S1.map(([a, b, w]) => `<button class="ev bar" style="left:${pct(a)}%;width:${pct(b - a)}%;height:${(w / 140) * 100}%" data-t="${a}" data-d="pace window ${fmt(a)}–${fmt(b)}, ${w} words per minute" aria-label="Pace ${fmt(a)} to ${fmt(b)}, ${w} words per minute"></button>`).join("");
+  const gest = B1.map((e, i) => `<button class="ev bar exp" style="left:${pct(i * 5)}%;width:calc(${pct(5)}% - 1px);height:${(e / maxB) * 100}%" data-t="${i * 5}" data-d="gesture movement ${e}" aria-label="Gesture ${fmt(i * 5)}, movement ${e}"></button>`).join("");
+  const pz = S2.map(([a, b, s]) => `<button class="ev span" style="left:${pct(a)}%;width:${pct(b - a)}%" data-t="${a}" data-d="pause of ${s} seconds" aria-label="Pause at ${fmt(a)}, ${s} seconds"></button>`).join("");
+  const fl = S3.map(([t, w]) => `<button class="ev tick" style="left:${pct(t)}%" data-t="${t}" data-d="filler word “${w}”" aria-label="Filler word ${w} at ${fmt(t)}"></button>`).join("");
+  const ob = OBS.map(([a, t], i) => `<button class="ev obs" style="left:${pct(t) + (t < 3 ? 2 : 0)}%" data-obs="${i}" data-t="${t}" data-d="observation: ${a.toLowerCase()}" aria-label="Observation ${i + 1}, ${a}, ${fmt(t)}">${i + 1}</button>`).join("");
+  const ticks = [0, 60, 120, 180].map(t => `<span style="left:${pct(t)}%">${fmt(t)}</span>`).join("") + `<span style="left:100%;transform:translateX(-100%)">${fmt(DUR)}</span>`;
+  return `<div class="tl ${tall ? "tall" : ""}" role="group" aria-label="Timeline, ${fmt(DUR)}">
+    ${obs ? lane("Notes", ob) : ""}${lane("Pace", pace)}${lane("Gesture", gest)}${lane("Pauses", pz)}${lane("Fillers", fl)}${extra}
+    <div class="tl-ruler" aria-hidden="true">${ticks}</div></div>`;
+}
+function spark(id) {
+  const W = 200, H = 34;
+  if (id === "S1") return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" points="${S1.map(([a, b, w]) => `${((a + b) / 2 / DUR) * W},${H - (w / 140) * (H - 4)}`).join(" ")}"/></svg>`;
+  if (id === "S2") return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${S2.map(([a, , s]) => `<rect x="${(a / DUR) * W}" y="${H - (s / 9) * H}" width="3" height="${(s / 9) * H}" fill="var(--accent)"/>`).join("")}</svg>`;
+  if (id === "S3") return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${H - 1}" y2="${H - 1}" stroke="var(--line-strong)"/>${S3.map(([t]) => `<rect x="${(t / DUR) * W}" y="6" width="2" height="${H - 7}" fill="var(--warm)"/>`).join("")}</svg>`;
+  if (id === "B1") return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polygon fill="var(--warm-soft)" stroke="var(--warm)" stroke-width="1.5" vector-effect="non-scaling-stroke" points="0,${H} ${B1.map((e, i) => `${((i * 5 + 2.5) / DUR) * W},${H - (e / 2.7) * (H - 2)}`).join(" ")} ${W},${H}"/></svg>`;
+  return "";
+}
+const selLine = () => `<p class="sel-line" data-sel aria-live="polite">Select anything on the timeline. The video was not kept, so selecting marks a time instead of playing it.</p>`;
+const notAssessedList = () => NOT_ASSESSED.map(n => `<li>${n}</li>`).join("");
+
+
+/* ---------- Option D: Inspired ----------
+   Borrowed (rule-safe): labelled sample profile on home and product-as-hero (SpeakUp, Orai);
+   three-column "what you get" (Orai); picker cards for Setting (Yoodli); stat tiles with an
+   uppercase label, a value and a plain one-line reading (Orai + SpeakUp); a bar strip across the
+   talk (Orai); spotlight one metric at a time (Yoodli); pill player control (Yoodli); AI prose in
+   its own visibly different panel (SpeakUp). Left out: scores, verdict colours, stars, streaks,
+   week-on-week comparisons, imperative "try this" tips.
+   Motion: animated Lucide icons from AnimateIcons (MIT) that play when their control is hovered or
+   focused; an analysis progress state (issue #149); a left-to-right timeline reveal; a spotlight
+   cross-fade. All motion is off under prefers-reduced-motion. */
+/* Repo sync (dev + dev-phase-1, 2026-11-30): consent before upload and header nav (#177), plain-language
+   badges and a legend (#176), goal or rubric plus the approve-first checklist at intake (#156, #168),
+   "Delete this session" (#169), "No slides" label (#170), keep-video opt-in (#187, API keep_media),
+   and the wave-2 metrics S4/S5/B3/B2. Wave-2 values below are examples: the real1 sample talk was
+   recorded before those measurements existed. Copy is taken from thresholds.yaml and the frontend. */
+const S4W = [[0, 30, 2.6], [30, 60, 2.1], [60, 90, 2.9], [90, 120, 2.4], [120, 150, 1.8], [150, 180, 2.2], [180, 210, 2.7]];
+const S5W = [-22, -23, -25, -24, -21, -26, -23, -24, -22, -25, -27, -24, -23, -22, -24, -26, -23, -25, -24, -22, -23, -25];
+const B3W = B1.map((_, i) => Math.round((0.55 + 0.42 * Math.abs(Math.sin(i * 0.37))) * 100) / 100);
+const TIER_LABEL = { E1: "Tested in controlled studies", E2: "Linked in studies, cause not proven", E3: "Based on a learning principle", E4: "Research is mixed or only describes it" };
+const TIER_PLAIN = {
+  E1: "Experiments checked this directly.",
+  E2: "Studies found it goes along with how talks are received, but did not show it causes the difference.",
+  E3: "Comes from research on how people learn from slides and speech; how much it applies depends on your setting.",
+  E4: "Researchers disagree, or the research only describes it, so there is no agreed right amount."
+};
+const STATUS_LABEL = { M1: "Checked against human raters", M2: "Not yet checked against human raters" };
+const STATUS_PLAIN = { M2: "The app measures this automatically; we have not yet compared its results with people scoring the same talks. Every measurement in this version is M2." };
+const base = id => METRICS.find(x => x.id === id);
+const D_METRICS = [
+  { ...base("S1"), icon: "gauge", short: ["Pace", `${r(mean(S1.map(s => s[2])))}`, "wpm"], read: `Mean of ${S1.length} windows; ranged 72–130` },
+  { ...base("S2"), icon: "pause", short: ["Pauses", `${S2.length}`, ""], read: `Longest ${Math.max(...pauses)} s; ${r(pauses.reduce((a, b) => a + b, 0))} s in total`,
+    caveat: "Pauses are shown as they happened. There is no research-backed rule for how many pauses there are or how long they last." },
+  { id: "S4", title: "Pitch variation", icon: "activity", tier: "E2", status: "M2", exp: false, example: true, short: ["Pitch", `${r(mean(S4W.map(w => w[2])), 2)}`, "st"],
+    read: `Around your own median, ${S4W.length} windows`, figLong: `SD ${r(mean(S4W.map(w => w[2])), 2)} semitones (mean)`,
+    text: `Pitch varied with a standard deviation of about ${r(mean(S4W.map(w => w[2])), 2)} semitones around your own median, across ${S4W.length} windows.`,
+    caveat: "Pitch variation was one of the voice features that helped predict TED talk ratings (correlational evidence). Whether more variation suits this talk is your call." },
+  { id: "S5", title: "Loudness & audibility", icon: "mic", tier: "E4", status: "M2", exp: false, example: true, short: ["Loudness", "−24", "dBFS"],
+    read: "Range −26 to −22 dBFS; no clipping", figLong: "median −24 dBFS while speaking",
+    text: "Speech level ranged from about −26 to −22 dBFS (peak −6 dBFS). No clipping and no long very quiet stretches were found.",
+    caveat: "Shows how loud the recording was over time, plus any clipped or very quiet stretches. Recording level depends on the microphone and distance, so these are flags about audibility, not about your voice." },
+  { ...base("S3"), icon: "audio-lines", short: ["Fillers", `${S3.length}`, ""], read: S3.length === 1 ? "1 filler word" : Object.entries(fillerBy).map(([w, n]) => `${w} ${n}`).join(" · "),
+    figLong: `${S3.length} filler ${S3.length === 1 ? "word" : "words"}, ${r(S3.length / (DUR / 60), 2)} per minute`,
+    caveat: "Experimental. Filler counts depend heavily on the speech engine. This one has only been compared with one listener's hand count on two short recordings, which is not a validation." },
+  { ...base("B1"), icon: "hand", short: ["Gesture", `${r(mean(B1), 2)}`, "energy"], read: `Relative to shoulder width, ${B1.length} bins`,
+    caveat: "Experimental. Shows when your hands moved, not whether gestures were effective. Detection can fail with podiums, low light or side angles." },
+  { id: "B3", title: "Facing the camera", icon: "video", tier: "E2", status: "M2", exp: true, example: true, short: ["Facing", "74%", ""],
+    read: "Head direction only, not eye contact", figLong: "74% of the time facing the camera",
+    text: "When a face was visible, the head was turned toward the camera 74% of the time. No face was visible in 3% of sampled frames. This is head direction only, not eye contact.",
+    caveat: "Experimental. Shows when your head was turned toward the camera. This is head direction only, not eye contact, and nothing about who you are or how you feel is inferred. When the camera is not where the audience sits, facing it means less." },
+  { id: "B2", title: "Illustrative gestures", icon: "presentation", tier: "E1", status: "M2", exp: true, example: true, needsAI: true, short: ["Illustrators", "some", "band"],
+    read: "6 clips labelled by an AI vision model", figLong: "band: some",
+    text: 'Among 6 of your most active 10-second clips, the share labelled as illustrating gestures falls in the "some" band.',
+    caveat: "Experimental and AI-assisted, unvalidated. A vision model labelled a few of your most active 10-second clips as illustrating gestures (hands showing shape, size, direction or movement) or other movement. Only a rough band is shown: in studies illustrators are a small share of all movement and automatic labelling is often wrong." }
+];
+const dM = id => D_METRICS.find(m => m.id === id);
+let dMetric = "S1", dShownMetric = "S1", dWasReport = false, dAnalysis = null;
+let dConsented = false, dMetricsOnly = false, dKeep = false, dDel = null;
+let dGoal = "Explain why shade is city infrastructure in under 4 minutes.";
+let dCk = { items: [], approved: false, msg: "" };
+function dSteps() {
+  return [
+    ["Uploading the recording", "cloud-upload"],
+    ["Extracting the audio", "audio-lines"],
+    ["Measuring pace, pauses, pitch and loudness", "gauge"],
+    ["Counting filler words", "message-circle"],
+    ["Tracking gesture and head direction", "hand"],
+    ...(dMetricsOnly ? [] : [["Labelling a few gesture clips (AI service)", "presentation"], ["Writing AI notes", "bot"]]),
+    dKeep ? ["Keeping the video until you delete the session", "video"] : ["Deleting the recording", "trash-2"]
+  ];
+}
+/* An animated icon. It plays when its control (the nearest [data-anim] or button/link) is hovered or focused. */
+const ic = (name, size = 18) => `<animate-icons name="${name}" size="${size}" is-animated="false" aria-hidden="true" style="width:${size}px;height:${size}px"></animate-icons>`;
+function dPlayIcons(root) {
+  const play = e => {
+    const host = e.target.closest?.("[data-anim], button, a");
+    if (!host || !root.contains(host) || (e.relatedTarget && host.contains(e.relatedTarget))) return;
+    host.querySelectorAll("animate-icons").forEach(i => i.startAnimation?.());
+  };
+  root.addEventListener("pointerover", play);
+  root.addEventListener("focusin", play);
+  new MutationObserver(() => requestAnimationFrame(() => { dIntro(root); dStackNotes(root); })).observe(root, { childList: true });
+  new ResizeObserver(() => dStackNotes(root)).observe(root);
+  dBernyWire(root);
+  root.addEventListener("change", e => dOnChange(root, e));
+  root.addEventListener("input", e => dOnInput(root, e));
+  root.addEventListener("click", e => dOnClick(root, e));
+}
+/* Form state that changes in place (no full re-render, so focus stays where it is). */
+function dOnChange(root, e) {
+  const t = e.target;
+  if (t.matches("[data-consent]")) { dConsented = t.checked; root.querySelector("[data-continue]").disabled = !t.checked; }
+  if (t.matches("[data-mo]")) { dMetricsOnly = t.checked; dCk.approved = false; }
+  if (t.matches("[data-keep]")) {
+    dKeep = t.checked;
+    const note = root.querySelector(".d-includes .d-reassure");
+    if (note) note.textContent = dKeep ? "The video is kept until you delete the session." : "The recording is deleted after measuring.";
+  }
+}
+function dOnInput(root, e) {
+  const t = e.target;
+  if (t.matches("[data-goal]")) { dGoal = t.value; const box = root.querySelector("[data-ck-box]"); if (box && !dCk.items.length) box.outerHTML = dCkHtml(); }
+  if (t.matches("[data-ck-item]")) {
+    dCk.items[+t.dataset.ckItem] = t.value;
+    if (dCk.approved) { dCk.approved = false; dCk.msg = "Checklist changed. It is not approved; approve it again to send it."; }
+    dCkStatus(root);
+  }
+}
+function dOnClick(root, e) {
+  const t = e.target.closest("[data-ck], [data-ck-del], [data-del]");
+  if (!t) return;
+  if (t.dataset.del) { dOnDelete(root, t.dataset.del); return; }
+  if (t.dataset.ckDel !== undefined) {
+    dCk.items.splice(+t.dataset.ckDel, 1); dCk.approved = false; dCk.msg = "Item deleted."; dCkRedraw(root); return;
+  }
+  const a = t.dataset.ck;
+  if (a === "suggest") {
+    dCk = { items: [], approved: false, msg: "Drafting..." }; dCkRedraw(root);
+    setTimeout(() => {
+      dCk = { items: ["States the main claim in the first minute", "Gives at least one research example", "Ends by asking the audience a question"], approved: false,
+        msg: "Checklist drafted. Edit it, then approve it if you want it sent. It is not approved yet." };
+      dCkRedraw(root);
+    }, 700);
+  }
+  if (a === "add") { dCk.items.push(""); dCk.approved = false; dCkRedraw(root); root.querySelector(`[data-ck-item="${dCk.items.length - 1}"]`)?.focus(); }
+  if (a === "approve") {
+    if (!dCk.items.length) dCk.msg = "Add at least one item before approving, or skip the checklist.";
+    else if (dCk.items.some(i => !i.trim())) dCk.msg = "Fill in or delete the empty items before approving. Nothing is approved yet.";
+    else { dCk.approved = true; dCk.msg = "Approved."; }
+    dCkRedraw(root);
+  }
+}
+function dCkRedraw(root) { const box = root.querySelector("[data-ck-box]"); if (box) box.outerHTML = dCkHtml(); }
+function dCkStatus(root) {
+  const s = root.querySelector("[data-ck-msg]"); if (s) s.textContent = dCk.msg;
+  const f = root.querySelector("[data-ck-foot]"); if (f) f.textContent = dCk.approved ? "This checklist will be sent with your upload." : "This checklist will not be sent unless you approve it.";
+}
+function dCkHtml() {
+  if (dMetricsOnly) return `<div class="d-ck" data-ck-box><p class="muted" role="status">A checklist needs the optional AI service, which Metrics-Only mode keeps switched off. Your goal is still saved, and nothing else is sent.</p></div>`;
+  const hasGoal = dGoal.trim().length > 0;
+  return `<div class="d-ck" data-ck-box>
+    <div class="d-ck-head"><button class="btn" type="button" data-ck="suggest" ${hasGoal ? "" : "disabled"}>${ic("lightbulb", 16)}Suggest checklist</button>${hasGoal ? "" : '<span class="muted"> Type a goal above first.</span>'}
+      ${dCk.items.length ? '<span class="ai-tag">AI-assisted, unvalidated</span>' : ""}</div>
+    ${dCk.items.length ? `<ul class="d-ck-list" aria-label="Checklist items">${dCk.items.map((it, i) => `<li><span class="d-ck-yn" aria-hidden="true">Yes / No</span>
+      <input type="text" aria-label="Checklist item ${i + 1}" data-ck-item="${i}" value="${it.replace(/"/g, "&quot;")}">
+      <button class="d-ck-x" type="button" data-ck-del="${i}" aria-label="Delete item ${i + 1}">${ic("trash-2", 16)}</button></li>`).join("")}</ul>
+      <div class="d-ck-actions"><button class="btn" type="button" data-ck="add">Add item</button><button class="btn primary" type="button" data-ck="approve">${ic("circle-check", 16)}Approve checklist</button>
+      <span class="d-ck-state ${dCk.approved ? "ok" : ""}">${dCk.approved ? "Approved." : "Not approved."}</span></div>
+      <p class="muted d-ck-foot" data-ck-foot>${dCk.approved ? "This checklist will be sent with your upload." : "This checklist will not be sent unless you approve it."}</p>` : ""}
+    <p class="d-ck-msg" data-ck-msg role="status">${dCk.msg}</p></div>`;
+}
+function dOnDelete(root, step) {
+  if (step === "ask") dDel = "confirm";
+  if (step === "cancel") dDel = null;
+  if (step === "yes") dDel = "deleted";
+  const host = root.querySelector("[data-del-box]");
+  if (dDel === "deleted") { root.querySelector(".d-wrap").innerHTML = dDeletedHtml(); return; }
+  if (host) host.innerHTML = dDelHtml();
+  if (dDel === "confirm") root.querySelector('[data-del="cancel"]')?.focus();
+}
+const dDelHtml = () => dDel === "confirm"
+  ? `<div class="d-del-confirm" role="alertdialog" aria-labelledby="del-q"><p id="del-q"><b>Delete this session?</b> The report and any kept video are removed from this computer.</p>
+     <div><button class="btn" type="button" data-del="cancel">Cancel</button><button class="btn d-danger" type="button" data-del="yes">${ic("trash-2", 16)}Delete</button></div></div>`
+  : `<button class="btn d-ghost" type="button" data-del="ask">${ic("trash-2", 16)}Delete this session</button>`;
+const dDeletedHtml = () => `<section class="d-deleted" role="status">${ic("circle-check", 28)}<h1>This session was deleted from this computer.</h1>
+  <p class="muted">The report and any kept video are gone. Your other sessions are not affected.</p><a class="btn primary" data-go="home" href="#">Back to home</a></section>`;
+/* Note markers that would touch move to a second row, and that lane grows to fit. Positions are
+   measured, so this works at any width. */
+function dStackNotes(root) {
+  root.querySelectorAll(".tl-lane").forEach(lane => {
+    const marks = [...lane.querySelectorAll(".ev.obs")];
+    if (!marks.length) return;
+    marks.forEach(m => { m.style.top = ""; });
+    lane.classList.remove("two-rows");
+    const size = marks[0].offsetWidth, gap = 3, rowEnd = [-Infinity, -Infinity];
+    let stacked = false;
+    for (const m of marks) {
+      const left = m.offsetLeft;
+      const row = left >= rowEnd[0] + gap ? 0 : left >= rowEnd[1] + gap ? 1 : 0;
+      if (row === 1) { m.style.top = `${size + 8}px`; stacked = true; }
+      rowEnd[row] = left + size;
+    }
+    if (stacked) lane.classList.add("two-rows");
+  });
+}
+function dPick(id) { dMetric = id; }
+/* Play the icons once when a screen opens (not on every re-render inside a screen). */
+let dLastScreen = null, dIntroPending = false;
+function dEnter(s) { if (s !== dLastScreen) { dLastScreen = s; dIntroPending = true; if (s !== "report") dDel = null; } }
+function dIntro(root) {
+  if (!dIntroPending) return;
+  dIntroPending = false;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const icons = [...root.querySelectorAll("animate-icons")].filter(i => i.getBoundingClientRect().top < innerHeight).slice(0, 14);
+  icons.forEach((i, n) => setTimeout(() => i.startAnimation?.(), 250 + n * 90));
+}
+/* A speech-like waveform for the drop zone: bars with two real gaps where pauses sit. */
+function dWave() {
+  const n = 64, bars = [];
+  for (let i = 0; i < n; i++) {
+    const gap = (i > 17 && i < 21) || (i > 41 && i < 45);
+    const h = gap ? 4 : Math.round(10 + 30 * Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.21)) + 14 * ((i * 7) % 5) / 5);
+    bars.push(`<rect x="${i * 8 + 2}" y="${50 - h / 2}" width="4" height="${h}" rx="2" style="--d:${(i % 16) * 0.09}s"/>`);
+  }
+  return `<svg class="d-wave" viewBox="0 0 512 100" preserveAspectRatio="none" aria-hidden="true">${bars.join("")}</svg>`;
+}
+/* A small, label-free strip of the sample talk for the "New here?" card. */
+function dMiniStrip() {
+  const ln = inner => `<span class="d-mini-lane">${inner}</span>`;
+  const maxB = Math.max(...B1);
+  return `<span class="d-mini-strip" aria-hidden="true">
+    ${ln(S1.map(([a, b, w]) => `<i class="bar" style="left:${pct(a)}%;width:${pct(b - a)}%;height:${(w / 140) * 100}%"></i>`).join(""))}
+    ${ln(B1.map((e, i) => `<i class="bar exp" style="left:${pct(i * 5)}%;width:calc(${pct(5)}% - 1px);height:${(e / maxB) * 100}%"></i>`).join(""))}
+    ${ln(S2.map(([a, b]) => `<i class="span" style="left:${pct(a)}%;width:${pct(b - a)}%"></i>`).join(""))}
+  </span>`;
+}
+/* Wave-2 lanes for the report timeline (example values). */
+function dExtraLanes() {
+  const loud = S5W.map((db, i) => `<button class="ev bar" style="left:${pct(i * 10)}%;width:calc(${pct(10)}% - 1px);height:${((db + 40) / 30) * 100}%" data-t="${i * 10}" data-d="level ${db} dBFS" aria-label="Loudness ${fmt(i * 10)}, ${db} dBFS"></button>`).join("");
+  const face = B3W.map((f, i) => `<button class="ev bar exp" style="left:${pct(i * 5)}%;width:calc(${pct(5)}% - 1px);height:${f * 100}%" data-t="${i * 5}" data-d="facing the camera ${Math.round(f * 100)}%" aria-label="Facing ${fmt(i * 5)}, ${Math.round(f * 100)}%"></button>`).join("");
+  return lane("Loudness", loud) + lane("Facing", face);
+}
+function dAnalyse(onDone) {
+  dAnalysis = { step: 0, steps: dSteps() };
+  const tick = () => {
+    if (!dAnalysis) return;
+    dAnalysis.step++;
+    const host = document.querySelector("[data-progress]");
+    if (!host) { dAnalysis = null; return; }
+    const n = dAnalysis.steps.length;
+    host.querySelectorAll("[data-si]").forEach(li => {
+      const i = +li.dataset.si;
+      li.className = i < dAnalysis.step ? "done" : i === dAnalysis.step ? "now" : "";
+      li.querySelector(".st").innerHTML = i < dAnalysis.step ? ic("circle-check", 18) : i === dAnalysis.step ? `<span class="spin">${ic("loader-circle", 18)}</span>` : "";
+    });
+    host.querySelector(".d-bar i").style.width = `${Math.min(100, (dAnalysis.step / n) * 100)}%`;
+    host.querySelector("[data-pct]").textContent = `${Math.round(Math.min(1, dAnalysis.step / n) * 100)}%`;
+    if (dAnalysis.step >= n) { dAnalysis = null; dWasReport = false; dDel = null; setTimeout(onDone, 450); }
+    else setTimeout(tick, 650);
+  };
+  setTimeout(tick, 600);
+}
+/* Berny peeking over the upload button: a vector redraw of the logo's head (transparent background).
+   Inline markup, not <use>, so the ears and eyes can be animated from CSS. */
+/* Berny's head, redrawn from the logo and the expression sheet: a wide head with a flatter base, round
+   ears with the inner ear set toward the face, a large peach muzzle, a rounded-triangle nose, the logo's
+   small "w" smile, a flat mortarboard with a lighter band and a light-blue tassel over the left ear.
+   Two faces: neutral (default) and happy (^^ eyes, open mouth) for friendly moments only. The sad or
+   worried faces from the sheet are not used: next to results they would read as a judgement.
+   viewBox 0 0 120 110. The prefix keeps class names separate for the peek ("d") and the home figure ("b"). */
+function bernyHead(p) {
+  return `<g class="${p}-ear-l"><circle cx="23" cy="36" r="17.5" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/><circle cx="26.5" cy="39.5" r="9" fill="var(--fur-light)"/></g>
+  <g class="${p}-ear-r"><circle cx="97" cy="36" r="17.5" fill="var(--fur)" stroke="var(--ink)" stroke-width="5"/><circle cx="93.5" cy="39.5" r="9" fill="var(--fur-light)"/></g>
+  <path d="M60 32 C91 32 110 48 110 71 C110 93 90 105 60 105 C30 105 10 93 10 71 C10 48 29 32 60 32 Z" fill="var(--fur)" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M60 70 C74 70 83 77 83 87 C83 97 73 102 60 102 C47 102 37 97 37 87 C37 77 46 70 60 70 Z" fill="var(--fur-light)"/>
+  <path class="${p}-nose" d="M53.5 77 C57 74.5 63 74.5 66.5 77 C66 81 63 83.5 60 84 C57 83.5 54 81 53.5 77 Z" fill="var(--ink)"/>
+  <circle class="${p}-nose-hit" data-nose cx="60" cy="79" r="11" fill="transparent"/>
+  <g class="${p}-face-n">
+    <g class="${p}-look"><g class="${p}-eyes"><ellipse cx="40" cy="69" rx="4.4" ry="5.8" fill="var(--ink)"/><ellipse cx="80" cy="69" rx="4.4" ry="5.8" fill="var(--ink)"/></g></g>
+    <path d="M53.5 88 q3.25 3.6 6.5 0 q3.25 3.6 6.5 0" fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g class="${p}-face-h">
+    <path d="M34.5 70 q5.5 -7 11 0 M74.5 70 q5.5 -7 11 0" fill="none" stroke="var(--ink)" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M51.5 87 h17 q-1.5 11 -8.5 11 q-7 0 -8.5 -11 z" fill="var(--ink)"/>
+    <path d="M54.5 94.5 q5.5 -4.5 11 0 q-2 3 -5.5 3 q-3.5 0 -5.5 -3 z" fill="var(--tongue)"/>
+  </g>
+  <path d="M43 26 h36 v10 q-18 6.5 -36 0 z" fill="var(--cap-band)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M22 21 L62 7 L101 20 L62 33 Z" fill="var(--cap)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M30 20 L30 38" fill="none" stroke="var(--tassel)" stroke-width="4.6" stroke-linecap="round"/>
+  <path d="M30 36 c3.6 0 4.6 3.4 4.6 7.6 c0 4.6 -2.2 7.4 -4.6 7.4 c-2.4 0 -4.6 -2.8 -4.6 -7.4 c0 -4.2 1 -7.6 4.6 -7.6 z" fill="var(--tassel)" stroke="var(--ink)" stroke-width="1.6"/>`;
+}
+const BERNY_HEAD = bernyHead("d");
+const BERNY_PAWS = `<ellipse cx="14" cy="8" rx="12" ry="7" fill="var(--fur)" stroke="var(--ink)" stroke-width="3"/>
+  <ellipse cx="70" cy="8" rx="12" ry="7" fill="var(--fur)" stroke="var(--ink)" stroke-width="3"/>
+  <path d="M9 6v4M14 5v5M19 6v4M65 6v4M70 5v5M75 6v4" stroke="var(--ink)" stroke-width="1.6" stroke-linecap="round"/>`;
+/* Berny on the start screen: a bust with a mic (same drawing style as the peek), a speech bubble with
+   short notes about how the app works (facts only: no praise, no scores, no coaching tips), and small
+   reactions: a wave when Home opens, an occasional blink, eyes that follow the pointer, and a line when a
+   file is dragged over the drop zone. All motion is off under prefers-reduced-motion. */
+const BERNY_NOTES = [
+  "I measure on this computer, and your recording is deleted afterwards.",
+  "I describe what happened. I never give an overall score.",
+  "Every measurement shows how strong the research behind it is.",
+  "Got slides? You can add a PDF on the next step.",
+  "Metrics only mode keeps everything away from outside services."
+];
+let dNote = 0;
+const BERNY_FIGURE = `<svg class="b-fig" viewBox="0 0 150 150" aria-hidden="true">
+  <g class="b-bob">
+    <path class="b-body" d="M22 150 C22 112 44 98 75 98 C106 98 128 112 128 150 Z" fill="var(--fur)" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round"/>
+    
+    <g transform="translate(15 0)">${bernyHead("b")}</g>
+    <g class="b-mic"><rect x="104" y="104" width="7" height="26" rx="3" fill="var(--ink)" transform="rotate(-18 107 117)"/>
+      <circle cx="113" cy="100" r="9" fill="var(--ink)"/><circle cx="111" cy="98" r="3" fill="#ffffff" opacity=".35"/></g>
+    <g class="b-paw-r"><ellipse cx="106" cy="122" rx="11" ry="9" fill="var(--fur)" stroke="var(--ink)" stroke-width="4"/></g>
+    <g class="b-paw-l"><ellipse cx="34" cy="122" rx="11" ry="9" fill="var(--fur)" stroke="var(--ink)" stroke-width="4"/></g>
+    <g class="b-sound" fill="none" stroke="var(--tassel)" stroke-width="4" stroke-linecap="round"><path d="M128 84 l8 -6"/><path d="M131 97 h10"/><path d="M128 110 l8 5"/></g>
+  </g></svg>`;
+function dBerny() {
+  return `<div class="b-hero">
+    <button class="b-btn" type="button" data-berny aria-label="Show another note from Berny">${BERNY_FIGURE}</button>
+    <div class="b-bubble">
+      <h1>Ready when you are! Let's see your talk.</h1>
+      <p class="b-sub">I'll give you an in-depth look at your practice run: every pause, filler word and pace change, placed where it happened, with the research behind it. What to do next is your call.</p>
+      <p class="b-note" data-note>${BERNY_NOTES[dNote]}</p>
+    </div></div>`;
+}
+function dSetNote(root, text) {
+  const n = root.querySelector("[data-note]"); if (!n) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { n.textContent = text; return; }
+  n.classList.add("out");
+  setTimeout(() => { n.textContent = text; n.classList.remove("out"); }, 180);
+}
+function dBernyWire(root) {
+  /* Eyes follow the pointer (max 3 px), only on the start screen. */
+  let raf = 0;
+  root.addEventListener("pointermove", e => {
+    if (raf || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const look = root.querySelector(".b-look"), fig = root.querySelector(".b-fig");
+      if (!look || !fig || root.querySelector(".b-hero.drag")) return;
+      const r = fig.getBoundingClientRect(), cx = r.left + r.width * .5, cy = r.top + r.height * .45;
+      const dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy) || 1;
+      look.style.transform = `translate(${(dx / d) * Math.min(3, d / 40)}px, ${(dy / d) * Math.min(3, d / 40)}px)`;
+    });
+  });
+  /* Click Berny's nose: it turns clown red and squishes (no sound). */
+  root.addEventListener("click", e => {
+    if (!e.target.closest("[data-nose]") || !e.target.closest("[data-berny]")) return;
+    e.stopImmediatePropagation();
+    const hero = root.querySelector(".b-hero");
+    hero?.classList.remove("honk"); void hero?.offsetWidth; hero?.classList.add("honk");
+    clearTimeout(hero?._honk); if (hero) hero._honk = setTimeout(() => hero.classList.remove("honk"), 700);
+  });
+  /* Click Berny anywhere else: next note. */
+  root.addEventListener("click", e => {
+    if (!e.target.closest("[data-berny]")) return;
+    dNote = (dNote + 1) % BERNY_NOTES.length; dSetNote(root, BERNY_NOTES[dNote]);
+    const hero = root.querySelector(".b-hero"); hero?.classList.remove("ear"); void hero?.offsetWidth; hero?.classList.add("ear");
+  });
+  /* Drag a file over the drop zone: Berny looks down and says where to drop it. */
+  const dragState = (on) => {
+    const hero = root.querySelector(".b-hero"), drop = root.querySelector(".d-drop");
+    if (!hero || !drop) return;
+    hero.classList.toggle("drag", on); drop.classList.toggle("dragging", on);
+    const look = root.querySelector(".b-look"); if (look) look.style.transform = on ? "translate(1px, 3px)" : "";
+    dSetNote(root, on ? "Drop it here and I'll take a look." : BERNY_NOTES[dNote]);
+  };
+  root.addEventListener("dragenter", e => { if (e.target.closest?.(".d-drop") && !root.querySelector(".b-hero.drag")) dragState(true); });
+  root.addEventListener("dragover", e => { if (e.target.closest?.(".d-drop")) e.preventDefault(); });
+  root.addEventListener("dragleave", e => { const d = root.querySelector(".d-drop"); if (d && !d.contains(e.relatedTarget)) dragState(false); });
+  root.addEventListener("drop", e => { if (e.target.closest?.(".d-drop")) { e.preventDefault(); dragState(false); e.target.closest(".d-drop").click(); } });
+  /* Rotate the note every 7 s while Home is open, paused while the pointer is on the bubble or Berny. */
+  setInterval(() => {
+    const hero = root.querySelector(".b-hero");
+    if (!hero || hero.matches(":hover") || hero.classList.contains("drag") || document.hidden) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    dNote = (dNote + 1) % BERNY_NOTES.length; dSetNote(root, BERNY_NOTES[dNote]);
+  }, 7000);
+}
+const dLogo = (size = 36) => `<span class="d-logo" role="img" aria-label="Speak Up Berny logo" style="--s:${size}px"></span>`;
+const dTop = cur => `<header class="d-top"><a class="d-brand" data-go="home" href="#" aria-label="Speak Up Berny, home">${dLogo(36)}<span class="wm">Speak Up <em>Berny</em></span></a><nav aria-label="Main">
+  <a data-go="home" aria-label="Home" ${cur === "home" ? 'aria-current="page"' : ""}>${ic("house", 16)}<span class="lbl">Home</span></a><a data-noop aria-label="Settings">${ic("settings", 16)}<span class="lbl">Settings</span></a><a class="btn primary" data-go="consent" ${cur === "upload" ? 'aria-current="page"' : ""}>${ic("upload", 16)}<span>Upload a talk</span></a></nav></header>`;
+const dCodeBadges = m => m.tier ? `<abbr class="badge ${m.exp ? "experimental" : "measured"}" title="${TIER_LABEL[m.tier]}: ${TIER_PLAIN[m.tier]}">${m.tier}</abbr> <abbr class="badge" title="${STATUS_LABEL[m.status]}">${m.status}</abbr>` : "";
+const dPlainBadges = m => `<span class="d-pb ${m.exp ? "exp" : ""}" title="${TIER_PLAIN[m.tier]}">${TIER_LABEL[m.tier]} · <code>${m.tier}</code></span><span class="d-pb st" title="${STATUS_PLAIN.M2}">${STATUS_LABEL[m.status]} · <code>${m.status}</code></span>${m.exp ? '<span class="d-pb exp">Experimental</span>' : ""}`;
+const dTileVal = m => m.needsAI && dMetricsOnly ? ["—", "", "Off in Metrics only (needs the AI service)"] : [m.short[1], m.short[2], m.read];
+const dTiles = (interactive = true, ids = D_METRICS.map(m => m.id)) => `<div class="d-tiles">${ids.map((id, n) => {
+  const m = dM(id), [v, u, rd] = dTileVal(m);
+  return `<button class="d-tile" style="--n:${n}" ${interactive ? `data-dm="${id}" aria-pressed="${dMetric === id}"` : 'tabindex="-1"'} type="button">
+    <span class="k"><span class="kl">${ic(m.icon, 15)}${m.short[0]}</span><span>${dCodeBadges(m)}</span></span><span class="v">${v}${u ? ` <small style="font-size:13px;font-weight:400">${u}</small>` : ""}</span><span class="rd">${rd}</span></button>`;
+}).join("")}</div>`;
+const dLegend = () => `<details class="d-legend"><summary>${ic("info", 16)} How to read this profile</summary>
+  <p>Each card says what was measured in your talk, then what research says about it, then leaves the decision to you.</p>
+  <ul>${["E1", "E2", "E3", "E4"].map(k => `<li><b>${TIER_LABEL[k]} (${k}):</b> ${TIER_PLAIN[k]}</li>`).join("")}
+  <li><b>${STATUS_LABEL.M2} (M2):</b> ${STATUS_PLAIN.M2}</li>
+  <li><b>Measured</b>: a direct count or timing from your recording. <b>Experimental</b>: an early measurement that is less settled; treat it as a rough description, not a finding.</li></ul></details>`;
+const D = {
+  /* Home is the app's start screen, not a landing page: the upload drop zone is the main action,
+     the sample profile is a small first-run aid, and the mode/privacy state is visible. The API can
+     list saved sessions, but only by id, so a "recent profiles" list is not shown yet. */
+  home: () => { dWasReport = false; dEnter("home"); return `${dTop("home")}<main class="d-wrap d-start">
+    <header class="d-start-head">${dBerny()}</header>
+    <div class="d-start-grid">
+      <a class="d-drop" data-go="consent" data-anim href="#" aria-describedby="drop-help">
+        ${dWave()}
+        <span class="d-drop-ico">${ic("cloud-upload", 32)}</span>
+        <b>Drop a practice recording here</b>
+        <span id="drop-help" class="muted">or choose a file · MP4, MOV, MKV, WEBM, M4A or WAV</span>
+        <span class="d-peek"><span class="d-peek-clip" aria-hidden="true"><svg class="d-peek-head" viewBox="0 0 120 110">${BERNY_HEAD}</svg></span><svg class="d-peek-paws" viewBox="0 0 84 16" aria-hidden="true">${BERNY_PAWS}</svg><span class="btn primary">${ic("upload", 16)}Choose a recording</span></span>
+        <ol class="d-how" aria-label="What happens next">
+          <li>${ic("shield-check", 16)}<span>Consent</span></li>
+          <li>${ic("gauge", 16)}<span>Measured locally</span></li>
+          <li>${ic("chart-line", 16)}<span>Read the profile</span></li>
+        </ol>
+      </a>
+      <div class="d-side">
+        <section class="d-card d-card-sample" aria-labelledby="sample-h">
+          <h2 id="sample-h">${ic("book-open", 16)} New here?</h2>
+          <a class="d-mini" data-go="report" href="#" aria-label="Open the sample profile">
+            <span class="d-mini-tag">Sample · not a real result</span>
+            <span class="d-mini-stats"><span><b>85.7</b> wpm</span><span><b>13</b> pauses</span><span><b>6</b> fillers</span></span>
+            ${dMiniStrip()}
+          </a>
+          <p class="muted">See what you get back: a timeline, measurements with their evidence labels, and AI notes kept apart.</p>
+          <a class="btn" data-go="report" href="#">Open the sample profile ${ic("arrow-right", 16)}</a>
+        </section>
+        <section class="d-card" aria-labelledby="mode-h">
+          <h2 id="mode-h">${ic("shield-check", 16)} Privacy</h2>
+          <ul class="d-facts">
+            <li><span>Measuring</span><b>On this computer</b></li>
+            <li><span>Recording</span><b>Deleted after measuring</b></li>
+            <li><span>Metrics-only mode</span><b>${dMetricsOnly ? "On" : "Off"}</b></li>
+          </ul>
+          <a class="d-link" data-noop href="#">${ic("settings", 14)} Change in Settings</a>
+        </section>
+      </div>
+    </div>
+    <p class="d-reassure" style="text-align:center;margin-top:20px">A practice profile describes what happened. There is no overall score.</p>
+  </main>`; },
+  consent: () => { dWasReport = false; dEnter("consent"); return `${dTop("upload")}<main class="d-up">
+    <p class="d-eyebrow">Before you upload</p><h1>Consent and storage</h1>
+    <section class="d-consent">
+      <p>Optional: your transcript and metric summaries can go to an AI text model you supply a key for, and audio can go to an outside filler-detection service. Both are off in Metrics only.</p>
+      <label class="d-switch"><input type="checkbox" role="switch" data-mo ${dMetricsOnly ? "checked" : ""}><span><b>Metrics only (no outside services)</b><small>One click turns off all third-party sending. The report shows measurements only.</small></span></label>
+      <p class="d-cline">${ic("trash-2", 16)}<span>By default, raw video and audio are deleted after local feature extraction. Only timestamped measurement events and your report are kept.</span></p>
+      <ul class="d-bans" aria-label="Never done">${["No face recognition.", "No identity tracking.", "No demographic inference.", "No emotion inference.", "No opaque word-score ratings (LIWC-style).", "No leaderboards comparing users."].map(b => `<li>${ic("shield-check", 14)}${b}</li>`).join("")}</ul>
+      <label class="d-check"><input type="checkbox" data-consent ${dConsented ? "checked" : ""}><span>I have consent from the person recorded.</span></label>
+      <div class="d-consent-go"><button class="btn primary" type="button" data-go="upload" data-continue ${dConsented ? "" : "disabled"}>Continue to upload ${ic("arrow-right", 16)}</button><a data-go="home" href="#" class="d-link">Cancel</a></div>
+    </section></main>`; },
+  upload: () => { dWasReport = false; dEnter("upload"); return `${dTop("upload")}<main class="d-up">
+    <p class="d-eyebrow">New upload</p><h1>Tell us about this practice</h1>
+    <div class="d-step"><h2>Recording</h2><div class="d-file" data-anim><span class="d-ico">${ic("video", 20)}</span><div><b>shade-talk-practice.mp4</b><small>214 MB · 3:40</small></div><button class="btn" type="button">Change</button></div>
+      <label class="d-check d-keep"><input type="checkbox" data-keep ${dKeep ? "checked" : ""}><span>Keep the video so the timeline can play it <span class="d-proposed" title="The app accepts keep_media at intake, but no screen offers it yet">Proposed</span><small>It stays on this computer until you delete the session. Otherwise it is deleted after measuring.</small></span></label></div>
+    <div class="d-step"><h2>Setting <small>Changes which research notes apply</small></h2><div class="d-pick" data-chips>
+      <button aria-pressed="true" type="button">${ic("graduation-cap", 20)}<b>Class</b><span>Coursework or lectures</span></button>
+      <button aria-pressed="false" type="button">${ic("presentation", 20)}<b>Pitch</b><span>Selling an idea</span></button>
+      <button aria-pressed="false" type="button">${ic("flask-conical", 20)}<b>Lab / research</b><span>Talks about findings</span></button>
+      <button aria-pressed="false" type="button">${ic("ellipsis", 20)}<b>Other</b><span>Anything else</span></button></div></div>
+    <div class="d-step"><h2>Slides <small>Optional</small></h2><div class="d-pdf"><span class="muted">No-deck talk: no PDF attached, so slide measurements are skipped.</span><button class="btn" type="button">${ic("file-text", 16)}Add a PDF</button></div></div>
+    <div class="d-step"><h2>Besides your voice <small>Only asked without a PDF</small></h2><div class="d-pick small" data-chips>
+      <button aria-pressed="false" type="button"><b>Props</b></button><button aria-pressed="true" type="button"><b>Demo</b></button><button aria-pressed="false" type="button"><b>Mixed</b></button></div></div>
+    <div class="d-step"><h2><label for="intake-goal">Goal or rubric</label> <small>Optional</small></h2>
+      <textarea id="intake-goal" class="d-goal" rows="3" data-goal aria-describedby="intake-goal-hint">${dGoal}</textarea>
+      <p id="intake-goal-hint" class="muted d-hint">A one-line goal, or paste a rubric. Kept on this computer for now; it is not graded yet.</p>
+      ${dCkHtml()}</div>
+    <div class="d-includes"><div><b>This profile will include</b><ul><li>Pace, pauses, pitch and loudness</li><li>Filler words, gesture and facing the camera (experimental)</li>
+      <li>${dMetricsOnly ? "Not AI notes or illustrative gestures: Metrics only is on" : "AI notes and illustrative gestures (AI-written, unvalidated)"}</li><li>Not slides: no PDF attached</li></ul></div>
+      <div style="text-align:right"><button class="btn primary" data-analyse type="button">Analyse talk ${ic("arrow-right", 16)}</button><p class="d-reassure">${dKeep ? "The video is kept until you delete the session." : "The recording is deleted after measuring."}</p></div></div>
+  </main>`; },
+  report: () => {
+    dEnter(dAnalysis ? "analysing" : "report");
+    if (dAnalysis) {
+      dWasReport = false;
+      return `${dTop("")}<main class="d-wrap" style="padding-top:28px"><section class="d-progress" data-progress aria-live="polite">
+        <p class="d-eyebrow">Analysing</p><h1>Building your practice profile</h1>
+        <p class="muted" style="margin:0 0 18px">shade-talk-practice.mp4 · 3:40 · Class · No slides. You can leave this page; the profile will be here when it is ready.</p>
+        <div class="d-bar" role="progressbar" aria-label="Analysis progress"><i style="width:0%"></i></div><p class="d-pct"><span data-pct>0%</span></p>
+        <ol class="d-steps">${dAnalysis.steps.map(([t, icon], i) => `<li data-si="${i}" class="${i === 0 ? "now" : ""}"><span class="st">${i === 0 ? `<span class="spin">${ic("loader-circle", 18)}</span>` : ""}</span><span class="d-ico sm">${ic(icon, 16)}</span>${t}</li>`).join("")}</ol>
+      </section></main>`;
+    }
+    if (dDel === "deleted") return `${dTop("")}<main class="d-wrap">${dDeletedHtml()}</main>`;
+    const reveal = !dWasReport, swap = !reveal && dShownMetric !== dMetric;
+    dWasReport = true; dShownMetric = dMetric;
+    const m = dM(dMetric), off = m.needsAI && dMetricsOnly;
+    return `${dTop("")}<main class="d-wrap ${reveal ? "reveal" : ""}" style="padding-top:28px">
+    <div class="d-rep-head"><div><h1>Practice profile</h1><div class="d-chips"><span class="strong">Not a grade · no overall score</span><span>Class</span><span>No slides</span><span>${fmt(DUR)}</span><span>30 Nov 2026</span></div></div>
+      <div class="d-rep-actions"><span class="d-export">${ic("download", 16)} In the app: Save as PDF · Download JSON</span></div></div>
+    ${dLegend()}
+    <div class="d-strip"><div class="d-player"><b data-clock>0:00</b><span>/ ${fmt(DUR)} · ${dKeep ? "video kept until you delete the session" : "video not kept"}</span><button type="button" data-noop>${ic("play", 14)}Play</button></div>
+      ${timeline({ obs: !dMetricsOnly, extra: dExtraLanes() })}${selLine()}</div>
+    <div class="d-section-h"><h2>Measurements</h2><span class="muted" style="font-size:13px">Select one to look closer</span></div>
+    ${dTiles()}
+    <div class="d-split">
+      <section class="d-spot ${swap ? "swap" : ""}" aria-live="polite"><span class="k">${ic(m.icon, 16)} ${m.title}</span>
+        <div class="d-pbs">${dPlainBadges(m)}</div>
+        ${m.example ? '<p class="d-example">Example values: the sample talk was recorded before this measurement existed.</p>' : ""}
+        ${off ? `<p class="big">Off in Metrics only</p><p>This measurement sends a few short clips to the optional AI service, so Metrics only skips it.</p>`
+              : `<p class="big">${m.figLong}</p>${spark(m.spark)}<p>${m.text}</p>`}
+        <p class="cav">${m.caveat}</p><p class="muted" style="margin:0">${YOUR_CALL}</p></section>
+      ${dMetricsOnly
+        ? `<section class="d-ai"><h3>${ic("bot", 18)} Notes</h3><p class="muted" style="margin:6px 0 0">Metrics only is on, so no AI notes were written for this session.</p></section>`
+        : `<section class="d-ai"><h3>${ic("bot", 18)} Notes</h3><span class="ai-tag">AI-written, unvalidated</span>
+        ${OBS.slice(0, 3).map(([a, t, q, x]) => `<div class="d-ai-item"><button class="a-time" data-t="${t}" data-d="observation: ${a.toLowerCase()}">${fmt(t)}</button> <b style="font-size:14px">${a}</b><p>${x}</p><q>${q}</q></div>`).join("")}
+        <p style="margin:8px 0 0;font-size:14px"><a data-noop href="#">Show all ${OBS.length} notes</a></p></section>`}
+    </div>
+    <div class="d-foot"><div><h3>Slides</h3><p class="muted" style="margin:0">Add a PDF of your slides with your next upload to get a separate slide section, with time per slide and slide layout. It is optional.</p></div>
+      <div><h3>What we did not assess</h3><ul>${notAssessedList()}</ul></div></div>
+    <div class="d-del" data-del-box>${dDelHtml()}</div>
+  </main>`;
+  }
+};
+
+
+const state = { screen: "home", width: "desktop" };
+try { Object.assign(state, JSON.parse(localStorage.getItem("sampleState") || "{}")); } catch (e) {}
+const frame = document.getElementById("frame");
+dPlayIcons(frame);
+function select(t, desc) {
+  frame.querySelectorAll(".ph").forEach(p => { p.style.left = pct(t) + "%"; p.style.display = "block"; });
+  frame.querySelectorAll("[data-sel]").forEach(s => s.innerHTML = `<strong>${fmt(t)}</strong> · ${desc}. The video was not kept, so this marks the time instead of playing it.`);
+  frame.querySelectorAll("[data-clock]").forEach(c => c.textContent = fmt(t));
+}
+function render() {
+  frame.className = `frame ${state.width === "phone" ? "phone" : ""}`;
+  frame.innerHTML = `<div class="opt-d">${D[state.screen]()}</div>`;
+  document.querySelectorAll(".seg-btns").forEach(g => g.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(state[g.dataset.group] === b.dataset.v))));
+  try { localStorage.setItem("sampleState", JSON.stringify(state)); } catch (e) {}
+}
+document.querySelector(".mock-bar").addEventListener("click", e => {
+  const b = e.target.closest("button[data-v]"); if (!b) return;
+  state[b.parentElement.dataset.group] = b.dataset.v; render();
+});
+frame.addEventListener("click", e => {
+  const go = e.target.closest("[data-go]");
+  if (go) { e.preventDefault(); state.screen = go.dataset.go; render(); frame.scrollIntoView({ block: "start" }); return; }
+  if (e.target.closest("[data-noop]")) { e.preventDefault(); return; }
+  const an = e.target.closest("[data-analyse]"); if (an) { state.screen = "report"; dAnalyse(render); render(); frame.scrollIntoView({ block: "start" }); return; }
+  const dm = e.target.closest("[data-dm]"); if (dm) { dPick(dm.dataset.dm); render(); return; }
+  const chip = e.target.closest("[data-chips] button"); if (chip) { chip.parentElement.querySelectorAll("button").forEach(c => c.setAttribute("aria-pressed", String(c === chip))); return; }
+  const ev = e.target.closest("[data-t]"); if (ev) select(+ev.dataset.t, ev.dataset.d);
+});
+render();
+</script>

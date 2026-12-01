@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fmtTime } from "../../components/timeline";
 import ReportView from "./ReportView";
 import { parsePayload } from "./payload";
 
@@ -115,7 +116,7 @@ describe("ReportView header and tiles", () => {
     expect(within(screen.getByTestId("report-chips")).getByText("Slides")).toBeInTheDocument();
   });
 
-  it("renders one tile per shown metric and scrolls to its card on click", () => {
+  it("renders one tile per shown metric and shows its card in the spotlight on click", () => {
     const scroll = vi.fn();
     const original = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scroll;
@@ -129,7 +130,10 @@ describe("ReportView header and tiles", () => {
     expect(screen.queryByTestId("tile-S3")).toBeNull();
     fireEvent.click(tile);
     expect(scroll).toHaveBeenCalled();
-    expect(scroll.mock.contexts[0]).toBe(document.getElementById("metric-S1"));
+    const spot = document.getElementById("metric-spotlight")!;
+    expect(scroll.mock.contexts[0]).toBe(spot);
+    expect(spot).toHaveAttribute("data-metric", "S1");
+    expect(tile).toHaveAttribute("aria-pressed", "true");
     Element.prototype.scrollIntoView = original;
   });
 
@@ -148,5 +152,55 @@ describe("ReportView header and tiles", () => {
     expect(screen.getByRole("link", { name: /upload another talk/i })).toHaveAttribute("href", expect.stringMatching(/^\/consent/));
     expect(screen.getByRole("heading", { level: 2, name: "Slides" })).toBeInTheDocument();
     expect(screen.queryByText(/Track A/)).toBeNull();
+  });
+
+  describe("checklist", () => {
+    const labels = { heading: "Your checklist", observed: "Observed", not_observed: "Not clearly observed" };
+    const checklist = [
+      { criterion: "States the main point early.", met: true, claim_timestamps: [4, 75] },
+      { criterion: "Ends with a clear next step.", met: false, claim_timestamps: [] },
+    ];
+    const withChecklist = { ...raw, checklist, checklist_labels: labels };
+
+    it("renders one row per item with config labels, timestamps and the AI tag", () => {
+      render(<ReportView report={parsePayload(withChecklist)} />);
+      const section = screen.getByRole("heading", { name: "Your checklist" }).closest("section")!;
+      expect(within(section).getByText(/AI-written, unvalidated/)).toBeInTheDocument();
+      const rows = within(section).getAllByTestId("checklist-item");
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveTextContent("States the main point early.");
+      expect(rows[0]).toHaveTextContent("Observed");
+      expect(rows[0]).not.toHaveTextContent("Not clearly observed");
+      expect(within(rows[0]).getAllByRole("button")).toHaveLength(2);
+      expect(rows[1]).toHaveTextContent("Not clearly observed");
+      expect(within(rows[1]).queryAllByRole("button")).toHaveLength(0);
+      expect(section.textContent ?? "").not.toMatch(/\d+\s*(of|\/)\s*\d+|%|\b(good|bad|poor)\b/i);
+    });
+
+    it("seeks when a claim timestamp is clicked", () => {
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = vi.fn();
+      render(<ReportView report={parsePayload(withChecklist)} />);
+      const row = screen.getAllByTestId("checklist-item")[0];
+      fireEvent.click(within(row).getByRole("button", { name: fmtTime(75) }));
+      expect(screen.getByText(fmtTime(75), { selector: "strong" })).toBeInTheDocument();
+      Element.prototype.scrollIntoView = original;
+    });
+
+    it("renders nothing for an empty checklist", () => {
+      render(<ReportView report={parsePayload({ ...raw, checklist: [], checklist_labels: labels })} />);
+      expect(screen.queryByRole("heading", { name: "Your checklist" })).toBeNull();
+      expect(screen.queryAllByTestId("checklist-item")).toHaveLength(0);
+    });
+
+    it("renders no checklist when the ai_tag is wrong", () => {
+      render(<ReportView report={parsePayload({ ...withChecklist, ai_tag: "AI-assisted, unvalidated" })} />);
+      expect(screen.queryAllByTestId("checklist-item")).toHaveLength(0);
+    });
+
+    it("renders no checklist without labels", () => {
+      render(<ReportView report={parsePayload({ ...withChecklist, checklist_labels: undefined })} />);
+      expect(screen.queryAllByTestId("checklist-item")).toHaveLength(0);
+    });
   });
 });

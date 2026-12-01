@@ -41,7 +41,14 @@ export interface CriteriaDraftAvailable {
 
 export interface CriteriaDraftUnavailable {
   available: false;
-  reason: "metrics_only" | "no_key" | "provider_error" | "provider_off";
+  reason:
+    | "metrics_only"
+    | "no_key"
+    | "provider_error"
+    | "provider_off"
+    | "busy"
+    | "no_credit"
+    | "bad_key";
   /** Plain-language explanation, as sent by the server. */
   message: string;
   criteria: [];
@@ -142,17 +149,33 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** The server's plain-language reason (FastAPI `detail`), when it sent a string. */
+    readonly detail?: string,
   ) {
     super(message);
     this.name = "ApiError";
   }
 }
 
+async function errorDetail(res: Response): Promise<string | undefined> {
+  try {
+    const detail = ((await res.json()) as { detail?: unknown }).detail;
+    return typeof detail === "string" && detail ? detail : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
+
+/** Kept-video URL for report playback, built on the same API base as every other call. */
+export function mediaUrl(sessionId: string): string {
+  return `${BASE}/api/session/${encodeURIComponent(sessionId)}/media`;
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init);
-  if (!res.ok) throw new ApiError(`Request failed: ${path}`, res.status);
+  if (!res.ok) throw new ApiError(`Request failed: ${path}`, res.status, await errorDetail(res));
   return (await res.json()) as T;
 }
 

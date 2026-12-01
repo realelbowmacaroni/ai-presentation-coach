@@ -51,12 +51,16 @@ B1:
 # Tier 2 optional plug-ins (all M2 Experimental). false = skipped and listed under
 # "What We Did Not Assess". Metrics-Only always wins: B2 and the D1b optional VLM never
 # make an outside call in Metrics-Only, whatever is set here. Part of config_hash.
+# B2, D2 and D3 stay off until their research gates clear (docs/specs/blockers.md Part 2:
+# B2 = TODO-13, see #133; D2 = TODO-16, see #131; D3 follows D2 because its timing comes from
+# the same Track B sync). Do not flip them here: open an issue that records the gate result or
+# the owner's sign-off; it needs manual owner review (#282).
 plugins:
   S5: true
   D1b: true
-  D2: true
-  D3: true
-  B2: true
+  D2: false
+  D3: false
+  B2: false
   B3: true
 
 D2:
@@ -76,6 +80,11 @@ B3:
   yaw_tolerance_deg: 25          # head turned within this counts as facing the camera
   pitch_tolerance_deg: 20
   neutral_pitch_ratio: 0.45      # only used when the transformation matrix is unavailable
+  head_crop_enabled: 1           # retry on a head crop when the full-frame pass finds no face
+  head_crop_margin: 2.4          # crop side = head size (ear/eye/shoulder spacing) x this
+  head_crop_min_px: 48           # smallest crop side, in source pixels
+  head_crop_target_px: 256       # crops smaller than this are upscaled to it
+  head_min_visibility: 0.5       # pose landmark visibility needed to use a point
 
 B2:
   max_segments: 6                # most-active 10 s clips sent for labelling
@@ -94,6 +103,14 @@ slide_sync:
   skip_penalty: 0.2
 
 slides:
+  # D1c contrast and readability (static PDF). WCAG 2.1 SC 1.4.3 values for the ratios and the
+  # large-text sizes; small_text_pt is a team choice (not a WCAG value) and only counts spans.
+  d1c:
+    min_contrast_ratio: 4.5        # WCAG 2.1 SC 1.4.3 (normal text)
+    large_min_contrast_ratio: 3.0  # WCAG 2.1 SC 1.4.3 (large text)
+    large_text_pt: 18              # WCAG "large text": 18 pt or larger
+    large_bold_text_pt: 14         # WCAG "large text": 14 pt or larger when bold
+    small_text_pt: 12              # team choice: spans under this size are counted, not judged
   d1b:
     headline_min_words: 5
     evidence_min_area_share: 0.15
@@ -103,7 +120,6 @@ slides:
 
 llm:
   # Keyed providers only (Settings picks one; Gemini is the default and recommended).
-  # claude_cli / codex_cli stay supported by the adapter but are not selectable and never a fallback.
   provider: gemini               # gemini | openai | anthropic | openrouter | none
   providers:                     # order = the order shown in Settings; each provider's default model lives here
     gemini:
@@ -123,9 +139,23 @@ llm:
       model: google/gemini-3.8-flash
       recommended: false
   prompt_version: "obs-0.1"
+  # Transient failures (timeouts, connection errors, HTTP 429, 500, 502, 503, 504) are retried on the
+  # same provider and model with exponential backoff (base_delay_s, then doubled); a Retry-After
+  # hint is honoured. Bad-key (401/403) and no-credit (402 or a quota error) are never retried.
+  # There is no fallback model: one model per provider per run.
+  retry:
+    attempts: 3                  # total tries per call, the first included
+    base_delay_s: 1              # wait before the second try; doubles each time
+    max_total_wait_s: 15         # never wait longer than this in total across retries
   timeout_s: 240
   max_tokens: 4000
-  temperature: 0
+  temperature: 1                 # provider default; current Claude models reject any other value (#325)
+  # Timed transcript sent to the model (one line per phrase, each starting with its start time in
+  # seconds) and the checks on every observation's quote.
+  transcript_line_words: 12      # a new line after this many words ...
+  transcript_pause_s: 1.0        # ... or at a pause of at least this many seconds between words
+  quote_time_tolerance_s: 5.0    # drop (time_mismatch) if the cited time is further than this from where the quote occurs
+  quote_min_words: 3             # drop (quote_too_short) quotes with fewer words than this
 
 storage:
   keep_media_default: false      # media is deleted after processing unless the user opts in
@@ -150,12 +180,40 @@ criteria:
   max_chars_per_item: 200
   draft_prompt_version: "crit-0.1"
   ai_tag: "AI-assisted, unvalidated"
+  # Shown per checklist item on the report; never counted or summed.
+  result_labels:
+    heading: "Your checklist"
+    observed: "Observed"
+    not_observed: "Not clearly observed"
   # One sentence per reason; {provider} is the label of the provider chosen in Settings.
   unavailable_copy:
     metrics_only: "The checklist needs the optional AI service, which is off in Metrics only. Your goal is still saved, and nothing was sent."
     no_key: "The checklist needs an API key for {provider}, and none is saved. Add one in Settings to turn it on. Your goal is still saved, and nothing was sent."
     provider_error: "The checklist could not be drafted because {provider} could not be reached or declined the request. Your goal is still saved."
+    busy: "{provider} is busy right now. Try again in a minute. Your goal is still saved."
+    no_credit: "Your {provider} account has no API credit left. Add credit in the provider's billing page, or switch provider in Settings. Your goal is still saved."
+    bad_key: "{provider} did not accept the saved key. Check it in Settings. Your goal is still saved."
     provider_off: "The checklist needs the optional AI service, which is turned off. Your goal is still saved, and nothing was sent."
+
+# Settings screen copy. test_key: the "Test key" button makes ONE minimal request with the saved key
+# of the selected provider (no retry, no transcript, no user data). {provider} is the provider label.
+settings:
+  test_key:
+    prompt: "Reply with the single word OK."
+    timeout_s: 30
+    max_tokens: 16
+    button: "Test key"
+    button_busy: "Testing..."
+    failed_to_run: "The key could not be tested. Try again."
+    copy:
+      ok: "Key works. {provider} accepted a tiny test request. Nothing from your recordings was sent."
+      metrics_only: "Test key is off because Metrics-Only is on, so no request is made to the AI provider and the key was not tested."
+      no_key: "No key is saved for {provider}, so there is nothing to test. Save a key first."
+      busy: "{provider} is busy or could not be reached, so the key could not be checked. Try again in a minute."
+      no_credit: "Your {provider} account has no API credit left. Add credit in the provider's billing page, or switch provider."
+      bad_key: "{provider} did not accept this key. Check it and save it again."
+      provider_error: "The key could not be checked because {provider} declined the request or returned an error."
+    unsaved_provider: "Choose Use this provider first, then test its key."
 
 presets:
   Class:
@@ -173,6 +231,7 @@ caveats:
   pitch_prosody: "Pitch variation was one of the voice features that helped predict TED talk ratings (correlational evidence). Whether more variation suits this talk is your call."
   slide_density: "Research on learning (Mayer's multimedia principles) suggests that dense slides compete with speech for attention. That research measured learning, not persuasion. Whether it matters for your audience is your call."
   filler_experimental: "Experimental. Filler counts depend heavily on the speech engine. This one has only been compared with one listener's hand count on two short recordings, which is not a validation. Research does not show a clear effect of fillers on how talks are rated. Whether to work on them is your call."
+  filler_approximate_time: "The speech engine could not time some fillers word by word, so their times show where the nearby stretch of speech starts, not the exact moment. Counts are not affected. Whether it matters for your audience is your call."
   gesture_descriptive: "Experimental. Shows when your hands moved, not whether gestures were effective. Detection can fail with podiums, low light or side angles."
   slide_reading: "Experimental. Research on learning (Mayer's redundancy principle) suggests reading slide text aloud word for word can hurt learning. It measured learning, not persuasion, and some overlap is normal. Whether it matters for your audience is your call."
   loudness_audibility: "Shows how loud the recording was over time, plus any clipped or very quiet stretches. Recording level depends on the microphone and distance, so these are flags about audibility, not about your voice. Whether it matters for your audience is your call."
@@ -229,8 +288,12 @@ copy:
     slide_sync_low_confidence: "Slide-reading overlap and time per slide ({metric}, D3) were not assessed: the speech could not be matched to the slides confidently enough."
     analyzer_failed: "{metric} could not be computed in this run: {reason}."
     plugin_disabled: "{metric} was not assessed because this optional measurement is switched off in this app's configuration."
+    b2_no_vision_adapter: "Illustrative gestures ({metric}) were not assessed because {provider} does not have a vision adapter configured in this app."
     llm_no_key: "AI-written observations were not generated because no API key is saved for {provider}. Add one in Settings to turn them on. Nothing was sent, and all measurements were computed locally."
     analyzer_failed_G: "AI-written observations are not available for this run: {provider} could not be reached or declined the request. All measurements above were computed locally and are unaffected."
+    llm_busy: "AI-written observations are not available for this run: {provider} is busy right now. Try again in a minute. All measurements above were computed locally and are unaffected."
+    llm_no_credit: "AI-written observations are not available for this run: your {provider} account has no API credit left. Add credit in the provider's billing page, or switch provider in Settings. All measurements above were computed locally and are unaffected."
+    llm_bad_key: "AI-written observations are not available for this run: {provider} did not accept the saved key. Check it in Settings. All measurements above were computed locally and are unaffected."
     analyzer_failed_S1: "Speaking pace (S1) could not be computed in this run: {reason}."
     analyzer_failed_S2: "Pauses (S2) could not be computed in this run: {reason}."
     analyzer_failed_S3: "Filler words (S3) could not be computed in this run: {reason}."
