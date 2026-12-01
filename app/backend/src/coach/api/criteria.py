@@ -87,8 +87,10 @@ def draft(request: Request, body: DraftBody) -> dict[str, Any]:
         raise HTTPException(422, "Enter a goal or rubric first.")
     if len(goal) > int(config["intake"]["goal_max_chars"]):
         raise HTTPException(422, "The goal or rubric is too long.")
-    saved = getattr(request.app.state, "settings_state", None)
-    if body.metrics_only or bool(getattr(saved, "metrics_only", False)):
+    from coach.api.settings import settings_state
+
+    # The saved switch counts too, including one saved before the app restarted (#317).
+    if body.metrics_only or settings_state(request.app.state).metrics_only:
         return _unavailable(cfg, "metrics_only", _provider_label(request, config))
     max_items = int(cfg["max_items"])
     max_chars = int(cfg["max_chars_per_item"])

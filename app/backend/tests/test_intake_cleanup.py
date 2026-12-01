@@ -5,7 +5,9 @@ from fastapi.testclient import TestClient
 from coach.api import intake
 from coach.api.app import create_app
 
-FORM = {"consent": "1", "talk_type": "deck", "setting": "class"}
+# No talk_type: it is inferred ("deck" only when a PDF is attached), since a deck talk
+# without a PDF is refused before any file is saved (#317).
+FORM = {"consent": "1", "setting": "class"}
 
 
 def _client(tmp_path):

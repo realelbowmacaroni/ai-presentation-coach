@@ -14,6 +14,9 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import tempfile
+import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +27,10 @@ PROVIDERS = ("openai", "gemini", "anthropic", "openrouter", "asr_api")
 LLM_PROVIDERS = ("gemini", "openai", "anthropic", "openrouter")
 SERVICE = "ai-presentation-coach"
 MASK_PREFIX = "****"
+# One lock for every read-modify-write of keys.json / settings.json in this process, shared
+# by all KeyStore objects (the settings route and the pipeline each make their own), so two
+# saves at the same moment cannot drop each other's change (#317).
+_FILE_LOCK = threading.RLock()
 
 
 class KeyStoreError(ValueError):
@@ -110,12 +117,27 @@ class KeyStore:
         return data if isinstance(data, dict) else {}
 
     def _write(self, path: Path, data: dict[str, Any]) -> None:
+        """Replace ``path`` atomically through a temporary file unique to this write."""
         self.dir.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data), encoding="utf-8")
-        with contextlib.suppress(OSError):
-            tmp.chmod(0o600)
-        os.replace(tmp, path)
+        fd, name = tempfile.mkstemp(dir=self.dir, prefix=f".{path.stem}-", suffix=".tmp")
+        tmp = Path(name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(data))
+            with contextlib.suppress(OSError):
+                tmp.chmod(0o600)
+            os.replace(tmp, path)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+
+    def _update(self, path: Path, change: Callable[[dict[str, Any]], bool | None]) -> None:
+        """Read, change and write ``path`` under the shared lock. ``change`` returning False
+        means nothing changed, so nothing is written."""
+        with _FILE_LOCK:
+            data = self._read(path)
+            if change(data) is not False:
+                self._write(path, data)
 
     # ------------------------------------------------------------- keys
 
@@ -134,14 +156,10 @@ class KeyStore:
             else:
                 self._drop_file_key(provider)
                 return
-        data = self._read(self._keys_path)
-        data[provider] = secret
-        self._write(self._keys_path, data)
+        self._update(self._keys_path, lambda data: data.update({provider: secret}))
 
     def _drop_file_key(self, provider: str) -> None:
-        data = self._read(self._keys_path)
-        if data.pop(provider, None) is not None:
-            self._write(self._keys_path, data)
+        self._update(self._keys_path, lambda data: data.pop(provider, None) is not None)
 
     def clear_key(self, provider: str) -> None:
         _check(provider)
@@ -188,9 +206,7 @@ class KeyStore:
     def set_selected_provider(self, provider: str) -> None:
         if provider not in LLM_PROVIDERS:
             raise KeyStoreError(f"unknown provider (expected one of {', '.join(LLM_PROVIDERS)})")
-        data = self._read(self._settings_path)
-        data["llm_provider"] = provider
-        self._write(self._settings_path, data)
+        self._update(self._settings_path, lambda data: data.update({"llm_provider": provider}))
 
     # ----------------------------------------------------- metrics-only
 
@@ -198,9 +214,7 @@ class KeyStore:
         return bool(self._read(self._settings_path).get("metrics_only", False))
 
     def set_metrics_only(self, on: bool) -> None:
-        data = self._read(self._settings_path)
-        data["metrics_only"] = bool(on)
-        self._write(self._settings_path, data)
+        self._update(self._settings_path, lambda data: data.update({"metrics_only": bool(on)}))
 
     def is_metrics_only(self) -> bool:
         """True when the user toggled Metrics-Only on or no key is set."""

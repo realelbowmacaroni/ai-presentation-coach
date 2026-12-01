@@ -6,12 +6,15 @@ import { ApiError, extractRubric, submitIntake } from "../../lib/api";
 import { clearPendingUpload, peekPendingUpload } from "../../lib/pendingUpload";
 import type { IntakeRequest, IntakeResponse, Setting } from "../../lib/api";
 import {
+  VIDEO_ACCEPT,
+  VIDEO_TYPES_LABEL,
   VISUAL_AIDS,
   formatBytes,
   inferTalkType,
   isMedia,
   isPdf,
   profileIncludes,
+  unsupportedMediaMessage,
 } from "./infer";
 import Icon from "../../components/icons/Icon";
 import type { IconName } from "../../components/icons/Icon";
@@ -24,6 +27,10 @@ export interface IntakeFormProps {
   onDone?: (sessionId: string) => void;
   /** Metrics-Only mode (no AI or filler services): the checklist is never drafted. */
   metricsOnly?: boolean;
+  /** The saved "keep the video" setting from Settings; sent with the upload. */
+  keepMedia?: boolean;
+  /** Called after a successful upload (the page uses it to use up this consent). */
+  onUploaded?: () => void;
 }
 
 const SETTINGS: { value: Setting; label: string; hint: string; icon: IconName }[] = [
@@ -37,6 +44,10 @@ export function plainError(err: unknown): string {
   if (err instanceof ApiError && err.status === 413) {
     return "That file is too large to upload. Try a shorter or smaller recording.";
   }
+  // The server's own plain-language reason, e.g. "The goal or rubric is too long."
+  if (err instanceof ApiError && err.status === 422 && err.detail) {
+    return `${err.detail} Nothing was analysed.`;
+  }
   if (err instanceof ApiError && err.status && err.status >= 400 && err.status < 500) {
     return "The upload was not accepted. Check the files and try again.";
   }
@@ -47,7 +58,13 @@ function defaultSubmit(req: IntakeRequest): Promise<IntakeResponse> {
   return submitIntake(req);
 }
 
-export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly = false }: IntakeFormProps) {
+export default function IntakeForm({
+  submit = defaultSubmit,
+  onDone,
+  metricsOnly = false,
+  keepMedia = false,
+  onUploaded,
+}: IntakeFormProps) {
   // A recording dropped on the home page arrives here after the consent step.
   const [video, setVideo] = useState<File | null>(() => {
     const dropped = peekPendingUpload();
@@ -75,7 +92,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
   function pickVideo(file: File | null) {
     if (!file) return;
     if (!isMedia(file)) {
-      setError("That does not look like a video or audio file.");
+      setError(unsupportedMediaMessage(file));
       return;
     }
     setError(null);
@@ -137,7 +154,8 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
       const res = await submit({
         video,
         pdf,
-        consent: true, // the consent screen precedes this page
+        consent: true, // the Upload page only renders after the consent step (consentGate)
+        keepMedia: keepMedia || undefined,
         talkType,
         setting,
         deliveryOverride: talkType === "voice_only" ? aids : null,
@@ -146,6 +164,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
         approvedCriteria: metricsOnly ? null : approvedCriteria,
       });
       setProgress(100);
+      onUploaded?.();
       onDone?.(res.session_id);
     } catch (err) {
       setError(plainError(err));
@@ -171,7 +190,7 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
         name="video"
         aria-label="Video file"
         tabIndex={-1}
-        accept="video/*,audio/*,.mp4,.mov,.mkv,.webm,.m4a,.wav"
+        accept={VIDEO_ACCEPT}
         onChange={(e) => {
           pickVideo(e.target.files?.[0] ?? null);
           e.target.value = "";
@@ -220,8 +239,8 @@ export default function IntakeForm({ submit = defaultSubmit, onDone, metricsOnly
                 <Icon name="video" size={20} />
               </span>
               <div className={styles.fileText}>
-                <b>Drop a video or audio file here</b>
-                <small>MP4, MOV, MKV, WebM, M4A or WAV</small>
+                <b>Drop a video file here</b>
+                <small>{VIDEO_TYPES_LABEL}</small>
               </div>
               <button type="button" onClick={() => videoInput.current?.click()}>
                 Choose a video

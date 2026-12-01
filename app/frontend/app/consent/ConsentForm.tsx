@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import AiExplainer from "../../components/AiExplainer";
 import Icon from "../../components/icons/Icon";
+import { clearPendingUpload } from "../../lib/pendingUpload";
 import { postConsent } from "./copy";
 import type { ConsentChoice, ConsentCopy } from "./copy";
 import styles from "./consent.module.css";
@@ -111,7 +112,8 @@ export default function ConsentForm({ copy, savedMetricsOnly = false, save = (c)
         <button type="submit" className={`primary ${styles.continue}`} disabled={!acknowledged || busy}>
           Continue to upload <Icon name="arrow-right" size={16} />
         </button>
-        <Link href="/" className={styles.cancel}>
+        {/* Cancelling drops a recording dropped on Home, so it is not preselected on a later upload. */}
+        <Link href="/" className={styles.cancel} onClick={() => clearPendingUpload()}>
           Cancel
         </Link>
       </div>

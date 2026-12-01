@@ -37,6 +37,13 @@ class MemoryKeyStore:
     def __init__(self) -> None:
         self._keys: dict[str, str] = {}
         self._selected: str | None = None
+        self._metrics_only = False
+
+    def saved_metrics_only(self) -> bool:
+        return self._metrics_only
+
+    def save_metrics_only(self, on: bool) -> None:
+        self._metrics_only = bool(on)
 
     def selected_provider(self) -> str:
         return self._selected or default_provider(load_config()[0])
@@ -80,11 +87,36 @@ class SettingsIn(BaseModel):
     llm_provider: str | None = None  # id of a keyed provider; saved before api_key
 
 
+def settings_state(app_state: Any) -> SettingsState:
+    """The app's settings, created on first use.
+
+    Metrics-Only is seeded from the key store's saved value, so a switch the user turned on
+    stays on after the app restarts (#317). Every route that honours Metrics-Only reads it
+    through here, not through ``app.state`` directly, so the saved value is never skipped.
+    """
+    if not hasattr(app_state, "settings_state"):
+        state = SettingsState()
+        store = getattr(app_state, "key_store", None)
+        saved = getattr(store, "saved_metrics_only", None)
+        if callable(saved):
+            try:
+                state.metrics_only = bool(saved())
+            except Exception:  # noqa: BLE001 - unreadable store: start with the switch on, not off
+                state.metrics_only = True
+        app_state.settings_state = state
+    return app_state.settings_state
+
+
+def _set_metrics_only(request: Request, on: bool) -> None:
+    """Change Metrics-Only in memory and in the key store, so it survives a restart."""
+    _state(request).metrics_only = on
+    save = getattr(_keys(request), "save_metrics_only", None)
+    if callable(save):
+        save(on)
+
+
 def _state(request: Request) -> SettingsState:
-    st = request.app.state
-    if not hasattr(st, "settings_state"):
-        st.settings_state = SettingsState()
-    return st.settings_state
+    return settings_state(request.app.state)
 
 
 def _keys(request: Request) -> KeyStore:
@@ -140,7 +172,8 @@ def post_consent(request: Request, body: ConsentIn) -> dict[str, Any]:
     }
     s.consents.append(record)
     # #255: consent can only switch Metrics-Only on; turning it off is Settings' job.
-    s.metrics_only = s.metrics_only or body.metrics_only
+    if body.metrics_only and not s.metrics_only:
+        _set_metrics_only(request, True)
     return record
 
 
@@ -158,7 +191,8 @@ def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
         raise HTTPException(422, "Unknown AI provider.")
     s = _state(request)
     s.keep_media_default = body.keep_media_default
-    s.metrics_only = body.metrics_only
+    if body.metrics_only != s.metrics_only:
+        _set_metrics_only(request, body.metrics_only)
     if body.llm_provider is not None:
         keys.set_selected_provider(body.llm_provider)
     if body.api_key is not None:

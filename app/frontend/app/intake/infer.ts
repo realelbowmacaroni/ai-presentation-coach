@@ -17,8 +17,34 @@ export function isPdf(file: File): boolean {
   return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 }
 
+/** File extensions the server accepts for the recording (`VIDEO_EXTS` in `api/intake.py`). */
+export const VIDEO_EXTENSIONS = [".mp4", ".mov", ".m4v", ".mkv", ".webm"] as const;
+
+/** Human list for the Upload and Home pages. */
+export const VIDEO_TYPES_LABEL = "MP4, MOV, M4V, MKV or WebM";
+
+/** The value for a file input's `accept` attribute. */
+export const VIDEO_ACCEPT = `video/*,${VIDEO_EXTENSIONS.join(",")}`;
+
+/**
+ * A recording the server will take. The server checks the file extension, so the name decides;
+ * audio-only files (M4A, WAV, MP3) are refused here instead of failing after a full upload.
+ */
 export function isMedia(file: File): boolean {
-  return /^(video|audio)\//.test(file.type) || /\.(mp4|mov|mkv|webm|m4a|wav)$/i.test(file.name);
+  const name = file.name.toLowerCase();
+  return VIDEO_EXTENSIONS.some((ext) => name.endsWith(ext));
+}
+
+/** A file the browser labels as audio, so the message can say audio-only is not supported. */
+export function isAudioOnly(file: File): boolean {
+  return /^audio\//.test(file.type) || /\.(m4a|wav|mp3|aac|ogg|flac)$/i.test(file.name);
+}
+
+/** The message shown when a chosen recording is not a supported video. */
+export function unsupportedMediaMessage(file: File): string {
+  return isAudioOnly(file)
+    ? `Audio-only recordings are not supported yet. Choose a video file (${VIDEO_TYPES_LABEL}).`
+    : `That file type is not supported. Choose a video file (${VIDEO_TYPES_LABEL}).`;
 }
 
 /** Human-readable file size, e.g. "214 MB". */

@@ -89,6 +89,23 @@ describe("SettingsPanel", () => {
     expect(await screen.findByTestId("metrics-only-banner")).toBeInTheDocument();
   });
 
+  it("does not save a provider picked but not confirmed when Metrics-Only is toggled (#316)", async () => {
+    const api = makeApi(withKey, { ...withKey, metrics_only: true });
+    render(<SettingsPanel api={api} />);
+    fireEvent.change(await screen.findByLabelText("AI provider"), { target: { value: "openai" } });
+    fireEvent.click(screen.getByLabelText(/Metrics-Only \(no AI or filler services/));
+    await waitFor(() => expect(api.save).toHaveBeenCalled());
+    expect(api.save.mock.calls[0][0]).toEqual({ keep_media_default: false, metrics_only: true });
+  });
+
+  it("still saves the picked provider with Use this provider", async () => {
+    const api = makeApi(withKey);
+    render(<SettingsPanel api={api} />);
+    fireEvent.change(await screen.findByLabelText("AI provider"), { target: { value: "openai" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this provider" }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ llm_provider: "openai" })));
+  });
+
   it("lists providers in server order with Gemini first, recommended and preselected", async () => {
     render(<SettingsPanel api={makeApi(empty)} />);
     const select = (await screen.findByLabelText("AI provider")) as HTMLSelectElement;
@@ -200,6 +217,15 @@ describe("SettingsPanel Test key", () => {
     expect(await screen.findByTestId("test-key-result")).toHaveTextContent(text);
     expect(api.testKey).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).not.toContain(SECRET);
+  });
+
+  it("clears an old result when another provider is picked (#316)", async () => {
+    const api = withTest(withKey, "ok");
+    render(<SettingsPanel api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Test key" }));
+    await screen.findByTestId("test-key-result");
+    fireEvent.change(screen.getByLabelText("AI provider"), { target: { value: "openai" } });
+    expect(screen.queryByTestId("test-key-result")).toBeNull();
   });
 
   it("is disabled in Metrics-Only with the served reason and makes no call", async () => {

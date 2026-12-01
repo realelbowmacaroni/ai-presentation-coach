@@ -54,6 +54,18 @@ describe("Home", () => {
     expect(push).toHaveBeenCalledWith("/consent/");
   });
 
+  it("forgets an earlier drop that never went through consent (#316)", () => {
+    setPendingUpload(new File(["x"], "old.mp4", { type: "video/mp4" }));
+    render(<Home />);
+    expect(peekPendingUpload()).toBeNull();
+  });
+
+  it("lists only the video types the server accepts", () => {
+    render(<Home />);
+    expect(document.body.textContent).toContain("MP4, MOV, M4V, MKV or WebM");
+    expect(document.body.textContent).not.toMatch(/M4A|WAV/);
+  });
+
   it("links to settings", () => {
     render(<Home />);
     expect(screen.getByRole("link", { name: /change in settings/i })).toHaveAttribute(

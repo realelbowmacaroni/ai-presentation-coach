@@ -146,7 +146,10 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
               name="llm_provider"
               value={provider}
               disabled={busy}
-              onChange={(e) => setPicked(e.target.value)}
+              onChange={(e) => {
+                setPicked(e.target.value);
+                setTestResult(null); // a result belongs to the provider it was run for
+              }}
             >
               {providers.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -237,7 +240,12 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             checked={view.metrics_only}
             disabled={busy}
             onChange={(e) =>
-              void push({ ...base(view), metrics_only: e.target.checked }, "Setting saved.")
+              // No llm_provider: a provider picked but not confirmed with "Use this provider"
+              // must not be saved by this switch.
+              void push(
+                { keep_media_default: view.keep_media_default, metrics_only: e.target.checked },
+                "Setting saved.",
+              )
             }
           />
           <span>Metrics-Only (no AI or filler services)</span>

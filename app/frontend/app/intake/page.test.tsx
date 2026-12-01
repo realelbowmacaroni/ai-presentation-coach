@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearConsent, hasConsented, markConsented } from "../../lib/consentGate";
 import IntakePage from "./page";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
 
 const submitIntake = vi.fn();
 const getSettings = vi.fn();
@@ -26,6 +28,8 @@ describe("IntakePage", () => {
 
   beforeEach(() => {
     push.mockReset();
+    replace.mockReset();
+    markConsented(); // these tests start after the consent step
     submitIntake.mockReset();
     getSettings.mockReset();
     getSettings.mockResolvedValue({ keep_media_default: false, metrics_only: false });
@@ -69,5 +73,49 @@ describe("IntakePage", () => {
     chooseVideoAndSubmit();
     await waitFor(() => expect(submitIntake).toHaveBeenCalled());
     expect(submitIntake.mock.calls[0][0]).toMatchObject({ metricsOnly: true, approvedCriteria: null });
+  });
+
+  it("sends the user to the consent step when the page is opened directly", async () => {
+    clearConsent();
+    render(<IntakePage />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/consent/"));
+    expect(screen.queryByLabelText(/Video file/)).toBeNull();
+    expect(submitIntake).not.toHaveBeenCalled();
+  });
+
+  it("uses up the consent after a successful upload", async () => {
+    submitIntake.mockResolvedValue({ session_id: "s1" });
+    render(<IntakePage />);
+    chooseVideoAndSubmit();
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(hasConsented()).toBe(false);
+  });
+
+  it("keeps the consent when the upload fails, so the user can retry", async () => {
+    submitIntake.mockRejectedValue(new Error("boom"));
+    render(<IntakePage />);
+    chooseVideoAndSubmit();
+    await screen.findByRole("alert");
+    expect(hasConsented()).toBe(true);
+  });
+
+  it("sends the saved keep-the-video setting with the upload", async () => {
+    getSettings.mockResolvedValue({ keep_media_default: true, metrics_only: false });
+    submitIntake.mockResolvedValue({ session_id: "s1" });
+    render(<IntakePage />);
+    await waitFor(() => expect(getSettings).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    chooseVideoAndSubmit();
+    await waitFor(() => expect(submitIntake).toHaveBeenCalled());
+    expect(submitIntake.mock.calls[0][0]).toMatchObject({ keepMedia: true });
+  });
+
+  it("does not ask to keep the video when the saved setting is off", async () => {
+    submitIntake.mockResolvedValue({ session_id: "s1" });
+    render(<IntakePage />);
+    await new Promise((r) => setTimeout(r, 0));
+    chooseVideoAndSubmit();
+    await waitFor(() => expect(submitIntake).toHaveBeenCalled());
+    expect(submitIntake.mock.calls[0][0].keepMedia).toBeFalsy();
   });
 });
