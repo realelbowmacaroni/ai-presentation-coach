@@ -247,3 +247,62 @@ def test_crisper_missing_model_error_has_no_path(models_dir, monkeypatch):
     msg = str(ei.value)
     assert "installer" in msg
     assert str(models_dir) not in msg
+
+
+def _clip():
+    return AudioClip(samples=[0.0] * 16000, sample_rate=16000)
+
+
+def test_gpu_out_of_memory_retries_slot_ab_on_the_cpu(monkeypatch):
+    calls = []
+    cleared = []
+    monkeypatch.setattr(asr_local, "clear_model_cache", lambda: cleared.append(True))
+
+    def main(audio):
+        calls.append(asr_local._FORCE_CPU)
+        if len(calls) == 1:
+            raise RuntimeError("CUDA out of memory. Tried to allocate 20.00 MiB.")
+        return [Word("hello", 0.0, 0.5)]
+
+    a = LocalVerbatimASR(CFG, main_backend=main, filler_backend=lambda x, m: [])
+    tr = a.transcribe(_clip())
+    assert calls == [False, True]  # first on the GPU, then again with the CPU forced
+    assert cleared == [True]
+    assert [w.text for w in tr.words] == ["hello"]
+    assert asr_local._FORCE_CPU is False  # the fallback does not leak into the next run
+
+
+def test_other_errors_are_not_retried():
+    def main(audio):
+        raise RuntimeError("model file is corrupt")
+
+    a = LocalVerbatimASR(CFG, main_backend=main, filler_backend=lambda x, m: [])
+    with pytest.raises(RuntimeError, match="corrupt"):
+        a.transcribe(_clip())
+
+
+def test_out_of_memory_on_the_cpu_too_is_raised(monkeypatch):
+    monkeypatch.setattr(asr_local, "clear_model_cache", lambda: None)
+
+    def main(audio):
+        raise MemoryError("out of memory")
+
+    a = LocalVerbatimASR(CFG, main_backend=main, filler_backend=lambda x, m: [])
+    with pytest.raises(MemoryError):
+        a.transcribe(_clip())
+
+
+def test_forced_cpu_overrides_auto_and_cuda_devices(monkeypatch):
+    monkeypatch.setattr(asr_local, "_FORCE_CPU", True)
+    assert asr_local._device({"device": "auto"}) == ("cpu", "int8")
+    assert asr_local._device({"device": "cuda"}) == ("cpu", "int8")
+    assert asr_local._cuda_ok() is False
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [RuntimeError("CUDA out of memory."), RuntimeError("CUDA failed with error out of memory")],
+)
+def test_is_gpu_oom_matches_torch_and_ctranslate2_messages(exc):
+    assert asr_local.is_gpu_oom(exc)
+    assert not asr_local.is_gpu_oom(RuntimeError("Library cublas64_12.dll is not found"))
