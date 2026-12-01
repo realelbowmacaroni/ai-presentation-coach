@@ -67,6 +67,20 @@ def _unavailable(cfg: dict[str, Any], reason: str, label: str = "") -> dict[str,
     }
 
 
+def _draft_config(config: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
+    """Copy of the config with the checklist draft's own timeout and retry (``criteria.*``).
+
+    The adapter reads ``llm.timeout_s`` and ``llm.retry``; the draft is a small prompt, so it
+    must not inherit the report-notes limits. The shared config object is left untouched.
+    """
+    llm = dict(config.get("llm") or {})
+    llm["timeout_s"] = float(cfg["timeout_s"])
+    retry = dict(llm.get("retry") or {})
+    retry["attempts"] = 1 + min(max(int(cfg["retry_attempts"]), 0), 1)
+    llm["retry"] = retry
+    return {**config, "llm": llm}
+
+
 def _clean(items: Any, max_items: int, max_chars: int) -> list[str]:
     out: list[str] = []
     for item in items:
@@ -96,12 +110,13 @@ def draft(request: Request, body: DraftBody) -> dict[str, Any]:
     max_chars = int(cfg["max_chars_per_item"])
     factory: LLMFactory | None = getattr(request.app.state, "llm_factory", None)
     label = _provider_label(request, config)
+    draft_config = _draft_config(config, cfg)
     try:
         if factory is None:
             backend = getattr(getattr(request.app.state, "key_store", None), "backend", None)
-            made = default_llm_factory(config, backend)
+            made = default_llm_factory(draft_config, backend)
         else:
-            made = factory(config)
+            made = factory(draft_config)
         llm, reason = made if isinstance(made, tuple) else (made, "provider_error")
         if llm is None:
             return _unavailable(cfg, reason or "provider_error", label)

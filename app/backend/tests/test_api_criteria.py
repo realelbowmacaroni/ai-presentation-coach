@@ -311,3 +311,62 @@ def test_extract_writes_nothing_to_disk(tmp_path, monkeypatch):
     r = extract(c, "rubric.exe", b"nope")
     assert r.status_code == 422
     assert list(work.iterdir()) == [] and list(spool.iterdir()) == []
+
+
+# ---------------------------------------------------- own timeout and retry (#321)
+
+
+def test_criteria_has_its_own_short_limits_in_config():
+    assert 0 < float(LIMITS["timeout_s"]) < float(CFG["llm"]["timeout_s"])
+    assert int(LIMITS["retry_attempts"]) in (0, 1)  # at most one retry
+
+
+def test_factory_gets_the_criteria_limits_and_shared_config_is_untouched():
+    seen = []
+
+    def factory(config):
+        seen.append(config)
+        return RecordingLLM()
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    app.state.llm_factory = factory
+    assert TestClient(app).post("/api/criteria/draft", json={"goal": "g"}).json()["available"]
+    llm = seen[0]["llm"]
+    assert llm["timeout_s"] == float(LIMITS["timeout_s"])
+    assert llm["retry"]["attempts"] == 1 + int(LIMITS["retry_attempts"])
+    # the report-notes limits and the rest of the retry numbers are not changed for others
+    assert CFG["llm"]["timeout_s"] != llm["timeout_s"]
+    assert load_config()[0]["llm"]["retry"]["attempts"] == CFG["llm"]["retry"]["attempts"]
+    assert llm["retry"]["base_delay_s"] == CFG["llm"]["retry"]["base_delay_s"]
+
+
+def test_real_adapter_tries_at_most_twice_with_the_short_timeout(monkeypatch):
+    from coach import pipeline
+    from coach.analyzers.llm_byok import LLMTransportError
+
+    class Store:
+        def get_secret(self, provider):
+            return "fake-key-not-real-123"
+
+        def selected_provider(self):
+            return "gemini"
+
+    timeouts = []
+
+    def transport(url, headers, body, timeout):
+        timeouts.append(timeout)
+        raise LLMTransportError("provider returned HTTP 503", status=503)
+
+    def factory(config, store=None):
+        llm, reason = pipeline.resolve_llm(config, False, store=Store(), transport=transport)
+        llm._sleep = lambda s: None  # never really wait in a test
+        return llm, reason
+
+    monkeypatch.setattr("coach.api.criteria.default_llm_factory", factory)
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    body = TestClient(app).post("/api/criteria/draft", json={"goal": "g"}).json()
+    assert body["available"] is False and body["reason"] == "busy"
+    assert len(timeouts) == 1 + int(LIMITS["retry_attempts"]) <= 2
+    assert set(timeouts) == {float(LIMITS["timeout_s"])}

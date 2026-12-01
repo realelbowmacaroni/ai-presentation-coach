@@ -179,6 +179,11 @@ criteria:
   max_items: 10
   max_chars_per_item: 200
   draft_prompt_version: "crit-0.1"
+  # The checklist draft is one small prompt, so it gets its own short limits instead of the
+  # report-notes ones in llm.timeout_s and llm.retry (#321). Worst case is about
+  # (1 + retry_attempts) * timeout_s plus the short retry wait.
+  timeout_s: 60                  # seconds to wait for the provider on each try
+  retry_attempts: 1              # retries after the first try (0 = none); never more than one
   ai_tag: "AI-assisted, unvalidated"
   # Shown per checklist item on the report; never counted or summed.
   result_labels:
