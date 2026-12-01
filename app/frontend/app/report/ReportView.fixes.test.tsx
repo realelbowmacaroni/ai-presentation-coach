@@ -29,12 +29,18 @@ const facing = (share: number | null) => [
 const s1 = ev("S1-0000", "S1", 0, 60, { kind: "window", wpm: 100, window_s: 30 }, { display: "measured" });
 
 describe("report fixes (#322)", () => {
-  it("draws no Facing row when facing was not measured, and draws it when measured", () => {
+  it("shows Not measured with no data on the Facing row when unmeasured, and draws it when measured", () => {
     const off = render(<ReportView report={parsePayload({ ...base, events: [s1, ...facing(null)] })} />);
-    expect(screen.queryByTestId("lane-B3")).toBeNull();
+    const unmeasured = screen.getByTestId("lane-B3");
+    expect(unmeasured).toHaveTextContent("Not measured");
+    expect(unmeasured.querySelector("polyline")).toBeNull();
+    expect(unmeasured.querySelectorAll("button")).toHaveLength(0);
     off.unmount();
     render(<ReportView report={parsePayload({ ...base, events: [s1, ...facing(0.8)] })} />);
-    expect(screen.getByTestId("lane-B3")).toBeInTheDocument();
+    const measured = screen.getByTestId("lane-B3");
+    expect(measured).not.toHaveTextContent("Not measured");
+    expect(measured.querySelector("polyline")).not.toBeNull();
+    expect(measured.querySelectorAll("button").length).toBeGreaterThan(0);
   });
 
   const slides = (metric: string) =>
