@@ -84,6 +84,7 @@ flowchart LR
 | [docs/research/references.md](docs/research/references.md) | Peer-reviewed citations, reliability ceilings, and full study details behind every design choice. |
 | [docs/specs/blockers.md](docs/specs/blockers.md) | Active MVP engineering/privacy blockers and deferred Thesis/Capstone governance gates. |
 | [docs/specs/test-videos.md](docs/specs/test-videos.md) | Real-speaker smoke-test video links covering stages, cutouts, PiP webcams, screen-only talks, and companion PDFs. |
+| [docs/specs/v0.2-additions.md](docs/specs/v0.2-additions.md) | **v0.2 additions (owner, post-v0.1.1):** CPU/GPU allocation, custom rubric in Measurements and the timeline, run timing and hardware usage in the profile, timeline legend and plain labels. |
 | [docs/collaboration/LOCKS.md](docs/collaboration/LOCKS.md) | GitHub Issues collab-lock protocol and `self-* → dev → main → Release` workflow. |
 | [docs/architecture/interactive-explorer.html](docs/architecture/interactive-explorer.html) | Minimal-maintenance static HTML snapshot *(the Markdown docs above are the single source of truth)*. |
 | [app/README.md](app/README.md) | Application workspace layout (`Status: Phase 1 MVP code on dev-phase-1, pre-release`). |
