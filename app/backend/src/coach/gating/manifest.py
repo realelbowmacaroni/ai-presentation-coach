@@ -34,6 +34,9 @@ S3_DISCOURSE_MARKERS = "s3_discourse_markers"
 BLOCKED_DETECTOR = "blocked_detector"
 ANALYZER_FAILED = "analyzer_failed"
 PLUGIN_DISABLED = "plugin_disabled"
+LLM_BUSY = "llm_busy"
+LLM_NO_CREDIT = "llm_no_credit"
+LLM_BAD_KEY = "llm_bad_key"
 
 
 @dataclass(frozen=True)

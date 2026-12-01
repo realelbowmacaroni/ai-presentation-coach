@@ -165,6 +165,14 @@ _PLAIN_REASONS = {
 }
 
 
+# Slot G failure class (from ``classify_error``) -> manifest copy key in thresholds.yaml.
+_LLM_REASON_KEYS = {
+    "busy": mf.LLM_BUSY,
+    "no_credit": mf.LLM_NO_CREDIT,
+    "bad_key": mf.LLM_BAD_KEY,
+}
+
+
 def _plain_reason(exc: Exception) -> str:
     """One plain sentence fragment for the manifest; never a path or exception text."""
     return _PLAIN_REASONS.get(type(exc).__name__, "an unexpected error occurred while running it")
@@ -432,9 +440,24 @@ def run_pipeline(
                 slide_timeline=tuple(slide_spans),
                 duration_s=dur,
             )
-            result = attempt(
-                "G", lambda: slots.llm.run(request), provider=_llm_label(slots, config)
-            )
+            llm_label = _llm_label(slots, config)
+            try:
+                result = slots.llm.run(request)
+            except Exception as exc:  # noqa: BLE001 - AI notes are optional; never abort the run
+                from coach.analyzers.llm_byok import classify_error
+
+                failure = exc
+                specific = _LLM_REASON_KEYS.get(classify_error(exc))
+                if specific is None:
+
+                    def _reraise() -> None:
+                        raise failure
+
+                    attempt("G", _reraise, provider=llm_label)
+                else:
+                    log.warning("analyzer G failed: %s", classify_error(exc))
+                    exclusions.append(mf.Exclusion(specific, "G", None, llm_label))
+                result = None
             if result is not None:
                 observations, shadows, checklist = _parse_llm(result.payload, inputs.criteria)
 
@@ -597,7 +620,8 @@ def resolve_llm(
             "quote_time_tolerance_s",
             "quote_min_words",
         ) if k in section}
-        extra = {"transport": transport} if transport is not None else {}
+        extra: dict[str, Any] = {"transport": transport} if transport is not None else {}
+        extra["retry"] = section.get("retry")
         llm = ByokLLM(
             provider,
             str(entry.get("model") or section.get("model") or ""),
