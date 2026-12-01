@@ -220,3 +220,8 @@ def test_locked_coach_install_is_local_wheel_only(monkeypatch, tmp_path):
     coach = cmds[coach_i]
     assert "--no-index" in coach and "--no-deps" in coach
     assert coach[coach.index("--find-links") + 1] == str(wheels)
+
+
+def test_batch_launcher_passes_loopback_allowed_hosts():
+    assert "allowed_hosts=a.LOOPBACK_HOSTS" in bundle.LAUNCHER
+    assert "a.create_app(static_dir=" in bundle.LAUNCHER

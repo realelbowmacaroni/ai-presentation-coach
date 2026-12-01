@@ -46,7 +46,8 @@ LAUNCHER = (
     'set "PATH=%ROOT%bin;%PATH%"\r\n'
     '"%ROOT%python\\python.exe" -c "import uvicorn; from pathlib import Path; '
     "from coach.api import app as a; "
-    "uvicorn.run(a.create_app(static_dir=Path(r'%ROOT%frontend\\out')), "
+    "uvicorn.run(a.create_app(static_dir=Path(r'%ROOT%frontend\\out'), "
+    "allowed_hosts=a.LOOPBACK_HOSTS), "
     'host=a.HOST, port=a.PORT)"\r\n'
 )
 

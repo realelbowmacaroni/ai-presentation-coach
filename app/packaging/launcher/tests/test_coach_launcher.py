@@ -304,3 +304,9 @@ def test_load_webview_returns_none_when_missing(monkeypatch):
 
     monkeypatch.setattr(builtins, "__import__", fake)
     assert cl.load_webview() is None
+
+
+def test_server_code_passes_loopback_allowed_hosts_and_compiles():
+    compile(cl.SERVER_CODE, "<server>", "exec")
+    assert "from coach.api.app import create_app, LOOPBACK_HOSTS" in cl.SERVER_CODE
+    assert "allowed_hosts=LOOPBACK_HOSTS" in cl.SERVER_CODE
