@@ -121,3 +121,11 @@ def test_report_observations_need_ai_tag():
     ReportPayload(
         **make_session(observations=[make_obs()], ai_tag=AI_TAG, what_we_did_not_assess=["x"])
     )
+
+
+def test_report_checklist_needs_ai_tag():
+    item = {"criterion": "Opens with a question", "met": True, "claim_timestamps": [1.0]}
+    with pytest.raises(ValidationError):
+        ReportPayload(**make_session(checklist=[item], what_we_did_not_assess=["x"]))
+    ok = ReportPayload(**make_session(checklist=[item], ai_tag=AI_TAG, what_we_did_not_assess=["x"]))
+    assert ok.overall_score is None
