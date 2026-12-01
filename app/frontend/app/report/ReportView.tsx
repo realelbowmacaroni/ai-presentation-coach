@@ -228,6 +228,28 @@ export default function ReportView({ report, caveats, mediaUrl }: ReportViewProp
         </section>
       )}
 
+      {report.checklist.length > 0 && report.checklist_labels && (
+        <section id="checklist" className={styles.aiPanel} aria-labelledby="chk-h">
+          <h2 id="chk-h">{report.checklist_labels.heading}</h2>
+          <p className={styles.aiTag}>{report.ai_tag ?? AI_TAG}</p>
+          <ul className={styles.obs}>
+            {report.checklist.map((c, i) => (
+              <li key={`${c.criterion}-${i}`} className={styles.aiItem} data-testid="checklist-item">
+                <p>{c.criterion}</p>
+                <span className={styles.chkLabel}>
+                  {c.met ? report.checklist_labels!.observed : report.checklist_labels!.not_observed}
+                </span>
+                {c.claim_timestamps.map((t, j) => (
+                  <button key={`${t}-${j}`} type="button" className={styles.ts} onClick={() => seek(t)}>
+                    {fmtTime(t)}
+                  </button>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section id="not-assessed" className={`card ${styles.notAssessed}`} aria-labelledby="na-h">
         <h2 id="na-h">What we did not assess</h2>
         <ul>
