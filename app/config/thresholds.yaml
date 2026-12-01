@@ -149,7 +149,7 @@ llm:
     max_total_wait_s: 15         # never wait longer than this in total across retries
   timeout_s: 240
   max_tokens: 4000
-  temperature: 0
+  temperature: 1                 # provider default; current Claude models reject any other value (#325)
   # Timed transcript sent to the model (one line per phrase, each starting with its start time in
   # seconds) and the checks on every observation's quote.
   transcript_line_words: 12      # a new line after this many words ...
