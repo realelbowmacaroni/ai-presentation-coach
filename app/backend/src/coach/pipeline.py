@@ -14,12 +14,26 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from coach.analyzers import fillers, gesture, pitch, speech_timing
+from coach.compute import (
+    ComputePlan,
+    Hardware,
+    RunMeter,
+    ai_step,
+    describe_device,
+    detect_hardware,
+    fallback_text,
+    outcome_category,
+)
+from coach.compute import normalise as normalise_compute
+from coach.compute import resolve as resolve_compute
+from coach.compute.meter import attempt_seconds, take_pending_ai_steps
 from coach.config import compute_hash, load_config
 from coach.gating import axes
 from coach.gating import manifest as mf
@@ -188,10 +202,59 @@ def run_pipeline(
     store: EventStore | None = None,
     progress: ProgressFn = _noop,
     v1_records: Iterable[axes.V1Record] = (),
+    plan: ComputePlan | None = None,
+    hardware: Hardware | None = None,
 ) -> dict[str, Any]:
-    """Run the whole pipeline and return the firewall-projected report dict."""
+    """Run the whole pipeline and return the firewall-projected report dict.
+
+    ``plan`` is the per-slot device plan (OPT-1). With no plan the run records its timings but
+    does not sample hardware (RUN-H), so tests with fake slots start no background thread.
+    """
     cfg_hash = compute_hash(config)
     version = str(config["pipeline_version"])
+    compute_cfg = config.get("compute") or {}
+    meter = RunMeter(
+        sampling=plan.settings.sampling if plan is not None else False,
+        interval_s=float(compute_cfg.get("sample_interval_s", 1.0)),
+    )
+    emit = progress
+    notify = getattr(progress, "note", None)  # optional: a plain-words notice for the progress page
+
+    def progress(stage: str, frac: float) -> None:
+        if stage == "done":
+            meter.end_stage()
+        else:
+            meter.stage(stage)
+        emit(stage, frac)
+
+    def report_slot(slot: str, adapter: Any) -> None:
+        """Record the device a slot really used, and say so plainly if it fell back."""
+        if plan is None:
+            return
+        planned = plan.slots.get(slot)
+        if planned is None or planned.device is None:
+            return
+        hw = hardware or detect_hardware()
+        rep_fn = getattr(adapter, "device_report", None)
+        rep = rep_fn() if callable(rep_fn) else {}
+        used = rep.get("device") or planned.device
+        reason = rep.get("fallback") or (planned.fallback if planned.notice else None)
+        threads = plan.cpu_threads or hw.cpu_threads
+        meter.set_device(
+            slot,
+            {
+                "requested": planned.requested,
+                "device": used,
+                "device_class": describe_device(used, hw, config, threads),
+                "cpu_threads": threads if used == "cpu" else None,
+                "fallback": reason,
+            },
+        )
+        if reason:
+            meter.add_fallback(slot, fallback_text(config, slot, reason, "fallback_summary"))
+            if callable(notify):
+                notify(fallback_text(config, slot, reason))
+
     exclusions: list[mf.Exclusion] = []
     events: list[Event] = []
     shadows: list[ShadowRating] = []
@@ -227,6 +290,9 @@ def run_pipeline(
 
     try:
         # -------- Slot 0 (fatal: nothing can run without media)
+        for step in take_pending_ai_steps():  # e.g. Suggest checklist, done before this run
+            meter.add_ai_step(step)
+        meter.start()
         progress("demux", 0.02)
         demux = slots.demuxer.demux(inputs.media_path)
         dur = float(demux.duration_s)
@@ -239,6 +305,7 @@ def run_pipeline(
                 unavailable(m)
         else:
             transcript = attempt("S1/S2/S3", lambda: slots.transcriber.transcribe(demux.audio))
+            report_slot("asr", slots.transcriber)
         verbatim = False
         blocked: set[str] = set()
         if transcript is not None:
@@ -360,6 +427,9 @@ def run_pipeline(
         elif has_video and not speech_only:
             unavailable("B3")
 
+        if has_video and not speech_only and (slots.pose is not None or slots.face is not None):
+            report_slot("pose", slots.pose or slots.face)
+
         # -------- Slots E1 / E2 slides (skipped when the delivery override is set)
         if not speech_only:
             progress("slides", 0.75)
@@ -428,9 +498,12 @@ def run_pipeline(
         # -------- gating (Axis 1 x Axis 2)
         progress("gating", 0.85)
         records = list(v1_records)
+        slot_for_metric = {"S1": "asr", "S2": "asr", "S3": "asr", "B1": "pose", "B3": "pose"}
         gated: list[Event] = []
         for e in events:
-            d = axes.classify(e, config, records)
+            slot = slot_for_metric.get(e.metric)
+            dev_cls = meter.device_class(slot) if plan is not None and slot is not None else None
+            d = axes.classify(e, config, records, device_class=dev_cls)
             update: dict[str, Any] = {"measurement_status": d.status, "v1_passed": d.status == "M1"}
             if d.bucket == axes.EXPERIMENTAL:
                 update["display"] = "experimental"
@@ -466,11 +539,14 @@ def run_pipeline(
                 duration_s=dur,
             )
             llm_label = _llm_label(slots, config)
+            llm_started = time.monotonic()
             try:
                 result = slots.llm.run(request)
+                _record_ai_notes(meter, slots, llm_started, None)
             except Exception as exc:  # noqa: BLE001 - AI notes are optional; never abort the run
                 from coach.analyzers.llm_byok import classify_error
 
+                _record_ai_notes(meter, slots, llm_started, classify_error(exc))
                 failure = exc
                 specific = _LLM_REASON_KEYS.get(classify_error(exc))
                 if specific is None:
@@ -501,6 +577,12 @@ def run_pipeline(
         )
         if store is not None:
             store.save_session(record)
+        meter.end_stage()
+        meter.stop()
+        run_meta = meter.run_meta(pipeline_version=version, config_hash=cfg_hash)
+        record = record.model_copy(update={"run_meta": run_meta})
+        if store is not None:
+            store.set_run_meta(run_id, run_meta)
 
         # -------- manifest + firewall
         blocked.update(e.metric for e in events if e.measurement_status == "M3")
@@ -528,12 +610,30 @@ def run_pipeline(
         progress("done", 1.0)
         return report.model_dump(mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}})
     finally:
+        meter.stop()  # also when the run failed: no sampler thread outlives the run
         # Raw media is deleted after extraction, also when extraction failed.
         if not inputs.keep_media and inputs.upload_dir is not None:
             try:
                 retention.purge_after_extraction(media, inputs.upload_dir)
             except Exception as exc:  # noqa: BLE001
                 log.warning("raw media purge failed: %s", type(exc).__name__)
+
+
+def _record_ai_notes(meter: RunMeter, slots: Slots, started: float, reason: str | None) -> None:
+    """RUN-T: provider, model, attempts, seconds and outcome of the AI notes. Never the prompt."""
+    try:
+        llm = slots.llm
+        meter.add_ai_step(
+            ai_step(
+                "ai_notes",
+                slots.llm_provider or getattr(llm, "provider", None),
+                getattr(llm, "model", None),
+                attempt_seconds(llm, time.monotonic() - started),
+                outcome_category(reason),
+            )
+        )
+    except Exception:  # noqa: BLE001 - timing must never break the AI step
+        return
 
 
 def _metrics_for_llm(events: list[Event]) -> dict[str, Any]:
@@ -680,7 +780,9 @@ def build_llm(config: dict[str, Any], metrics_only: bool, store: Any = None) -> 
 
 
 def default_slots(
-    config: dict[str, Any], metrics_only: bool, key_store: Any | None = None
+    config: dict[str, Any],
+    metrics_only: bool,
+    key_store: Any | None = None,
 ) -> Slots:
     """Real slot adapters. A missing or unbuildable adapter is left ``None`` and
     shows up in the manifest."""
@@ -743,6 +845,14 @@ def default_slots(
     return slots
 
 
+def apply_plan(slots: Slots, plan: ComputePlan) -> None:
+    """Hand each slot its device from the compute plan. The slot adapter does the device work
+    (D6); a slot with no ``configure_compute`` simply runs as it always did."""
+    configure = getattr(slots.transcriber, "configure_compute", None)
+    if callable(configure):
+        configure(plan.device("asr"), plan.cpu_threads, plan.vram_headroom_mb)
+
+
 def run(request: Any, progress: ProgressFn = _noop) -> dict[str, Any]:
     """API entry point: ``run(JobRequest, progress) -> dict`` (see ``coach.api.intake``)."""
     config, _ = load_config()
@@ -757,5 +867,15 @@ def run(request: Any, progress: ProgressFn = _noop) -> dict[str, Any]:
         delivery_override=getattr(request, "delivery_override", None),
         criteria=tuple(getattr(request, "approved_criteria", ()) or ()),
     )
+    hw = detect_hardware()
+    saved = None
+    with contextlib.suppress(Exception):
+        from coach.settings.keys import KeyStore
+
+        saved = KeyStore().compute_settings()
+    plan = resolve_compute(normalise_compute(saved, config, hw), hw, config)
     slots = default_slots(config, request.metrics_only)
-    return run_pipeline(request.session_id, inputs, slots, config, progress=progress)
+    apply_plan(slots, plan)
+    return run_pipeline(
+        request.session_id, inputs, slots, config, progress=progress, plan=plan, hardware=hw
+    )

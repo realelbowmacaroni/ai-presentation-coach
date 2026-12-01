@@ -70,6 +70,11 @@ export default function Progress({ status }: { status: SessionStatus | null }) {
           </li>
         ))}
       </ol>
+      {status?.notice && (
+        <p role="status" className="note" data-testid="progress-notice">
+          {status.notice}
+        </p>
+      )}
       <p className="muted">You can leave this page open. The profile opens by itself when it is ready.</p>
     </section>
   );

@@ -228,3 +228,13 @@ class KeyStore:
     def is_metrics_only(self) -> bool:
         """True when the user toggled Metrics-Only on or no key is set."""
         return self.metrics_only_toggle() or not self.providers_set()
+
+    # -------------------------------------------------- compute (OPT-1)
+
+    def compute_settings(self) -> dict[str, Any] | None:
+        """The saved hardware-allocation settings (raw; validated by ``coach.compute.plan``)."""
+        value = self._read(self._settings_path).get("compute")
+        return value if isinstance(value, dict) else None
+
+    def set_compute_settings(self, value: dict[str, Any]) -> None:
+        self._update(self._settings_path, lambda data: data.update({"compute": dict(value)}))

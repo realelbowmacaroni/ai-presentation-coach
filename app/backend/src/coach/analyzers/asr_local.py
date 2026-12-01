@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import gc
+import logging
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -41,6 +42,16 @@ CRISPER_DIR = "CrisperWhisper"
 CRISPER_WEIGHTS = "model.safetensors"
 
 _MODEL_CACHE: dict[tuple[Any, ...], Any] = {}
+# Set while Slot A+B re-runs on the CPU after the GPU ran out of memory (see transcribe()).
+_FORCE_CPU = False
+# What the compute settings (OPT-1) asked for during this transcribe call, and what happened.
+# ``_USED`` holds the devices the models really ran on; ``_FALLBACKS`` holds reason keys.
+_REQUEST: dict[str, int] = {"cpu_threads": 0, "vram_headroom_mb": 0}
+_USED: set[str] = set()
+_FALLBACKS: list[str] = []
+_MB = 1024**2
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -143,15 +154,58 @@ def _free() -> None:
             torch.cuda.empty_cache()
 
 
+def _cuda_ok() -> bool:
+    """True when a CUDA GPU can be used (and no CPU fallback is in force)."""
+    if _FORCE_CPU:
+        return False
+    try:
+        import torch
+
+        return bool(torch.cuda.is_available())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def is_gpu_oom(exc: BaseException) -> bool:
+    """A CUDA out-of-memory error from torch or ctranslate2 (both say "out of memory")."""
+    return type(exc).__name__ == "OutOfMemoryError" or "out of memory" in str(exc).lower()
+
+
+@contextlib.contextmanager
+def _cpu_only():
+    global _FORCE_CPU
+    previous, _FORCE_CPU = _FORCE_CPU, True
+    try:
+        yield
+    finally:
+        _FORCE_CPU = previous
+
+
+def _note_fallback(reason: str) -> None:
+    if reason not in _FALLBACKS:
+        _FALLBACKS.append(reason)
+
+
+def _gpu_headroom_ok() -> bool:
+    """True when the GPU has at least the configured free memory to leave for other programs."""
+    need = int(_REQUEST.get("vram_headroom_mb", 0))
+    if need <= 0:
+        return True
+    try:
+        import torch
+
+        return torch.cuda.mem_get_info()[0] / _MB >= need
+    except Exception:  # noqa: BLE001 - cannot tell: do not block the GPU on a guess
+        return True
+
+
 def _device(asr_cfg: dict[str, Any]) -> tuple[str, str]:
     dev = asr_cfg.get("device", "auto")
-    if dev == "auto":
-        try:
-            import torch
-
-            dev = "cuda" if torch.cuda.is_available() else "cpu"
-        except Exception:  # noqa: BLE001
-            dev = "cpu"
+    if dev == "auto" or (dev == "cuda" and _FORCE_CPU):
+        dev = "cuda" if _cuda_ok() else "cpu"
+    if dev == "cuda" and not _gpu_headroom_ok():
+        _note_fallback("low_vram")
+        dev = "cpu"
     ct = asr_cfg.get("compute_type", "auto")
     if ct == "auto":
         ct = "float16" if dev == "cuda" else "int8"
@@ -205,11 +259,14 @@ def faster_whisper_words(audio: AudioClip, asr_cfg: dict[str, Any]) -> list[Word
         local_model_dir(FASTER_WHISPER_DIR_PREFIX + name, FASTER_WHISPER_WEIGHTS, "faster-whisper")
     )
 
+    threads = int(_REQUEST.get("cpu_threads", 0))
+
     def load(device: str, compute_type: str) -> Any:
+        extra = {"cpu_threads": threads} if threads > 0 and device == "cpu" else {}
         return _cached(
-            ("fw", path, device, compute_type),
+            ("fw", path, device, compute_type, threads),
             lambda: WhisperModel(
-                path, device=device, compute_type=compute_type, local_files_only=True
+                path, device=device, compute_type=compute_type, local_files_only=True, **extra
             ),
         )
 
@@ -218,7 +275,10 @@ def faster_whisper_words(audio: AudioClip, asr_cfg: dict[str, Any]) -> list[Word
     except Exception:
         if dev == "cpu":
             raise
+        _note_fallback("gpu_error")
+        dev = "cpu"
         model = load("cpu", "int8")
+    _USED.add(dev)
     try:
         segs, _ = model.transcribe(
             _as_array(audio),
@@ -238,7 +298,36 @@ def faster_whisper_words(audio: AudioClip, asr_cfg: dict[str, Any]) -> list[Word
     return words
 
 
-def crisper_words(audio: AudioClip, model_id: str, main_words: Sequence[Word]) -> list[Word]:
+def _torch_device(asr_cfg: dict[str, Any] | None) -> str:
+    """cuda or cpu for the torch model, following the same request as faster-whisper."""
+    if (asr_cfg or {}).get("device", "auto") == "cpu" or not _cuda_ok():
+        return "cpu"
+    if not _gpu_headroom_ok():
+        _note_fallback("low_vram")
+        return "cpu"
+    return "cuda"
+
+
+def _apply_torch_limits(torch: Any, dev: str) -> None:
+    """CPU thread cap and VRAM headroom for the torch model; each is best effort."""
+    threads = int(_REQUEST.get("cpu_threads", 0))
+    if threads > 0 and dev == "cpu":
+        with contextlib.suppress(Exception):
+            torch.set_num_threads(threads)
+    headroom = int(_REQUEST.get("vram_headroom_mb", 0))
+    if headroom > 0 and dev == "cuda":
+        with contextlib.suppress(Exception):
+            total = torch.cuda.get_device_properties(0).total_memory / _MB
+            if total > headroom:
+                torch.cuda.set_per_process_memory_fraction((total - headroom) / total)
+
+
+def crisper_words(
+    audio: AudioClip,
+    model_id: str,
+    main_words: Sequence[Word],
+    asr_cfg: dict[str, Any] | None = None,
+) -> list[Word]:
     """All verbatim words from CrisperWhisper, with the um/uh tokens kept."""
     import json
 
@@ -248,7 +337,9 @@ def crisper_words(audio: AudioClip, model_id: str, main_words: Sequence[Word]) -
     # model_id names the engine (guarded for M3); weights always come from the installed folder.
     folder = local_model_dir(CRISPER_DIR, CRISPER_WEIGHTS, "CrisperWhisper")
     path = str(folder)
-    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    dev = _torch_device(asr_cfg)
+    _USED.add(dev)
+    _apply_torch_limits(torch, dev)
     dtype = torch.float16 if dev == "cuda" else torch.float32
     proc = _cached(
         ("cw-proc", path),
@@ -318,21 +409,69 @@ class LocalVerbatimASR:
         main_backend: MainBackend | None = None,
         filler_backend: FillerBackend | None = None,
         initial_prompt: str | None = None,
+        device: str | None = None,
+        cpu_threads: int = 0,
+        vram_headroom_mb: int = 0,
     ) -> None:
         fcfg = cfg["fillers"]
         self.filler_engine = check_verbatim_engine(fcfg.get("engine"), initial_prompt)
         self.lexicon = tuple(fcfg.get("lexicon", ()))
         self.asr_cfg = dict(cfg.get("asr", {}))
+        # ``device`` is the compute plan's choice for this slot: cpu | gpu | auto (None keeps
+        # the config default). ``gpu`` means CUDA here; the plan has already checked the build.
+        if device is not None:
+            self.asr_cfg["device"] = {"gpu": "cuda", "cpu": "cpu"}.get(device, "auto")
+        self.requested = device or "auto"
+        self.cpu_threads = max(int(cpu_threads), 0)
+        self.vram_headroom_mb = max(int(vram_headroom_mb), 0)
+        self._report: dict[str, Any] = {"device": None, "fallback": None}
         self.main_backend = main_backend or (lambda a: faster_whisper_words(a, self.asr_cfg))
         self.filler_backend = filler_backend or (
-            lambda a, mw: crisper_words(a, self.filler_engine, mw)
+            lambda a, mw: crisper_words(a, self.filler_engine, mw, self.asr_cfg)
         )
 
     @property
     def engine_name(self) -> str:
         return f"{self.filler_engine} (verbatim) + faster-whisper {self.asr_cfg.get('model', '')}"
 
+    def configure_compute(self, device: str, cpu_threads: int = 0, vram_headroom_mb: int = 0) -> None:
+        """Apply the compute plan: ``device`` is cpu or gpu (gpu means CUDA here)."""
+        self.requested = device
+        self.asr_cfg["device"] = {"gpu": "cuda", "cpu": "cpu"}.get(device, "auto")
+        self.cpu_threads = max(int(cpu_threads), 0)
+        self.vram_headroom_mb = max(int(vram_headroom_mb), 0)
+
+    def device_report(self) -> dict[str, Any]:
+        """What this slot really used on its last call: ``device`` (gpu | cpu | None when it
+        has not run) and ``fallback`` (a reason key such as ``out_of_memory``, or None)."""
+        return dict(self._report)
+
     def transcribe(self, audio: AudioClip) -> Transcript:
+        _USED.clear()
+        _FALLBACKS.clear()
+        _REQUEST.update(cpu_threads=self.cpu_threads, vram_headroom_mb=self.vram_headroom_mb)
+        try:
+            try:
+                return self._transcribe(audio)
+            except Exception as exc:
+                if not is_gpu_oom(exc) or _FORCE_CPU:
+                    raise
+                # The GPU ran out of memory (an 8 GB card shared with other apps can). Drop the
+                # GPU models and run this step on the CPU: slower, but S1/S2/S3 still get measured.
+                log.warning("Slot A+B: GPU out of memory, retrying on the CPU")
+                _note_fallback("out_of_memory")
+                _USED.clear()
+                clear_model_cache()
+                with _cpu_only():
+                    return self._transcribe(audio)
+        finally:
+            self._report = {
+                "device": "gpu" if _USED == {"cuda"} else ("cpu" if _USED else None),
+                "fallback": _FALLBACKS[0] if _FALLBACKS else None,
+            }
+            _REQUEST.update(cpu_threads=0, vram_headroom_mb=0)
+
+    def _transcribe(self, audio: AudioClip) -> Transcript:
         main = self.main_backend(audio)
         verbatim = self.filler_backend(audio, main)
         # ``verbatim`` describes the filler source (the CrisperWhisper pass, which ran). The

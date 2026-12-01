@@ -101,6 +101,8 @@ class SessionRecord(_Strict):
     overall_score: None = None
     events: list[Event] = Field(default_factory=list)
     shadow_ratings: list[ShadowRating] = Field(default_factory=list)
+    # RUN-T / RUN-H: how the software ran (times, devices, hardware use). Never about the speaker.
+    run_meta: dict[str, Any] | None = None
 
 
 class Observation(_Strict):
@@ -156,6 +158,7 @@ class ReportPayload(_Strict):
     checklist: list[ChecklistItem] = Field(default_factory=list)
     ai_tag: str | None = None
     llm: dict[str, str] | None = None  # {provider, model, prompt_version} of the AI notes
+    run_meta: dict[str, Any] | None = None  # RUN-T / RUN-H, sanitised by the firewall
     what_we_did_not_assess: list[str]
 
     @model_validator(mode="after")

@@ -17,6 +17,7 @@ import { Timeline, fmtTime } from "../../components/timeline";
 import { magnitude } from "../../components/timeline/labels";
 import { AI_TAG, inferDuration, manifestText } from "./payload";
 import type { ReportPayload } from "./payload";
+import RunDetails from "./RunDetails";
 import styles from "./report.module.css";
 import { talkLength, toTiles } from "./tiles";
 
@@ -459,6 +460,8 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
           </ul>
         </section>
       </div>
+
+      <RunDetails meta={report.run_meta} copy={report.run_details_copy} />
 
       <div className={styles.again} data-print-hide>
         <Link href="/consent/" className="pill">

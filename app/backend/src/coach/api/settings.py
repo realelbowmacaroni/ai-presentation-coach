@@ -39,12 +39,19 @@ class MemoryKeyStore:
         self._selected: str | None = None
         self._metrics_only = False
         self._keep_media = False
+        self._compute: dict[str, Any] | None = None
 
     def saved_keep_media(self) -> bool:
         return self._keep_media
 
     def save_keep_media(self, on: bool) -> None:
         self._keep_media = bool(on)
+
+    def saved_compute(self) -> dict[str, Any] | None:
+        return self._compute
+
+    def save_compute(self, value: dict[str, Any]) -> None:
+        self._compute = dict(value)
 
     def saved_metrics_only(self) -> bool:
         return self._metrics_only

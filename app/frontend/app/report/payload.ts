@@ -25,6 +25,105 @@ export interface ChecklistLabels {
   not_observed: string;
 }
 
+export interface CounterStats {
+  mean: number;
+  peak: number;
+}
+
+export interface HardwareBucket {
+  samples: number;
+  cpu_percent: CounterStats | null;
+  ram_mb: CounterStats | null;
+  gpu_percent: CounterStats | null;
+  vram_mb: CounterStats | null;
+}
+
+export interface RunStageMeta {
+  stage: string;
+  seconds: number;
+  hardware: HardwareBucket | null;
+}
+
+export interface RunAiStepMeta {
+  step: string;
+  provider: string;
+  model: string;
+  attempts: number;
+  seconds_per_attempt: number[];
+  outcome: string;
+}
+
+export interface RunDeviceMeta {
+  requested: string;
+  device: string;
+  device_class: string;
+  cpu_threads: number | null;
+  fallback: string | null;
+}
+
+export interface RunFallbackMeta {
+  slot: string;
+  text: string;
+}
+
+export interface RunHardwareMeta {
+  sampled: boolean;
+  interval_s?: number;
+  gpu_counters?: boolean;
+  samples?: number;
+  cpu_percent?: CounterStats | null;
+  ram_mb?: CounterStats | null;
+  gpu_percent?: CounterStats | null;
+  vram_mb?: CounterStats | null;
+}
+
+/** RUN-T / RUN-H metadata about the software run (never about the speaker). */
+export interface RunMeta {
+  pipeline_version: string;
+  config_hash: string;
+  total_seconds: number;
+  stages: RunStageMeta[];
+  ai_steps: RunAiStepMeta[];
+  devices: Record<string, RunDeviceMeta>;
+  fallbacks: RunFallbackMeta[];
+  hardware: RunHardwareMeta;
+}
+
+/** Config copy for the Run details panel (`run_details` + `compute.slots` labels, D5). */
+export interface RunDetailsCopy {
+  copy: {
+    title: string;
+    intro: string;
+    total: string;
+    stage_col: string;
+    time_col: string;
+    cpu_col: string;
+    ram_col: string;
+    gpu_col: string;
+    vram_col: string;
+    vram_note: string;
+    devices_title: string;
+    ai_title: string;
+    ai_cols: {
+      step: string;
+      provider: string;
+      model: string;
+      attempts: string;
+      seconds: string;
+      outcome: string;
+    };
+    not_available: string;
+    sampling_off: string;
+    fallback_title: string;
+    device_cpu?: string;
+    device_gpu?: string;
+  };
+  stages: Record<string, string>;
+  ai_steps: Record<string, string>;
+  outcomes: Record<string, string>;
+  slots?: Record<string, string>;
+}
+
 /** Mirrors the backend ReportPayload (the UI projection after the firewall). */
 export interface ReportPayload {
   session_id: string;
@@ -40,6 +139,10 @@ export interface ReportPayload {
   checklist: PayloadChecklistItem[];
   /** Config copy for the checklist; null hides the checklist. */
   checklist_labels: ChecklistLabels | null;
+  /** RUN-T / RUN-H software-run metadata; null when absent. */
+  run_meta?: RunMeta | null;
+  /** Config copy for the Run details panel; null hides the panel. */
+  run_details_copy?: RunDetailsCopy | null;
   what_we_did_not_assess: string[];
   /** Caveat text by caveat key, served from the config. Empty if absent. */
   caveats: Record<string, string>;
@@ -83,6 +186,14 @@ export function parsePayload(raw: unknown): ReportPayload {
   } else {
     obj.checklist = items;
     obj.checklist_labels = labels;
+  }
+  const rawMeta = obj.run_meta;
+  if (typeof rawMeta !== "object" || rawMeta === null || Array.isArray(rawMeta)) {
+    obj.run_meta = null;
+  }
+  const rawCopy = obj.run_details_copy;
+  if (typeof rawCopy !== "object" || rawCopy === null || Array.isArray(rawCopy)) {
+    obj.run_details_copy = null;
   }
   return obj as unknown as ReportPayload;
 }

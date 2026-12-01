@@ -20,7 +20,54 @@ HIDDEN_METRICS = frozenset({"B4", "D4", "L1"})
 D4_KEY_PREFIX = "d4"
 # Ids only, never user-facing copy: used when the caller supplies no manifest.
 ALWAYS_EXCLUDED_IDS = ("overall_grade", "emotion_inference", "identity_inference")
-_EXTRA_KEYS = ("observations", "checklist", "ai_tag", "llm", "what_we_did_not_assess")
+_EXTRA_KEYS = ("observations", "checklist", "ai_tag", "llm", "run_meta", "what_we_did_not_assess")
+RUN_META_KEYS = (
+    "pipeline_version",
+    "config_hash",
+    "total_seconds",
+    "stages",
+    "ai_steps",
+    "devices",
+    "fallbacks",
+    "hardware",
+)
+_AI_STEP_KEYS = ("step", "provider", "model", "attempts", "seconds_per_attempt", "outcome")
+_RUN_META_MAX_LEN = 300
+
+
+def _scalar(value: Any) -> Any:
+    if isinstance(value, str):
+        return value[:_RUN_META_MAX_LEN]
+    return value if value is None or isinstance(value, bool | int | float) else None
+
+
+def _clean_tree(value: Any, depth: int = 0) -> Any:
+    """Plain JSON data only: maps, lists and scalars, bounded in depth. Nothing else passes."""
+    if depth > 6:
+        return None
+    if isinstance(value, Mapping):
+        return {str(k)[:60]: _clean_tree(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_clean_tree(v, depth + 1) for v in value]
+    return _scalar(value)
+
+
+def _run_meta(value: Any) -> dict[str, Any] | None:
+    """Run details (RUN-T / RUN-H): only the known blocks, as plain data. Anything else
+    fails closed. AI steps keep coarse fields only (no prompt, transcript text or key)."""
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise FirewallError("run_meta is not a map")
+    out = {k: _clean_tree(value[k]) for k in RUN_META_KEYS if k in value}
+    if isinstance(out.get("ai_steps"), list):
+        out["ai_steps"] = [
+            {k: s[k] for k in _AI_STEP_KEYS if k in s}
+            for s in out["ai_steps"]
+            if isinstance(s, dict)
+        ]
+    return out
+
 LLM_RUN_KEYS = frozenset({"provider", "model", "prompt_version"})
 _LLM_MAX_LEN = 200
 
@@ -78,6 +125,7 @@ def project_for_ui(
         observations = [Observation.model_validate(o) for o in extras.get("observations") or []]
         checklist = [ChecklistItem.model_validate(c) for c in extras.get("checklist") or []]
         llm_run = _llm_run(extras.get("llm"))
+        run_meta = _run_meta(extras.get("run_meta", getattr(record, "run_meta", None)))
     except ValidationError as exc:
         raise FirewallError("payload does not match the session schema") from exc
 
@@ -98,6 +146,7 @@ def project_for_ui(
             checklist=checklist,
             ai_tag=ai_tag,
             llm=llm_run,
+            run_meta=run_meta,
             what_we_did_not_assess=chosen,
         )
     except ValidationError as exc:

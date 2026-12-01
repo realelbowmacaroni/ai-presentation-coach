@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from coach.api import criteria, intake, report, settings
+from coach.api import compute, criteria, intake, report, settings
 from coach.config import load_config
 from coach.settings.keys import KeyStore, default_provider
 
@@ -215,6 +215,12 @@ class ProviderKeyStore:
     def save_metrics_only(self, on: bool) -> None:
         self.backend.set_metrics_only(on)
 
+    def saved_compute(self) -> dict | None:
+        return self.backend.compute_settings()
+
+    def save_compute(self, value: dict) -> None:
+        self.backend.set_compute_settings(value)
+
 
 def default_upload_dir() -> Path:
     return Path(os.environ.get("COACH_UPLOAD_DIR") or Path(tempfile.gettempdir()) / "coach-uploads")
@@ -250,6 +256,7 @@ def create_app(
     app.include_router(report.router, prefix="/api")
     app.include_router(settings.router, prefix="/api")
     app.include_router(criteria.router, prefix="/api")
+    app.include_router(compute.router, prefix="/api")
     app.state.key_store = key_store or ProviderKeyStore()
     # --- end router registration ---
 

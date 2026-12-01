@@ -223,6 +223,152 @@ settings:
     label: "Keep the video after measuring"
     detail: "Off by default, so the recording is deleted after measuring. When on, new uploads keep their video on this computer, in the app's upload folder (the folder named by COACH_UPLOAD_DIR if set, otherwise a coach-uploads folder inside the system temporary folder), so the report can play it beside the timeline. To delete a kept video, delete its session folder inside that folder in File Explorer. Turning this off does not remove videos already kept."
 
+# OPT-1 / RUN-T / RUN-H. Where the heavy models run, plus the words for the "Hardware allocation"
+# Settings section and the report's "Run details" panel. Presets map to per-slot devices here,
+# not in components. Device values: auto (GPU if usable, else CPU) | gpu | cpu.
+compute:
+  defaults:
+    mode: recommended
+    cpu_threads: 0             # 0 = no cap
+    vram_headroom_mb: 0        # 0 = no reserve; applies to speech-to-text on the GPU
+    sampling: true             # RUN-H hardware sampling during the run
+  limits:
+    vram_headroom_mb: {min: 0, max: 8192, step: 256}
+  sample_interval_s: 1.0
+  recommend_share: 0.5         # hint when one slot took at least this share of the run on the CPU
+  recommend_min_s: 20          # ...and the run took at least this many seconds
+  gpu_class_label: "NVIDIA GPU"
+  slots:
+    asr:
+      label: "Speech-to-text"
+      detail: "Writes down what you said (and the filler words)."
+      stages: [transcribe]
+      gpu_capable: true
+      installed: true
+    pose:
+      label: "Body and face tracking"
+      detail: "Finds hands, body and face direction in the video."
+      stages: [gesture]
+      gpu_capable: false
+      gpu_reason: "Body and face tracking can only run on the CPU on Windows in this version."
+      installed: true
+    local_llm:
+      label: "Local AI model"
+      detail: "A model that runs on this computer instead of an AI service."
+      stages: [llm]
+      gpu_capable: true
+      installed: false
+      not_installed_reason: "This version has no local AI model. AI notes use the AI service you chose."
+  modes:
+    recommended:
+      label: "Recommended"
+      description: "Picks the best setup for this computer: the GPU when a supported one is found, otherwise the CPU."
+      slots: {asr: auto, pose: auto, local_llm: auto}
+    pure_gpu:
+      label: "Pure GPU"
+      description: "Every model that can use the GPU does."
+      slots: {asr: gpu, pose: gpu, local_llm: gpu}
+    mixed:
+      label: "Mixed"
+      description: "Choose CPU or GPU for each model yourself."
+      slots: {asr: gpu, pose: cpu, local_llm: cpu}
+    pure_cpu:
+      label: "Pure CPU"
+      description: "Everything runs on the CPU. Slower, but works on any computer."
+      slots: {asr: cpu, pose: cpu, local_llm: cpu}
+    custom:
+      label: "Custom"
+      description: "Your own per-model choices."
+  device_labels: {auto: "Automatic", gpu: "GPU", cpu: "CPU"}
+  reasons:
+    cpu_build: "This download is the CPU build, so the GPU cannot be used. Install the GPU build to use it."
+    no_gpu: "No supported GPU found on this computer."
+    unsupported_slot: "This model cannot use the GPU in this version."
+    not_installed: "This model is not part of this version."
+  fallback_reasons:
+    cpu_build: "This download is the CPU build"
+    no_gpu: "no supported GPU was found"
+    out_of_memory: "the GPU ran out of memory"
+    low_vram: "there was not enough free GPU memory to keep your headroom"
+    gpu_error: "the GPU could not be used"
+  fallback_notice: "{slot} ran on the CPU instead of the GPU because {reason}. Your measurements are unaffected."
+  fallback_summary: "{slot}: ran on the CPU instead of the GPU because {reason}."
+  copy:
+    section_title: "Hardware allocation"
+    intro: "Choose where the heavy models run. Changes apply to your next run; a running job is never moved. Everything stays on this computer."
+    detected_title: "Detected hardware"
+    cpu_line: "{threads} CPU threads ({cores} cores)"
+    cpu_line_threads: "{threads} CPU threads"
+    ram_line: "{gb} GB memory"
+    gpu_line: "{name}, {vram_gb} GB VRAM"
+    gpu_none: "No supported GPU"
+    build_cpu: "This is the CPU build"
+    build_gpu: "This is the GPU build"
+    mode_title: "Mode"
+    table_title: "Per-model choice"
+    table_model: "Model"
+    table_device: "Runs on"
+    table_last_run: "Last run"
+    last_run_unknown: "No run yet"
+    last_run_line: "{seconds} s, {memory} MB memory"
+    last_run_time_only: "{seconds} s"
+    limits_title: "Limits"
+    cpu_threads_label: "CPU thread cap"
+    cpu_threads_help: "0 means no cap. Applies to speech-to-text."
+    vram_label: "Leave GPU memory free (MB)"
+    vram_help: "Keeps this much GPU memory free for other programs."
+    sampling_label: "Record hardware usage during runs"
+    sampling_help: "Samples CPU, memory and GPU about once a second on this computer. Nothing is sent anywhere."
+    reset: "Reset to Recommended"
+    reset_done: "Reset to Recommended. It applies to your next run."
+    saved: "Hardware allocation saved. It applies to your next run."
+    save_failed: "Hardware allocation could not be saved."
+    loading: "Loading hardware allocation..."
+    load_failed: "Hardware allocation could not be loaded."
+    hint_title: "Suggestion"
+    hint_gpu: "{slot} took {percent}% of the last run on the CPU. A GPU is available: Recommended mode would use it."
+    hint_none: ""
+  fallback_title: "Ran on the CPU instead"
+run_details:
+  copy:
+    title: "Run details"
+    intro: "How the software ran on this computer. This describes the run, not you, and is never used in your measurements or notes."
+    total: "Whole run"
+    stage_col: "Step"
+    time_col: "Time (s)"
+    cpu_col: "CPU use (%, mean / peak)"
+    ram_col: "App memory (MB, mean / peak)"
+    gpu_col: "GPU use (%, mean / peak)"
+    vram_col: "GPU memory in use (MB, mean / peak)"
+    vram_note: "GPU memory is for the whole card, so other programs count too."
+    devices_title: "Where each model ran"
+    ai_title: "AI steps"
+    ai_cols: {step: "Step", provider: "Provider", model: "Model", attempts: "Attempts", seconds: "Seconds per attempt", outcome: "Outcome"}
+    not_available: "not available"
+    sampling_off: "Hardware sampling was turned off in Settings."
+    fallback_title: "Fell back to the CPU"
+    device_cpu: "CPU, {threads} threads"
+    device_gpu: "{name}, {vram_gb} GB VRAM"
+  stages:
+    demux: "Reading the video"
+    transcribe: "Writing down what you said"
+    pace_pauses: "Measuring pace and pauses"
+    pitch: "Measuring pitch and loudness"
+    gesture: "Looking at gestures and facing"
+    slides: "Matching your slides"
+    gating: "Checking what can be reported"
+    llm: "Writing AI notes"
+    store: "Saving your profile"
+  ai_steps:
+    criteria_draft: "Suggest checklist"
+    ai_notes: "AI notes"
+  outcomes:
+    ok: "Worked"
+    busy: "Provider busy"
+    no_credit: "No credit"
+    bad_key: "Key not accepted"
+    error: "Error"
+
 presets:
   Class:
     description: "A class presentation."

@@ -81,6 +81,7 @@ class SessionState:
     progress: float = 0.0
     stage: str | None = None
     error: str | None = None
+    notice: str | None = None  # plain-words note for the progress page (e.g. a CPU fallback)
     result: dict[str, Any] | None = None
     request: JobRequest | None = field(default=None, repr=False)
 
@@ -157,6 +158,18 @@ class JobStore:
                     p = max(cur.progress if cur else 0.0, min(0.99, float(frac)))
                     self._update(sid, stage=str(stage), progress=p)
 
+                # Optional side channel: a runner may call ``progress.note(text)`` (OPT-1 fallback).
+                def _note(text: str) -> None:
+                    cur = self.get(sid)
+                    msg = str(text)
+                    combined = (
+                        f"{cur.notice} {msg}"
+                        if cur and cur.notice and msg not in cur.notice
+                        else msg
+                    )
+                    self._update(sid, notice=combined)
+
+                progress.note = _note  # type: ignore[attr-defined]
                 result = self.runner(request, progress)
                 self._update(sid, status="done", stage="done", progress=1.0, result=result)
             except Exception as exc:  # noqa: BLE001 - surfaced to the user as a job error
@@ -305,6 +318,7 @@ def status(request: Request, session_id: str) -> dict[str, Any]:
         "progress": state.progress,
         "stage": state.stage,
         "error": state.error,
+        "notice": state.notice,
     }
 
 

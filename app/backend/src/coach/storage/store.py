@@ -7,13 +7,14 @@ only by ``internal_shadow_ratings``; every normal read method omits them.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import threading
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 
 from coach.schemas import Event, SessionRecord, ShadowRating
 
@@ -54,6 +55,22 @@ class EventStore:
         self._conn = sqlite3.connect(str(self.path), timeout=30, check_same_thread=False)
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Add columns that older databases lack (run details, RUN-T / RUN-H)."""
+        with self._lock, self._conn:
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(runs)")}
+            if "run_meta" not in cols:
+                self._conn.execute("ALTER TABLE runs ADD COLUMN run_meta TEXT")
+
+    def set_run_meta(self, run_id: str, run_meta: dict[str, Any] | None) -> None:
+        """Save the run details (times, devices, hardware use) next to the run header."""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE runs SET run_meta=? WHERE run_id=?",
+                (json.dumps(run_meta) if run_meta is not None else None, run_id),
+            )
 
     def close(self) -> None:
         with self._lock:
@@ -115,6 +132,8 @@ class EventStore:
         )
         self.insert_events(record.session_id, record.events)
         self.insert_shadow_ratings(record.session_id, record.shadow_ratings)
+        if record.run_meta is not None:
+            self.set_run_meta(record.session_id, record.run_meta)
 
     def delete_run(self, run_id: str) -> None:
         with self._lock, self._conn:
@@ -141,7 +160,8 @@ class EventStore:
         """The run with its events; shadow ratings are never included."""
         with self._lock:
             row = self._conn.execute(
-                "SELECT pipeline_version,config_hash,talk_type,context FROM runs WHERE run_id=?",
+                "SELECT pipeline_version,config_hash,talk_type,context,run_meta FROM runs"
+                " WHERE run_id=?",
                 (run_id,),
             ).fetchone()
         if row is None:
@@ -149,6 +169,7 @@ class EventStore:
         return SessionRecord(
             session_id=run_id, pipeline_version=row[0], config_hash=row[1],
             talk_type=row[2], context=row[3], events=self.list_events(run_id),
+            run_meta=json.loads(row[4]) if row[4] else None,
         )
 
     def internal_shadow_ratings(self, run_id: str) -> list[ShadowRating]:

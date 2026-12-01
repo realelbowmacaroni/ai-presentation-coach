@@ -53,11 +53,12 @@ _CAVEAT_KEYS = {
 
 @dataclass(frozen=True)
 class V1Record:
-    """A stored V1 validation pass, bound to the pipeline_version it was run on."""
+    """A stored V1 validation pass, bound to the pipeline_version (and device_class, OPT-1)."""
 
     metric: str
     pipeline_version: str
     passed: bool = True
+    device_class: str | None = None
 
 
 @dataclass(frozen=True)
@@ -78,13 +79,20 @@ def status_for(
     v1_records: Iterable[V1Record] = (),
     *,
     blocked: bool = False,
+    device_class: str | None = None,
 ) -> MeasurementStatus:
     """Axis 2 status. Default M2; M1 only with a passed V1 record for this
-    pipeline_version; M3 when the detector is blocked."""
+    pipeline_version (and matching device_class when either is recorded);
+    M3 when the detector is blocked."""
     if blocked:
         return "M3"
     for rec in v1_records:
-        if rec.metric == metric and rec.pipeline_version == pipeline_version and rec.passed:
+        if (
+            rec.metric == metric
+            and rec.pipeline_version == pipeline_version
+            and rec.passed
+            and rec.device_class == device_class
+        ):
             return "M1"
     return DEFAULT_STATUS
 
@@ -120,13 +128,17 @@ def classify(
     event: Event,
     config: Mapping[str, Any],
     v1_records: Iterable[V1Record] | None = None,
+    *,
+    device_class: str | None = None,
 ) -> GateDecision:
     """Classify one event. If ``v1_records`` is given the status is recomputed from
-    them (M1 needs a record for the event's pipeline_version); otherwise the event's
-    own status is used."""
+    them (M1 needs a record for the event's pipeline_version and device_class);
+    otherwise the event's own status is used."""
     status: MeasurementStatus = event.measurement_status
     if v1_records is not None and status != "M3":
-        status = status_for(event.metric, event.pipeline_version, v1_records)
+        status = status_for(
+            event.metric, event.pipeline_version, v1_records, device_class=device_class
+        )
     bucket = bucket_for(event.metric, event.evidence_tier, status, event.display)
     key = caveat_key_for(event.metric, event.caveat_key)
     text = None
