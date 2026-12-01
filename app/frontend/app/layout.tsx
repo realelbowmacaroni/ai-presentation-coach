@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Nunito } from "next/font/google";
+import MainNav from "../components/nav/MainNav";
 import "./globals.css";
+import "./home.css";
+
+// Fonts are downloaded at build time and served from this app, so pages make no font requests.
+const plex = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex" });
+const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex-mono" });
+const nunito = Nunito({ subsets: ["latin"], weight: ["800", "900"], variable: "--font-nunito" });
 
 export const metadata: Metadata = {
   title: "Speak Up Berny",
@@ -9,26 +16,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${plex.variable} ${plexMono.variable} ${nunito.variable}`}>
       <body>
         <header className="topnav" data-print-hide="">
-          <nav aria-label="Main">
-            <Link href="/" className="brand" aria-label="Speak Up Berny, home">
-              <span className="berny-logo" aria-hidden="true" />
-              <span className="wordmark">
-                Speak Up <em>Berny</em>
-              </span>
-            </Link>
-            <Link href="/" className="navlink">
-              Home
-            </Link>
-            <Link href="/settings/" className="navlink">
-              Settings
-            </Link>
-            <Link href="/consent/" className="pill">
-              Upload a talk
-            </Link>
-          </nav>
+          <MainNav />
         </header>
         {children}
       </body>
