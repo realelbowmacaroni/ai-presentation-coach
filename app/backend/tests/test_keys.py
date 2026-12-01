@@ -69,3 +69,20 @@ def test_file_lives_under_given_dir_only(ks):
     ks.set_key("openai", SECRET)
     assert (ks.dir / "keys.json").is_file()
     assert KeyStore(ks.dir, use_keyring=False).get_secret("openai") == SECRET
+
+
+def test_keep_media_is_off_by_default_and_survives_a_new_store(tmp_path):
+    first = KeyStore(tmp_path / "appdata", use_keyring=False)
+    assert first.keep_media_toggle() is False
+    first.set_keep_media(True)
+    assert KeyStore(tmp_path / "appdata", use_keyring=False).keep_media_toggle() is True
+    first.set_keep_media(False)
+    assert KeyStore(tmp_path / "appdata", use_keyring=False).keep_media_toggle() is False
+
+
+def test_keep_media_and_metrics_only_do_not_overwrite_each_other(tmp_path):
+    ks = KeyStore(tmp_path / "appdata", use_keyring=False)
+    ks.set_keep_media(True)
+    ks.set_metrics_only(True)
+    again = KeyStore(tmp_path / "appdata", use_keyring=False)
+    assert again.keep_media_toggle() is True and again.metrics_only_toggle() is True

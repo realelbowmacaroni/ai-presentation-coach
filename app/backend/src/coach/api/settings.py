@@ -38,6 +38,13 @@ class MemoryKeyStore:
         self._keys: dict[str, str] = {}
         self._selected: str | None = None
         self._metrics_only = False
+        self._keep_media = False
+
+    def saved_keep_media(self) -> bool:
+        return self._keep_media
+
+    def save_keep_media(self, on: bool) -> None:
+        self._keep_media = bool(on)
 
     def saved_metrics_only(self) -> bool:
         return self._metrics_only
@@ -103,8 +110,34 @@ def settings_state(app_state: Any) -> SettingsState:
                 state.metrics_only = bool(saved())
             except Exception:  # noqa: BLE001 - unreadable store: start with the switch on, not off
                 state.metrics_only = True
+        state.keep_media_default = _saved_keep_media(store)
         app_state.settings_state = state
     return app_state.settings_state
+
+
+def _saved_keep_media(store: Any) -> bool:
+    """The saved "keep the video" default (#326). Off when nothing is saved or it can't be read."""
+    for target in (store, getattr(store, "backend", None)):
+        for name in ("saved_keep_media", "keep_media_toggle"):
+            read = getattr(target, name, None)
+            if callable(read):
+                try:
+                    return bool(read())
+                except Exception:  # noqa: BLE001 - unreadable store: keep the privacy default (off)
+                    return False
+    return False
+
+
+def _save_keep_media(request: Request, on: bool) -> None:
+    """Change the keep-video default in memory and in the key store, so it survives a restart."""
+    _state(request).keep_media_default = on
+    store = _keys(request)
+    for target in (store, getattr(store, "backend", None)):
+        for name in ("save_keep_media", "set_keep_media"):
+            save = getattr(target, name, None)
+            if callable(save):
+                save(on)
+                return
 
 
 def _set_metrics_only(request: Request, on: bool) -> None:
@@ -144,6 +177,12 @@ def _test_key_copy(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _keep_media_copy(config: dict[str, Any]) -> dict[str, str]:
+    """Copy for the Settings "Keep the video" checkbox, from ``settings.keep_media``."""
+    cfg = (config.get("settings") or {}).get("keep_media") or {}
+    return {"label": cfg.get("label", ""), "detail": cfg.get("detail", "")}
+
+
 def _view(request: Request) -> dict[str, Any]:
     s = _state(request)
     keys = _keys(request)
@@ -157,6 +196,7 @@ def _view(request: Request) -> dict[str, Any]:
         "llm_provider": keys.selected_provider(),
         "llm_providers": [{**e, "key_set": keys.key_set(e["id"])} for e in entries],
         "test_key_copy": _test_key_copy(load_config()[0]),
+        "keep_media_copy": _keep_media_copy(load_config()[0]),
     }
 
 
@@ -190,7 +230,8 @@ def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     }:
         raise HTTPException(422, "Unknown AI provider.")
     s = _state(request)
-    s.keep_media_default = body.keep_media_default
+    if body.keep_media_default != s.keep_media_default:
+        _save_keep_media(request, body.keep_media_default)
     if body.metrics_only != s.metrics_only:
         _set_metrics_only(request, body.metrics_only)
     if body.llm_provider is not None:

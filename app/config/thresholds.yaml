@@ -214,6 +214,9 @@ settings:
       bad_key: "{provider} did not accept this key. Check it and save it again."
       provider_error: "The key could not be checked because {provider} declined the request or returned an error."
     unsaved_provider: "Choose Use this provider first, then test its key."
+  keep_media:
+    label: "Keep the video after measuring"
+    detail: "Off by default, so the recording is deleted after measuring. When on, new uploads keep their video on this computer, in the app's upload folder (the folder named by COACH_UPLOAD_DIR if set, otherwise a coach-uploads folder inside the system temporary folder), so the report can play it beside the timeline. To delete a kept video, delete its session folder inside that folder in File Explorer. Turning this off does not remove videos already kept."
 
 presets:
   Class:

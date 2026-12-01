@@ -81,6 +81,24 @@ describe("SettingsPanel", () => {
     expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ api_key: "" }));
   });
 
+  it("shows an unticked Keep the video checkbox with the served copy and saves it (#326)", async () => {
+    const view = {
+      ...empty,
+      keep_media_copy: { label: "Keep the video after measuring", detail: "Served detail text." },
+    } as SettingsView;
+    const api = makeApi(view, { ...view, keep_media_default: true });
+    render(<SettingsPanel api={api} />);
+    const box = await screen.findByRole("checkbox", { name: "Keep the video after measuring" });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText("Served detail text.")).toBeInTheDocument();
+    fireEvent.click(box);
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
+    expect(api.save.mock.calls[0][0]).toEqual({ keep_media_default: true, metrics_only: false });
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: "Keep the video after measuring" })).toBeChecked(),
+    );
+  });
+
   it("saves the Metrics-Only toggle", async () => {
     const api = makeApi(withKey, { ...withKey, metrics_only: true });
     render(<SettingsPanel api={api} />);
