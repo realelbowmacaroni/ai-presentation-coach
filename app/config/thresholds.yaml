@@ -186,6 +186,26 @@ criteria:
     bad_key: "{provider} did not accept the saved key. Check it in Settings. Your goal is still saved."
     provider_off: "The checklist needs the optional AI service, which is turned off. Your goal is still saved, and nothing was sent."
 
+# Settings screen copy. test_key: the "Test key" button makes ONE minimal request with the saved key
+# of the selected provider (no retry, no transcript, no user data). {provider} is the provider label.
+settings:
+  test_key:
+    prompt: "Reply with the single word OK."
+    timeout_s: 30
+    max_tokens: 16
+    button: "Test key"
+    button_busy: "Testing..."
+    failed_to_run: "The key could not be tested. Try again."
+    copy:
+      ok: "Key works. {provider} accepted a tiny test request. Nothing from your recordings was sent."
+      metrics_only: "Test key is off because Metrics-Only is on, so no request is made to the AI provider and the key was not tested."
+      no_key: "No key is saved for {provider}, so there is nothing to test. Save a key first."
+      busy: "{provider} is busy or could not be reached, so the key could not be checked. Try again in a minute."
+      no_credit: "Your {provider} account has no API credit left. Add credit in the provider's billing page, or switch provider."
+      bad_key: "{provider} did not accept this key. Check it and save it again."
+      provider_error: "The key could not be checked because {provider} declined the request or returned an error."
+    unsaved_provider: "Choose Use this provider first, then test its key."
+
 presets:
   Class:
     description: "A class presentation."

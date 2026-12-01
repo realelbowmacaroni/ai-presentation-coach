@@ -100,6 +100,18 @@ def mask_key(key: str | None) -> str | None:
     return "..." + key[-4:] if len(key) > 8 else "..."
 
 
+def _test_key_copy(config: dict[str, Any]) -> dict[str, Any]:
+    """Copy for the Settings "Test key" button, from ``settings.test_key`` in thresholds.yaml."""
+    cfg = (config.get("settings") or {}).get("test_key") or {}
+    return {
+        "button": cfg.get("button", ""),
+        "button_busy": cfg.get("button_busy", ""),
+        "failed_to_run": cfg.get("failed_to_run", ""),
+        "unsaved_provider": cfg.get("unsaved_provider", ""),
+        "reasons": dict(cfg.get("copy") or {}),
+    }
+
+
 def _view(request: Request) -> dict[str, Any]:
     s = _state(request)
     keys = _keys(request)
@@ -112,6 +124,7 @@ def _view(request: Request) -> dict[str, Any]:
         "api_key_masked": mask_key(key),
         "llm_provider": keys.selected_provider(),
         "llm_providers": [{**e, "key_set": keys.key_set(e["id"])} for e in entries],
+        "test_key_copy": _test_key_copy(load_config()[0]),
     }
 
 
@@ -151,6 +164,50 @@ def put_settings(request: Request, body: SettingsIn) -> dict[str, Any]:
     if body.api_key is not None:
         keys.set_key(body.api_key.strip() or None)
     return _view(request)
+
+
+@router.post("/settings/test-key")
+def post_test_key(request: Request) -> dict[str, Any]:
+    """One minimal request with the saved key of the selected provider (no retry).
+
+    Returns only ``ok`` and a ``reason`` (``ok``, ``metrics_only``, ``no_key``, ``busy``,
+    ``no_credit``, ``bad_key`` or ``provider_error``); the words for each reason are served
+    from ``settings.test_key`` in thresholds.yaml. Metrics-Only refuses before any adapter is
+    built. Nothing from the user's recordings is sent, and the key is never returned or logged.
+    """
+    from coach.analyzers import llm_byok as byok
+
+    def result(reason: str) -> dict[str, Any]:
+        return {"ok": reason == "ok", "reason": reason}
+
+    config = load_config()[0]
+    section = config.get("llm") or {}
+    cfg = (config.get("settings") or {}).get("test_key") or {}
+    if _state(request).metrics_only:
+        return result("metrics_only")
+    keys = _keys(request)
+    provider = keys.selected_provider()
+    key = keys.get_key()
+    if not key or provider not in {e["id"] for e in llm_provider_entries(config)}:
+        return result("no_key")
+    entry = (section.get("providers") or {}).get(provider) or {}
+    try:
+        byok.ByokLLM(
+            provider,
+            str(entry.get("model") or section.get("model") or ""),
+            key,
+            params={
+                "timeout_s": cfg.get("timeout_s", 30),
+                "max_tokens": cfg.get("max_tokens", 16),
+                "temperature": section.get("temperature", 0),
+            },
+            retry={"attempts": 1},
+            transport=getattr(request.app.state, "llm_transport", None),
+        ).test_call(str(cfg.get("prompt", "")))
+    except Exception as exc:  # noqa: BLE001  never echo provider details or the key
+        reason = byok.classify_error(exc)
+        return result(reason if reason in (cfg.get("copy") or {}) else "provider_error")
+    return result("ok")
 
 
 _CONSENT_FIELDS = {
