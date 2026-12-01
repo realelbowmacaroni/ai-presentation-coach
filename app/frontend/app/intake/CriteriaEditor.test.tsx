@@ -75,3 +75,20 @@ describe("CriteriaEditor", () => {
     expect(await screen.findByTestId("criteria-unavailable")).toHaveTextContent(/could not be drafted/);
   });
 });
+
+describe("CriteriaEditor too-long goal (#316)", () => {
+  it("shows the server reason instead of the generic failure", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "The goal or rubric is too long." }), {
+          status: 422,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    render(<CriteriaEditor goal="A goal" metricsOnly={false} onApprovedChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Suggest checklist" }));
+    expect(await screen.findByTestId("criteria-unavailable")).toHaveTextContent("The goal or rubric is too long.");
+  });
+});

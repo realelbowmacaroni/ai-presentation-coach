@@ -149,9 +149,20 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** The server's plain-language reason (FastAPI `detail`), when it sent a string. */
+    readonly detail?: string,
   ) {
     super(message);
     this.name = "ApiError";
+  }
+}
+
+async function errorDetail(res: Response): Promise<string | undefined> {
+  try {
+    const detail = ((await res.json()) as { detail?: unknown }).detail;
+    return typeof detail === "string" && detail ? detail : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -164,7 +175,7 @@ export function mediaUrl(sessionId: string): string {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init);
-  if (!res.ok) throw new ApiError(`Request failed: ${path}`, res.status);
+  if (!res.ok) throw new ApiError(`Request failed: ${path}`, res.status, await errorDetail(res));
   return (await res.json()) as T;
 }
 

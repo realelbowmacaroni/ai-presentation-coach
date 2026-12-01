@@ -9,8 +9,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from coach.api import criteria, intake, report, settings
 from coach.config import load_config
@@ -28,13 +29,23 @@ DEFAULT_STATIC_DIR = Path(__file__).resolve().parents[4] / "frontend" / "out"
 
 
 def _host_name(netloc: str) -> str:
-    """Host part of a ``Host`` header or URL authority: lowercase, no port, no brackets."""
+    """Host part of a ``Host`` header: lowercase, no port, no brackets.
+
+    Anything that is not a plain ``host``, ``host:port`` or ``[ipv6]:port`` returns ``""``
+    (never an allowed host), so forms like ``localhost:8000@evil.example`` are refused (#317).
+    """
     netloc = netloc.strip().lower()
+    if not netloc or any(c in netloc for c in "@/\\?# \t"):
+        return ""
     if netloc.startswith("["):
-        return netloc[1:].partition("]")[0]
-    if netloc.count(":") == 1:
-        return netloc.partition(":")[0]
-    return netloc
+        host, closed, rest = netloc[1:].partition("]")
+        if not closed or (rest and not (rest[:1] == ":" and rest[1:].isdigit())):
+            return ""
+        return host
+    host, sep, port = netloc.partition(":")
+    if sep and not port.isdigit():
+        return ""
+    return host
 
 
 def _origin_host(origin: str) -> str | None:
@@ -73,12 +84,84 @@ def _install_local_only_guard(app: FastAPI, allowed_hosts: Collection[str]) -> N
         return await call_next(request)
 
 
+class _BodyTooLarge(Exception):
+    pass
+
+
+class BodyLimit:
+    """Refuse an upload that is over its route's size limit before it is written to disk (#317).
+
+    The framework spools a multipart body to a temporary file before the route runs, so a
+    check inside the route comes too late: a huge upload could fill the disk first. This
+    answers 413 from ``Content-Length`` when it is too big, and otherwise counts the bytes as
+    they arrive and stops reading once the limit is passed.
+    """
+
+    def __init__(self, app: ASGIApp, limits: dict[str, int]) -> None:
+        self.app = app
+        self.limits = dict(limits)
+
+    @staticmethod
+    async def _too_large(send: Send) -> None:
+        response = JSONResponse({"detail": "File is too large."}, status_code=413)
+        await send({"type": "http.response.start", "status": 413, "headers": response.raw_headers})
+        await send({"type": "http.response.body", "body": response.body})
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        limit = self.limits.get(scope.get("path", "")) if scope["type"] == "http" else None
+        if limit is None or scope.get("method") != "POST":
+            await self.app(scope, receive, send)
+            return
+        length = dict(scope.get("headers") or []).get(b"content-length")
+        if length is not None:
+            try:
+                too_big = int(length) > limit
+            except ValueError:
+                too_big = True  # a malformed length is not trusted
+            if too_big:
+                await self._too_large(send)
+                return
+
+        seen = 0
+        exceeded = False
+        started = False
+
+        async def counted_receive() -> Message:
+            nonlocal seen, exceeded
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > limit:
+                    exceeded = True
+                    raise _BodyTooLarge
+            return message
+
+        async def guarded_send(message: Message) -> None:
+            nonlocal started
+            if exceeded:
+                return  # the 413 below replaces whatever the route tried to answer
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, counted_receive, guarded_send)
+        except _BodyTooLarge:
+            pass
+        if exceeded and not started:
+            await self._too_large(send)
+
+
 class ExportedSite(StaticFiles):
     """Static files for a Next.js export. The browser asks for a page's RSC prefetch as
     ``/settings/__next.settings.__PAGE__.txt`` but the export writes it as
     ``/settings/__next.settings/__PAGE__.txt``; map one to the other instead of 404ing."""
 
     async def get_response(self, path, scope):  # type: ignore[no-untyped-def]
+        # No exported file has a colon in its path. Refusing it stops Windows alternate
+        # forms such as ``index.html::$DATA`` from naming a file (#317).
+        if ":" in path:
+            return PlainTextResponse("Not Found", status_code=404)
         # ``path`` is relative and uses the OS separator.
         rel = Path(path)
         name = rel.name
@@ -125,6 +208,13 @@ class ProviderKeyStore:
     def set_key(self, key: str | None) -> None:
         self.backend.set_key(self.selected_provider(), key)
 
+    def saved_metrics_only(self) -> bool:
+        """The Metrics-Only switch saved in the per-user settings file (#317)."""
+        return self.backend.metrics_only_toggle()
+
+    def save_metrics_only(self, on: bool) -> None:
+        self.backend.set_metrics_only(on)
+
 
 def default_upload_dir() -> Path:
     return Path(os.environ.get("COACH_UPLOAD_DIR") or Path(tempfile.gettempdir()) / "coach-uploads")
@@ -140,6 +230,14 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(title="AI Presentation Coach")
     _install_local_only_guard(app, allowed_hosts)
+    rubric_limit = int((load_config()[0].get("intake") or {}).get("rubric_max_bytes", 1_000_000))
+    app.add_middleware(
+        BodyLimit,
+        limits={
+            "/api/intake": intake.MAX_INTAKE_BODY_BYTES,
+            "/api/criteria/extract": rubric_limit + 64 * 1024,  # file plus multipart framing
+        },
+    )
     app.state.host = HOST
     app.state.jobs = intake.JobStore(
         upload_dir or default_upload_dir(),

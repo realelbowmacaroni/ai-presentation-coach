@@ -150,7 +150,7 @@ describe("IntakeForm", () => {
   it("rejects a non-media recording and a non-PDF deck in plain language", () => {
     render(<IntakeForm submit={vi.fn()} />);
     upload(/Video file/, new File(["t"], "notes.txt", { type: "text/plain" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/video or audio/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/file type is not supported.*MP4, MOV, M4V, MKV or WebM/);
     upload(/Deck as PDF/, new File(["t"], "deck.pptx", { type: "application/octet-stream" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/must be a PDF/);
   });
@@ -388,5 +388,77 @@ describe("IntakeForm", () => {
       );
       expect(screen.queryByRole("button", { name: "Approve checklist" })).toBeNull();
     });
+  });
+});
+
+describe("IntakeForm review fixes (#316)", () => {
+  it("refuses an audio-only recording before upload and says why", () => {
+    const submit = vi.fn();
+    render(<IntakeForm submit={submit} />);
+    upload(/Video file/, new File(["a"], "talk.m4a", { type: "audio/mp4" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Audio-only recordings are not supported yet/);
+    expect(screen.queryByTestId("video-card")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("refuses a WAV even when the browser gives no type", () => {
+    render(<IntakeForm submit={vi.fn()} />);
+    upload(/Video file/, new File(["a"], "talk.wav", { type: "" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Audio-only/);
+  });
+
+  it("accepts an M4V video the server also accepts", () => {
+    render(<IntakeForm submit={vi.fn()} />);
+    upload(/Video file/, new File(["v"], "talk.M4V", { type: "" }));
+    expect(screen.getByTestId("video-card")).toHaveTextContent("talk.M4V");
+  });
+
+  it("offers only the server video types in the picker", () => {
+    render(<IntakeForm submit={vi.fn()} />);
+    const accept = (screen.getByLabelText(/Video file/) as HTMLInputElement).accept;
+    expect(accept).toContain(".m4v");
+    expect(accept).not.toMatch(/audio|m4a|wav/);
+  });
+
+  it("shows the server reason for a 422, such as a goal that is too long", async () => {
+    const submit = vi.fn().mockRejectedValue(new ApiError("Request failed", 422, "The goal or rubric is too long."));
+    render(<IntakeForm submit={submit} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The goal or rubric is too long. Nothing was analysed.");
+  });
+
+  it("sends keepMedia only when asked to", async () => {
+    const submit = vi.fn().mockResolvedValue({ session_id: "s" });
+    const { unmount } = render(<IntakeForm submit={submit} keepMedia />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    expect(submit.mock.calls[0][0]).toMatchObject({ keepMedia: true });
+    unmount();
+
+    const submit2 = vi.fn().mockResolvedValue({ session_id: "s" });
+    render(<IntakeForm submit={submit2} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(submit2).toHaveBeenCalled());
+    expect(submit2.mock.calls[0][0].keepMedia).toBeFalsy();
+  });
+
+  it("calls onUploaded only after a successful upload", async () => {
+    const onUploaded = vi.fn();
+    const failing = vi.fn().mockRejectedValue(new ApiError("x", 500));
+    const { unmount } = render(<IntakeForm submit={failing} onUploaded={onUploaded} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await screen.findByRole("alert");
+    expect(onUploaded).not.toHaveBeenCalled();
+    unmount();
+
+    render(<IntakeForm submit={vi.fn().mockResolvedValue({ session_id: "s" })} onUploaded={onUploaded} />);
+    upload(/Video file/, video());
+    fireEvent.click(screen.getByRole("button", { name: /analyse/i }));
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledTimes(1));
   });
 });

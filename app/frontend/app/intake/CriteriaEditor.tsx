@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { draftCriteria } from "../../lib/api";
+import { ApiError, draftCriteria } from "../../lib/api";
 import styles from "./intake.module.css";
 
 export interface CriteriaEditorProps {
@@ -83,8 +83,9 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
         setRows([]);
         setUnavailable(res.message);
       }
-    } catch {
-      setUnavailable(DRAFT_FAILED_TEXT);
+    } catch (err) {
+      // A 422 carries the server's own reason, e.g. "The goal or rubric is too long."
+      setUnavailable(err instanceof ApiError && err.status === 422 && err.detail ? err.detail : DRAFT_FAILED_TEXT);
     } finally {
       setLoading(false);
     }

@@ -7,7 +7,8 @@ import { BernyFigure, BernyPeek, DropWave } from "../components/berny/Berny";
 import Icon from "../components/icons/Icon";
 import { summarize, type ProfileEvent } from "../components/profile/summarize";
 import sample from "../components/profile/fixtures/real1-report.json";
-import { setPendingUpload } from "../lib/pendingUpload";
+import { clearPendingUpload, setPendingUpload } from "../lib/pendingUpload";
+import { VIDEO_TYPES_LABEL } from "./intake/infer";
 import { splitHeadline } from "./report/tiles";
 
 interface PastReport {
@@ -128,6 +129,9 @@ export default function Home() {
   const [ear, setEar] = useState(0);
   const heroRef = useRef<HTMLDivElement>(null);
   const lookRaf = useRef(0);
+
+  // Back on Home means an earlier drop was not carried through consent: forget it.
+  useEffect(() => clearPendingUpload(), []);
 
   useEffect(() => {
     let live = true;
@@ -253,7 +257,7 @@ export default function Home() {
           </span>
           <b>Drop a practice recording here</b>
           <span id="drop-help" className="muted">
-            or choose a file · MP4, MOV, MKV, WEBM, M4A or WAV
+            or choose a file · {VIDEO_TYPES_LABEL}
           </span>
           <span className="d-peek">
             <BernyPeek />
