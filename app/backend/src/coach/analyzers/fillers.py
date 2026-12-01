@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from coach.schemas import Event
@@ -20,6 +20,10 @@ from coach.slots import Transcript, Word
 S3_CAVEAT = "filler_experimental"
 VERBATIM_MARKER = "crisperwhisper"
 BLOCKED_MARKERS = ("stock", "prompted")
+# Engine names of the split adapter read "<verbatim model> (verbatim) + <stock model> ...": the
+# filler list is verbatim but ``words`` come from a separate stock pass. Never scan those words.
+SPLIT_ENGINE_SEPARATOR = " + "
+APPROX_CAVEAT = "filler_approximate_time"
 
 
 @dataclass(frozen=True)
@@ -41,11 +45,27 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z]", "", text.lower())
 
 
+def words_are_verbatim(transcript: Transcript) -> bool:
+    """True when ``words`` themselves come from the verbatim pass (single-engine source).
+
+    A split engine (verbatim filler pass + stock word pass) returns False: its ``words`` are
+    stock Whisper output, which keeps only 2-10% of fillers (M3) and must never be scanned.
+    """
+    return is_verbatim_source(transcript) and SPLIT_ENGINE_SEPARATOR not in transcript.engine
+
+
 def find_fillers(transcript: Transcript, lexicon: list[str]) -> list[Word]:
-    """Filler words from the verbatim filler list, or from the words when none is given."""
+    """Filler words from the verbatim filler list.
+
+    A non-empty ``filler_words`` is used as is. When it is empty, the verbatim pass found zero
+    fillers or no separate pass exists; ``words`` are scanned only in the second case and only
+    if they are verbatim themselves (``words_are_verbatim``). Stock words are never scanned.
+    """
     lex = {x.lower() for x in lexicon}
-    source = transcript.filler_words or transcript.words
-    return [Word(_norm(w.text), w.t0, w.t1) for w in source if _norm(w.text) in lex]
+    source = transcript.filler_words
+    if not source and words_are_verbatim(transcript):
+        source = transcript.words
+    return [replace(w, text=_norm(w.text)) for w in source if _norm(w.text) in lex]
 
 
 def _event(
@@ -66,6 +86,15 @@ def _event(
     )
 
 
+def _filler_value(w: Word) -> dict[str, Any]:
+    value: dict[str, Any] = {"kind": "filler", "word": w.text}
+    if getattr(w, "approx_time", False):
+        # Timed decode failed: the time is the start of its audio chunk, not the word itself.
+        value["approx_time"] = True
+        value["approx_time_caveat_key"] = APPROX_CAVEAT
+    return value
+
+
 def detect_fillers(
     transcript: Transcript, duration_s: float, cfg: dict[str, Any], config_hash: str
 ) -> FillerResult:
@@ -78,8 +107,7 @@ def detect_fillers(
         )
     found = find_fillers(transcript, cfg["fillers"]["lexicon"])
     events = [
-        _event(cfg, config_hash, i, w.t0, w.t1, {"kind": "filler", "word": w.text})
-        for i, w in enumerate(found)
+        _event(cfg, config_hash, i, w.t0, w.t1, _filler_value(w)) for i, w in enumerate(found)
     ]
     summary = {
         "kind": "summary",

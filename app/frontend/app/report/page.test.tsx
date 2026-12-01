@@ -7,9 +7,9 @@ const loadReport = vi.fn();
 vi.mock("next/navigation", () => ({
   useSearchParams: () => ({ get: () => "s1" }),
 }));
-vi.mock("../../lib/api", () => ({
+vi.mock("../../lib/api", async (orig) => ({
+  ...(await orig<typeof import("../../lib/api")>()),
   getSessionStatus: (...a: unknown[]) => getSessionStatus(...a),
-  mediaUrl: (id: string) => `/api/session/${encodeURIComponent(id)}/media`,
 }));
 vi.mock("./payload", () => ({ loadReport: (...a: unknown[]) => loadReport(...a) }));
 const reportViewProps = vi.fn();

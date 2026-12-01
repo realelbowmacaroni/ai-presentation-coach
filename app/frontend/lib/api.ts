@@ -159,7 +159,7 @@ export class ApiError extends Error {
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
-/** URL of a session's kept video, on the same API base as every other call. */
+/** Kept-video URL for report playback, built on the same API base as every other call. */
 export function mediaUrl(sessionId: string): string {
   return `${BASE}/api/session/${encodeURIComponent(sessionId)}/media`;
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, draftCriteria, extractRubric, getAiInfo, getReport, getSettings, parseReport, submitIntake, updateSettings } from "./api";
+import { ApiError, draftCriteria, extractRubric, getAiInfo, getReport, getSettings, mediaUrl, parseReport, submitIntake, updateSettings } from "./api";
 
 const base = {
   session_id: "s1",
@@ -194,9 +194,21 @@ describe("extractRubric", () => {
     await expect(extractRubric(new File(["x"], "a.pdf"))).rejects.toThrow(/could not be read/);
   });
 });
+
 describe("mediaUrl", () => {
-  it("builds the session media path on the API base", async () => {
-    const { mediaUrl } = await import("./api");
-    expect(mediaUrl("abc 1")).toMatch(/\/api\/session\/abc%201\/media$/);
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("uses no prefix without an API base", () => {
+    expect(mediaUrl("a b")).toBe("/api/session/a%20b/media");
+  });
+
+  it("prefixes NEXT_PUBLIC_API_BASE", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE", "http://127.0.0.1:8000");
+    vi.resetModules();
+    const fresh = await import("./api");
+    expect(fresh.mediaUrl("s1")).toBe("http://127.0.0.1:8000/api/session/s1/media");
   });
 });
