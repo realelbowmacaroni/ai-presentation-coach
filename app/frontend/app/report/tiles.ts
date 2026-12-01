@@ -13,7 +13,7 @@ export interface Tile {
   experimental: boolean;
 }
 
-const NUMBER = /^(.*?)(-?\d+(?:\.\d+)?%?)(.*)$/;
+const NUMBER = /^(.*?)(-?\d+(?:\.\d+)?(?::\d+|%)?)(.*)$/;
 
 /** Split a summarize() headline into value + unit. Reuses its numbers; never adds new ones. */
 export function splitHeadline(headline: string): { value: string; unit: string } {

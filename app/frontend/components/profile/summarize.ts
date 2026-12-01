@@ -1,4 +1,5 @@
 import type { SessionEvent } from "../../lib/api";
+import type { Legend } from "../../app/report/payload";
 
 /** The subset of a section 4.3 event the profile cards read. */
 export type ProfileEvent = Pick<
@@ -18,7 +19,7 @@ export interface Summary {
 }
 
 /** Card order, as in the prototype report. */
-export const METRIC_ORDER = ["S1", "S2", "S4", "S5", "D1", "D3", "S3", "B1", "B3", "B2", "D2", "D1b"];
+export const METRIC_ORDER = ["S1", "S2", "S4", "S5", "D1", "D1a", "D1c", "D3", "S3", "B1", "B3", "B2", "D2", "D1b"];
 
 export const METRIC_TITLES: Record<string, string> = {
   S1: "Speaking pace",
@@ -27,6 +28,8 @@ export const METRIC_TITLES: Record<string, string> = {
   S4: "Pitch variation",
   B1: "Gesture activity",
   D1: "Slide text density",
+  D1a: "Slide clutter",
+  D1c: "Slide contrast",
   D2: "Slide reading overlap",
   S5: "Loudness & audibility",
   B3: "Facing the camera",
@@ -51,10 +54,15 @@ function nums(evs: ProfileEvent[], key: string): number[] {
 }
 
 export const NOT_MEASURED = "Not measured";
-const notMeasured = (reason: string) => ({ headline: NOT_MEASURED, text: reason });
 
-function describe(metric: string, all: ProfileEvent[], durationS?: number): { headline: string; text: string } {
-  const out = describeValues(metric, all, durationS);
+function describe(
+  metric: string,
+  all: ProfileEvent[],
+  durationS?: number,
+  notMeasuredLabel = NOT_MEASURED,
+): { headline: string; text: string } {
+  const notMeasured = (reason: string) => ({ headline: notMeasuredLabel, text: reason });
+  const out = describeValues(metric, all, durationS, notMeasured);
   // A missing value is never shown as a dash inside a sentence.
   if (out.headline.includes("–") || out.text.includes("–")) {
     return notMeasured("This value could not be measured for this talk.");
@@ -62,7 +70,12 @@ function describe(metric: string, all: ProfileEvent[], durationS?: number): { he
   return out;
 }
 
-function describeValues(metric: string, all: ProfileEvent[], durationS?: number): { headline: string; text: string } {
+function describeValues(
+  metric: string,
+  all: ProfileEvent[],
+  durationS: number | undefined,
+  notMeasured: (reason: string) => { headline: string; text: string },
+): { headline: string; text: string } {
   // Whole-talk summary rows describe the metric; per-window counts use the timed events only.
   const timed = all.filter((e) => e.value?.kind !== "summary");
   const evs = timed.length ? timed : all;
@@ -95,16 +108,31 @@ function describeValues(metric: string, all: ProfileEvent[], durationS?: number)
     };
   }
   if (metric === "S3") {
+    if (timed.length === 0) {
+      const sum = all.find((e) => e.value?.kind === "summary")?.value ?? {};
+      if (typeof sum.count !== "number" || !Number.isFinite(sum.count)) {
+        return notMeasured("Filler words were not measured for this talk.");
+      }
+      const n = sum.count;
+      const rate = min ? ` (${round(n / min, 2)} per minute)` : "";
+      return {
+        headline: `${plural(n, "filler word")}${min ? `, ${round(n / min, 2)} per minute` : ""}`,
+        text:
+          n === 0
+            ? "No filler words were counted."
+            : `${plural(n, "filler word")} ${n === 1 ? "was" : "were"} counted${rate}.`,
+      };
+    }
     const by: Record<string, number> = {};
-    for (const e of evs) {
+    for (const e of timed) {
       const w = typeof e.value?.word === "string" ? e.value.word : "filler";
       by[w] = (by[w] ?? 0) + 1;
     }
     const parts = Object.entries(by).map(([w, n]) => `${w}: ${n}`).join(", ");
-    const rate = min ? ` (${round(evs.length / min, 2)} per minute)` : "";
+    const rate = min ? ` (${round(timed.length / min, 2)} per minute)` : "";
     return {
-      headline: `${plural(evs.length, "filler word")}${min ? `, ${round(evs.length / min, 2)} per minute` : ""}`,
-      text: `${plural(evs.length, "filler word")} ${evs.length === 1 ? "was" : "were"} counted${rate}. By word, ${parts}.`,
+      headline: `${plural(timed.length, "filler word")}${min ? `, ${round(timed.length / min, 2)} per minute` : ""}`,
+      text: `${plural(timed.length, "filler word")} ${timed.length === 1 ? "was" : "were"} counted${rate}. By word, ${parts}.`,
     };
   }
   if (metric === "B1") {
@@ -182,6 +210,50 @@ function describeValues(metric: string, all: ProfileEvent[], durationS?: number)
       };
     }
   }
+  if (metric === "D1a") {
+    const els = nums(evs, "elements_total");
+    const words = nums(evs, "words");
+    const areas = nums(evs, "text_area_share");
+    const headline = els.length
+      ? `${round(mean(els), 1)} elements per slide (mean)`
+      : words.length
+        ? `${round(mean(words), 1)} words per slide (mean)`
+        : `${plural(evs.length, "slide")} measured`;
+    const details: string[] = [];
+    if (words.length) details.push(`average ${round(mean(words), 1)} words per slide`);
+    if (els.length) details.push(`${round(mean(els), 1)} elements per slide`);
+    if (areas.length) details.push(`${pct(mean(areas))} of slide area in text`);
+    const summaryLine = details.length
+      ? `Across ${plural(evs.length, "slide")} from your PDF: ${details.join(", ")}.`
+      : `${plural(evs.length, "slide")} ${evs.length === 1 ? "was" : "were"} measured from your PDF.`;
+    return {
+      headline,
+      text: `${summaryLine} These are per-slide values, not moments in the talk.`,
+    };
+  }
+  if (metric === "D1c") {
+    const ratios = nums(evs, "min_ratio");
+    const fonts = nums(evs, "min_font_pt");
+    const below = nums(evs, "share_chars_below");
+    const spans = nums(evs, "spans_measured");
+    if (!ratios.length && spans.length > 0 && spans.every((n) => n === 0)) {
+      return notMeasured("No readable text spans were found on the slides to check contrast.");
+    }
+    const headline = ratios.length
+      ? `${round(Math.min(...ratios), 1)}:1 lowest contrast ratio`
+      : `${plural(evs.length, "slide")} measured`;
+    const details: string[] = [];
+    if (ratios.length) details.push(`lowest estimated contrast ratio ${round(Math.min(...ratios), 1)}:1`);
+    if (fonts.length) details.push(`smallest font ${round(Math.min(...fonts), 1)} pt`);
+    if (below.length) details.push(`${pct(mean(below))} of characters below the contrast cutoff (mean)`);
+    const summaryLine = details.length
+      ? `Across ${plural(evs.length, "slide")} from your PDF: ${details.join(", ")}.`
+      : `${plural(evs.length, "slide")} ${evs.length === 1 ? "was" : "were"} checked from your PDF.`;
+    return {
+      headline,
+      text: `${summaryLine} These are per-slide values, not moments in the talk.`,
+    };
+  }
   if (metric === "D2") {
     const o = evs.filter((e) => typeof e.value?.overlap_share === "number");
     if (o.length) {
@@ -213,7 +285,11 @@ function describeValues(metric: string, all: ProfileEvent[], durationS?: number)
 }
 
 /** One summary per metric present in the events, derived client-side. */
-export function summarize(events: ProfileEvent[], durationS?: number): Summary[] {
+export function summarize(
+  events: ProfileEvent[],
+  durationS?: number,
+  legend?: Partial<Pick<Legend, "metric_names" | "unnamed_measure" | "not_measured">> | null,
+): Summary[] {
   const by = new Map<string, ProfileEvent[]>();
   for (const e of events) {
     if (e.measurement_status === ("M3" as string)) continue;
@@ -223,13 +299,14 @@ export function summarize(events: ProfileEvent[], durationS?: number): Summary[]
     ...METRIC_ORDER.filter((m) => by.has(m)),
     ...[...by.keys()].filter((m) => !METRIC_ORDER.includes(m)).sort(),
   ];
+  const notMeasuredLabel = legend?.not_measured ?? NOT_MEASURED;
   return ids.map((metric) => {
     const evs = by.get(metric)!;
     const first = evs[0];
     return {
       metric,
-      title: METRIC_TITLES[metric] ?? metric,
-      ...describe(metric, evs, durationS),
+      title: legend?.metric_names?.[metric] ?? METRIC_TITLES[metric] ?? legend?.unnamed_measure ?? "Other measurement",
+      ...describe(metric, evs, durationS, notMeasuredLabel),
       tier: first.evidence_tier,
       status: first.measurement_status,
       display: first.display,

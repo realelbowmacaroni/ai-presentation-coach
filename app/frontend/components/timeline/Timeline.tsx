@@ -23,7 +23,7 @@ export interface TimelineProps {
 
 const MIN_WIDTH_PCT = 0.4;
 /** Per-slide deck measurements: shown on the deck card; the "Slides" lane (D3) shows timing. */
-const NOT_TIMED = new Set(["D1", "D1b", "D2", "B2"]);
+const NOT_TIMED = new Set(["D1", "D1a", "D1b", "D1c", "D2", "B2"]);
 
 /** Metrics whose rows plot a value; an event without that value is not measured and is not drawn. */
 const VALUE_METRICS = new Set(["S1", "S4", "S5", "B1", "B3", "D3"]);
@@ -86,7 +86,7 @@ export default function Timeline({
     onSeek(Math.max(0, Math.min(dur, frac * dur)));
   }
 
-  if (events.length === 0) {
+  if (lanes.length === 0 && notes.length === 0) {
     return (
       <p className="muted" data-testid="timeline-empty">
         No timed events to show on the timeline.
@@ -153,33 +153,37 @@ export default function Timeline({
               </svg>
             )}
             {isWindow &&
-              list.map((e) => (
-                <button
-                  key={e.id}
-                  type="button"
-                  className={styles.dot}
-                  style={{ left: `${pct((e.t_start + e.t_end) / 2, dur)}%` }}
-                  aria-label={eventAriaLabel(e)}
-                  title={eventAriaLabel(e)}
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    onSeek(e.t_start);
-                  }}
-                />
-              ))}
+              list.map((e) => {
+                const aria = eventAriaLabel(e, rowLabel(e.metric));
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    className={styles.dot}
+                    style={{ left: `${pct((e.t_start + e.t_end) / 2, dur)}%` }}
+                    aria-label={aria}
+                    title={aria}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      onSeek(e.t_start);
+                    }}
+                  />
+                );
+              })}
             {!isWindow && list.map((e) => {
               const m = magnitude(e);
               const h = m === null ? 100 : hi > lo ? 30 + ((m - lo) / (hi - lo)) * 70 : 70;
               const left = pct(e.t_start, dur);
               const width = Math.max(MIN_WIDTH_PCT, pct(e.t_end, dur) - left);
+              const aria = eventAriaLabel(e, rowLabel(e.metric));
               return (
                 <button
                   key={e.id}
                   type="button"
                   className={`${styles.event} ${KIND_CLASS[e.metric] ? styles[KIND_CLASS[e.metric]] : ""} ${e.display === "experimental" ? styles.experimental : ""}`}
                   style={{ left: `${left}%`, width: `${width}%`, height: `${h}%` }}
-                  aria-label={eventAriaLabel(e)}
-                  title={eventAriaLabel(e)}
+                  aria-label={aria}
+                  title={aria}
                   onClick={(ev) => {
                     ev.stopPropagation();
                     onSeek(e.t_start);
@@ -198,7 +202,7 @@ export default function Timeline({
         </div>
       ))}
       <div className={styles.axis}>
-        <span className={styles.label} data-testid="time-axis-label">
+        <span className={styles.label} data-testid="time-axis-label" title={legend?.timeline.time_axis.label}>
           {legend?.timeline.time_axis.label ? <small className={styles.unit}>{legend.timeline.time_axis.unit}</small> : null}
         </span>
         <div className={styles.ticks} aria-hidden="true">

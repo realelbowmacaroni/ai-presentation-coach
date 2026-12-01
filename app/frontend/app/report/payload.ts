@@ -194,11 +194,24 @@ export function inferDuration(p: ReportPayload): number {
   return ends.length ? Math.max(...ends) : 0;
 }
 
-/** Manifest entries may be ids (snake_case) or full text; show ids as words. */
-export function manifestText(entry: string, legend?: Pick<Legend, "not_assessed_generic"> | null): string {
-  if (/\s/.test(entry)) return entry;
-  // A bare key is never shown: it becomes the configured generic sentence.
-  if (legend?.not_assessed_generic) return legend.not_assessed_generic;
-  const words = entry.replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+/** Manifest entries may be ids (snake_case) or full text; decode raw keys and reason codes. */
+export function manifestText(
+  entry: string,
+  legend?: Partial<Pick<Legend, "not_assessed_generic" | "reasons">> | null,
+): string {
+  const reasons = legend?.reasons;
+  if (!/\s/.test(entry)) {
+    if (reasons?.[entry]) return `${reasons[entry]}.`;
+    // A bare key is never shown: it becomes the configured generic sentence.
+    if (legend?.not_assessed_generic) return legend.not_assessed_generic;
+    const words = entry.replace(/_/g, " ");
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+  // Drop a legacy parenthetical raw code such as "(upper_body_not_present)" after plain text,
+  // and decode any remaining standalone snake_case code token into a plain sentence.
+  const stripped = entry.replace(/\s*\(\s*[a-z0-9]+(?:_[a-z0-9]+)+\s*\)/g, "");
+  return stripped.replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g, (code) => {
+    const plain = reasons?.[code] ?? reasons?.generic;
+    return plain ?? code.replace(/_/g, " ");
+  });
 }

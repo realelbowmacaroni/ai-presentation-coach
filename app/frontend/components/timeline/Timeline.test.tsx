@@ -113,4 +113,21 @@ describe("Timeline", () => {
     expect(screen.getByTestId("lane-X9")).toHaveTextContent(legend!.unnamed_measure);
     expect(screen.getByTestId("lane-X9").textContent).not.toContain("X9");
   });
+
+  it("keeps static per-slide D1a and D1c events off the timeline", () => {
+    const evs = [
+      ev("S1-0", "S1", 0, 30, { kind: "window", wpm: 130 }),
+      ev("D1a-0", "D1a", 0, 0, { slide: 1, words: 40 }),
+      ev("D1c-0", "D1c", 0, 0, { slide: 1, min_ratio: 4.5 }),
+    ];
+    render(<Timeline events={evs} durationS={60} onSeek={vi.fn()} legend={legend} />);
+    expect(screen.queryByTestId("lane-D1a")).toBeNull();
+    expect(screen.queryByTestId("lane-D1c")).toBeNull();
+    expect(screen.getByTestId("lane-S1")).toBeInTheDocument();
+  });
+
+  it("shows empty timeline state when only summary rows are present", () => {
+    render(<Timeline events={[ev("S3-0", "S3", 0, 60, { kind: "summary", count: 0 })]} durationS={60} onSeek={vi.fn()} />);
+    expect(screen.getByTestId("timeline-empty")).toBeInTheDocument();
+  });
 });

@@ -1447,7 +1447,9 @@
       "B2": "Illustrative gestures",
       "B3": "Facing the camera",
       "D1": "Slide text density",
+      "D1a": "Slide clutter",
       "D1b": "Slide layout (headline and visual)",
+      "D1c": "Slide contrast",
       "D2": "Slide reading overlap",
       "D3": "Time per slide",
       "G": "AI-written observations"

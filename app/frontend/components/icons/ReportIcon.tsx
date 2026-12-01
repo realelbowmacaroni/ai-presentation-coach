@@ -104,7 +104,9 @@ export const METRIC_ICON: Record<string, string> = {
   B2: "presentation",
   B3: "video",
   D1: "presentation",
+  D1a: "presentation",
   D1b: "presentation",
+  D1c: "presentation",
   D2: "presentation",
   D3: "presentation",
 };

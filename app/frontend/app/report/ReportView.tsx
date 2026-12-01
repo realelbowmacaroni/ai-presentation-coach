@@ -29,7 +29,7 @@ export interface ReportViewProps {
   mediaUrl?: string;
 }
 
-const DECK_METRICS = ["D1", "D2", "D3", "D1b"];
+const DECK_METRICS = ["D1", "D1a", "D1b", "D1c", "D2", "D3"];
 
 function capitalize(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
@@ -78,12 +78,18 @@ function Spotlight({
   summary,
   caveat,
   events,
+  legend,
 }: {
   summary: Summary;
   caveat?: string;
   events: ReportPayload["events"];
+  legend: ReportPayload["legend"];
 }) {
   const experimental = summary.display === "experimental";
+  const tierLabel = legend?.tiers[summary.tier]?.name ?? TIER_LABEL[summary.tier];
+  const tierPlain = legend?.tiers[summary.tier]?.text ?? TIER_PLAIN[summary.tier] ?? summary.tier;
+  const statusLabel = legend?.statuses[summary.status]?.name ?? STATUS_LABEL[summary.status];
+  const statusPlain = legend?.statuses[summary.status]?.text ?? STATUS_PLAIN[summary.status] ?? summary.status;
   return (
     <section
       className={styles.spot}
@@ -96,15 +102,19 @@ function Spotlight({
         <ReportIcon name={METRIC_ICON[summary.metric] ?? ""} size={16} /> {summary.title}
       </h2>
       <div className={styles.pbs}>
-        <abbr className={`${styles.pb} ${experimental ? styles.pbExp : ""}`} title={TIER_PLAIN[summary.tier] ?? summary.tier}>
-          {TIER_LABEL[summary.tier] && <>{TIER_LABEL[summary.tier]} · </>}
+        <abbr className={`${styles.pb} ${experimental ? styles.pbExp : ""}`} title={tierPlain}>
+          {tierLabel && <>{tierLabel} · </>}
           <code>{summary.tier}</code>
         </abbr>
-        <abbr className={`${styles.pb} ${styles.pbStatus}`} title={STATUS_PLAIN[summary.status] ?? summary.status}>
-          {STATUS_LABEL[summary.status] && <>{STATUS_LABEL[summary.status]} · </>}
+        <abbr className={`${styles.pb} ${styles.pbStatus}`} title={statusPlain}>
+          {statusLabel && <>{statusLabel} · </>}
           <code>{summary.status}</code>
         </abbr>
-        {experimental && <span className={`${styles.pb} ${styles.pbExp}`}>Experimental</span>}
+        {experimental && (
+          <span className={`${styles.pb} ${styles.pbExp}`}>
+            {legend?.display.experimental.name ?? "Experimental"}
+          </span>
+        )}
       </div>
       <p className={styles.big}>{summary.headline}</p>
       <Spark events={events} metric={summary.metric} />
@@ -124,7 +134,10 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
   const duration = Math.max(inferDuration(report), mediaDur);
   const isDeck = report.talk_type === "deck";
   const hasDeckEvents = report.events.some((e) => DECK_METRICS.includes(e.metric));
-  const summaries = useMemo(() => summarize(report.events, duration), [report.events, duration]);
+  const summaries = useMemo(
+    () => summarize(report.events, duration, report.legend),
+    [report.events, duration, report.legend],
+  );
   const tiles = useMemo(() => toTiles(summaries), [summaries]);
   const [picked, setPicked] = useState<string | null>(null);
   const spot = summaries.find((s) => s.metric === picked) ?? summaries[0];
@@ -257,11 +270,14 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
                     <span className={styles.tileBadges}>
                       <abbr
                         className={`badge ${t.experimental ? "badge-experimental" : "badge-measured"}`}
-                        title={TIER_PLAIN[t.tier] ?? t.tier}
+                        title={report.legend?.tiers[t.tier]?.text ?? TIER_PLAIN[t.tier] ?? t.tier}
                       >
                         {t.tier}
                       </abbr>
-                      <abbr className="badge" title={STATUS_PLAIN[t.status] ?? t.status}>
+                      <abbr
+                        className="badge"
+                        title={report.legend?.statuses[t.status]?.text ?? STATUS_PLAIN[t.status] ?? t.status}
+                      >
                         {t.status}
                       </abbr>
                     </span>
@@ -284,6 +300,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
             summary={spot}
             caveat={spot.caveatKey ? caveats[spot.caveatKey] : undefined}
             events={report.events}
+            legend={report.legend}
           />
         )}
 
@@ -344,7 +361,13 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
 
       {/* Paper copy (Save as PDF): every measurement card, not just the one in the spotlight. */}
       <section id="measurements" className={styles.printOnly} aria-label="All measurements">
-        <ProfileCards events={report.events} caveats={caveats} durationS={duration} omit={DECK_METRICS} />
+        <ProfileCards
+          events={report.events}
+          caveats={caveats}
+          durationS={duration}
+          omit={DECK_METRICS}
+          legend={report.legend}
+        />
       </section>
 
       <div className={styles.foot}>
@@ -357,6 +380,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
                 caveats={caveats}
                 only={DECK_METRICS}
                 groupLabels={{ measured: "Measured on your slides", experimental: "Experimental slide measurements" }}
+                legend={report.legend}
               />
             ) : (
               <p className="muted">No slide measurements were reported for this deck.</p>

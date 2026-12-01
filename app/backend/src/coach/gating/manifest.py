@@ -71,6 +71,21 @@ def _decode_reason(legend: Mapping[str, Any], reason: str | None) -> str:
     return str(reasons.get("generic") or reason or "")
 
 
+def _metric_name(legend: Mapping[str, Any], metric: str | None) -> str:
+    """Plain name for a metric ID (or composite ID like 'D1a and D1c'), never a bare ID."""
+    if not metric:
+        return ""
+    names = legend.get("metric_names") or {}
+    if metric in names:
+        return str(names[metric])
+    for sep in (" and ", "/"):
+        if sep in metric:
+            parts = [p.strip() for p in metric.split(sep)]
+            if all(p in names for p in parts):
+                return " and ".join(str(names[p]) for p in parts)
+    return str(legend.get("unnamed_measure") or metric)
+
+
 def render_exclusion(copy: Mapping[str, Any], ex: Exclusion, legend: Mapping[str, Any] | None = None) -> str:
     legend = legend or {}
     # A metric-specific override (e.g. ``analyzer_failed_G``) wins over the generic copy.
@@ -79,10 +94,9 @@ def render_exclusion(copy: Mapping[str, Any], ex: Exclusion, legend: Mapping[str
     if not template:
         # No copy configured for this key: a generic plain sentence, never the raw key.
         return str(legend.get("not_assessed_generic") or "Something was not assessed in this run.")
-    names = legend.get("metric_names") or {}
     return str(template).format(
         metric=ex.metric or "",
-        metric_name=names.get(ex.metric or "") or ex.metric or "",
+        metric_name=_metric_name(legend, ex.metric),
         reason=_decode_reason(legend, ex.reason),
         provider=ex.provider or "",
     ).strip()

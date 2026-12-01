@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { fmtTime } from "../../components/timeline";
 import ReportView from "./ReportView";
@@ -215,6 +216,84 @@ describe("ReportView header and tiles", () => {
     it("renders no checklist without labels", () => {
       render(<ReportView report={parsePayload({ ...withChecklist, checklist_labels: undefined })} />);
       expect(screen.queryAllByTestId("checklist-item")).toHaveLength(0);
+    });
+  });
+
+  describe("UI-LEG and #322 report checks", () => {
+    it("keeps D1a/D1c off the timeline and shows plain names with units on tiles and Slides cards", () => {
+      const deckPayload = {
+        ...raw,
+        talk_type: "deck",
+        events: [
+          raw.events[0],
+          {
+            id: "D1a-0000", metric: "D1a", t_start: 0, t_end: 0,
+            value: { slide: 1, words: 42, elements_total: 6, text_area_share: 0.35 },
+            evidence_tier: "E3", measurement_status: "M2", display: "measured", caveat_key: "slide_density",
+          },
+          {
+            id: "D1c-0000", metric: "D1c", t_start: 0, t_end: 0,
+            value: { slide: 1, spans_measured: 4, min_ratio: 4.2, min_font_pt: 12, share_chars_below: 0.1 },
+            evidence_tier: "E3", measurement_status: "M2", display: "measured", caveat_key: "slide_density",
+          },
+        ],
+      };
+      render(<ReportView report={parsePayload(deckPayload)} />);
+      expect(screen.queryByTestId("lane-D1a")).toBeNull();
+      expect(screen.queryByTestId("lane-D1c")).toBeNull();
+      expect(screen.getByTestId("tile-D1a")).toHaveTextContent("Slide clutter");
+      expect(screen.getByTestId("tile-D1a")).toHaveTextContent("elements per slide");
+      expect(screen.getByTestId("tile-D1c")).toHaveTextContent("Slide contrast");
+      expect(screen.getByTestId("tile-D1c")).toHaveTextContent("4.2:1");
+      const slides = document.getElementById("slides")!;
+      expect(slides).toHaveTextContent("Slide clutter");
+      expect(slides).toHaveTextContent("Slide contrast");
+    });
+
+    it("shows 0 filler words without a Fillers lane for summary-only S3, and draws a lane for timed fillers", () => {
+      const zero = {
+        ...raw,
+        events: [
+          raw.events[0],
+          {
+            id: "S3-0000", metric: "S3", t_start: 0, t_end: 30,
+            value: { kind: "summary", count: 0, by_word: {} },
+            evidence_tier: "E4", measurement_status: "M2", display: "experimental", caveat_key: "filler_experimental",
+          },
+        ],
+      };
+      const first = render(<ReportView report={parsePayload(zero)} />);
+      expect(screen.queryByTestId("lane-S3")).toBeNull();
+      expect(screen.getByTestId("tile-S3")).toHaveTextContent("0");
+      expect(screen.getByTestId("tile-S3")).not.toHaveTextContent(/\b1\b/);
+      first.unmount();
+
+      const one = {
+        ...raw,
+        events: [
+          raw.events[0],
+          {
+            id: "S3-0000", metric: "S3", t_start: 10, t_end: 10.3,
+            value: { kind: "filler", word: "um" },
+            evidence_tier: "E4", measurement_status: "M2", display: "experimental", caveat_key: "filler_experimental",
+          },
+          {
+            id: "S3-0001", metric: "S3", t_start: 0, t_end: 30,
+            value: { kind: "summary", count: 1, by_word: { um: 1 } },
+            evidence_tier: "E4", measurement_status: "M2", display: "experimental", caveat_key: "filler_experimental",
+          },
+        ],
+      };
+      render(<ReportView report={parsePayload(one)} />);
+      expect(screen.getByTestId("lane-S3")).toBeInTheDocument();
+      expect(screen.getByTestId("tile-S3")).toHaveTextContent("1");
+    });
+
+    it("hides print-only controls including Upload another talk in @media print", () => {
+      const css = readFileSync(`${__dirname}/report.module.css`, "utf8");
+      const print = css.slice(css.indexOf("@media print"));
+      expect(print).toMatch(/\.again/);
+      expect(print).toMatch(/\[data-print-hide\]/);
     });
   });
 });

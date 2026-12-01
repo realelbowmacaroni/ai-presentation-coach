@@ -56,12 +56,12 @@ export function describeEvent(e: TimelineEvent): string {
   }
 }
 
-export function eventAriaLabel(e: TimelineEvent): string {
+export function eventAriaLabel(e: TimelineEvent, label?: string): string {
   const span =
     e.t_end - e.t_start > 0.5
       ? `${fmtTime(e.t_start)} to ${fmtTime(e.t_end)}`
       : fmtTime(e.t_start);
-  return `${laneLabel(e.metric)}, ${span}, ${describeEvent(e)}. Seek to ${fmtTime(e.t_start)}.`;
+  return `${label ?? laneLabel(e.metric)}, ${span}, ${describeEvent(e)}. Seek to ${fmtTime(e.t_start)}.`;
 }
 
 /** A single number to scale bar height by, or null for marker-style events. */

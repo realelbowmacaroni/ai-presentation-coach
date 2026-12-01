@@ -157,16 +157,28 @@ def test_reason_codes_decode_to_plain_sentences():
 
 def test_manifest_lines_never_lead_with_a_bare_metric_id():
     cfg, _ = load_config()
-    out = build_manifest(cfg, blocked_metrics=["S4"], exclusions=[(m.ANALYZER_FAILED, "B2")])
-    assert "Pitch variation (S4) was not shown" in " ".join(out)
-    assert "Illustrative gestures (B2) could not be computed" in " ".join(out)
+    out = build_manifest(
+        cfg,
+        blocked_metrics=["S4"],
+        exclusions=[
+            (m.ANALYZER_FAILED, "B2"),
+            Exclusion(m.ANALYZER_FAILED, "D1a and D1c", "the PDF is password-protected"),
+            Exclusion(m.ANALYZER_FAILED, "X9", "some_unknown_code"),
+        ],
+    )
+    joined = " ".join(out)
+    assert "Pitch variation (S4) was not shown" in joined
+    assert "Illustrative gestures (B2) could not be computed" in joined
+    assert "Slide clutter and Slide contrast (D1a and D1c) could not be computed" in joined
+    assert "Other measurement (X9) could not be computed" in joined
+    assert "some_unknown_code" not in joined
 
 
 def test_legend_config_covers_every_lane_badge_and_name():
     legend = load_config()[0]["legend"]
     assert set(legend["tiers"]) == {"E1", "E2", "E3", "E4"}
     assert set(legend["statuses"]) == {"M1", "M2", "M3"}
-    for metric in ("S1", "S2", "S3", "S4", "S5", "B1", "B2", "B3", "D1", "D1b", "D2", "D3"):
+    for metric in ("S1", "S2", "S3", "S4", "S5", "B1", "B2", "B3", "D1", "D1a", "D1b", "D1c", "D2", "D3"):
         assert metric in legend["metric_names"]
     for lane in (*legend["metric_names"], "notes", "checklist"):
         if lane in legend["timeline"]["lanes"]:

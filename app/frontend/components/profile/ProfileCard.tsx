@@ -1,3 +1,4 @@
+import type { Legend } from "../../app/report/payload";
 import type { Summary } from "./summarize";
 import styles from "./profile.module.css";
 
@@ -44,11 +45,17 @@ export interface ProfileCardProps {
   summary: Summary;
   /** Research-context caveat text supplied by the API, looked up by caveat key. */
   caveat?: string;
+  /** Optional config legend; when present, badge labels and tooltips come from config (Decision D5). */
+  legend?: Legend | null;
 }
 
-export default function ProfileCard({ summary, caveat }: ProfileCardProps) {
+export default function ProfileCard({ summary, caveat, legend }: ProfileCardProps) {
   const { metric, title, headline, text, tier, status, display } = summary;
   const experimental = display === "experimental";
+  const tierLabel = legend?.tiers[tier]?.name ?? TIER_LABEL[tier];
+  const tierPlain = legend?.tiers[tier]?.text ?? TIER_PLAIN[tier] ?? tier;
+  const statusLabel = legend?.statuses[status]?.name ?? STATUS_LABEL[status];
+  const statusPlain = legend?.statuses[status]?.text ?? STATUS_PLAIN[status] ?? status;
   return (
     <article className={`card ${styles.card}`} id={`metric-${metric}`} data-metric={metric}>
       <header className={styles.head}>
@@ -56,13 +63,13 @@ export default function ProfileCard({ summary, caveat }: ProfileCardProps) {
         <span className={styles.badges}>
           <abbr
             className={`badge ${experimental ? "badge-experimental" : "badge-measured"}`}
-            title={TIER_PLAIN[tier] ?? tier}
+            title={tierPlain}
           >
-            {TIER_LABEL[tier] && <>{TIER_LABEL[tier]} &middot; </>}
+            {tierLabel && <>{tierLabel} &middot; </>}
             <span className={styles.code}>{tier}</span>
           </abbr>
-          <abbr className="badge" title={STATUS_PLAIN[status] ?? status} data-testid="status-badge">
-            {STATUS_LABEL[status] && <>{STATUS_LABEL[status]} &middot; </>}
+          <abbr className="badge" title={statusPlain} data-testid="status-badge">
+            {statusLabel && <>{statusLabel} &middot; </>}
             <span className={styles.code}>{status}</span>
           </abbr>
         </span>
