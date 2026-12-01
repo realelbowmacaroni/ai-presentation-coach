@@ -29,7 +29,6 @@ from coach.schemas import (
     ChecklistItem,
     Event,
     Observation,
-    ReportPayload,
     SessionRecord,
     ShadowRating,
 )
@@ -471,19 +470,10 @@ def run_pipeline(
         )
         payload = record.model_dump(mode="json")
         payload["observations"] = [o.model_dump(mode="json") for o in observations]
-        if observations:
+        payload["checklist"] = [c.model_dump(mode="json") for c in checklist]
+        if observations or checklist:
             payload["ai_tag"] = AI_TAG
         report = project_for_ui(payload, manifest=manifest)
-        if checklist:
-            # The firewall projects session fields only; the approved checklist is user-facing
-            # (not shadow data), so it is attached here and re-validated with the AI tag.
-            report = ReportPayload.model_validate(
-                {
-                    **report.model_dump(),
-                    "checklist": [c.model_dump() for c in checklist],
-                    "ai_tag": AI_TAG,
-                }
-            )
         progress("done", 1.0)
         return report.model_dump(mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}})
     finally:
