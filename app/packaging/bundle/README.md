@@ -99,5 +99,30 @@ The lock pins exactly one OpenCV distribution, `opencv-contrib-python`, which
 mediapipe requires. Never add `opencv-python-headless` (or `opencv-python`)
 alongside it: they all provide `cv2` and clash.
 
+### GPU build (`--gpu`)
+
+The `torch` wheel in the lock comes from PyPI, which publishes only the CPU build
+for Windows. With it, `torch.cuda.is_available()` is false, so CrisperWhisper and
+faster-whisper (Slot A+B) both run on the CPU even on a PC with an NVIDIA GPU.
+
+```
+python app/packaging/bundle/bundle.py --gpu --cache-dir <dir> --out <dir>
+```
+
+`--gpu` writes `requirements-gpu.lock` into the wheel cache (never into git): the
+committed lock with only the `torch` entry swapped for the CUDA wheel pinned in
+`pins.json` under `gpu` (same torch version, PyTorch's `cu132` index, SHA-256 from
+that index). Everything else installs from the same hashes as the CPU build, and
+`BUNDLE_MANIFEST.json` records `"variant": "gpu"`.
+
+- The CUDA runtime ships inside the torch wheel, so the bundle is about 3 GB larger.
+- The PC needs an NVIDIA driver that supports CUDA 13.2. Without one, torch reports
+  no GPU and the app falls back to the CPU, the same as the CPU build.
+- MediaPipe (Slot D) runs on the CPU in both builds.
+- To bump it, update `requirement` and `sha256` together. Keep the torch version
+  equal to the lock's (`test_gpu_pin_matches_locked_torch_version` checks this).
+
+Package it with `build_installer.py --variant gpu` so the file names say `-gpu`.
+
 PyTorch is installed only as the existing dependency of accelerate/transformers
 (speech extra, CrisperWhisper); this script does not add it separately.

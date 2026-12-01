@@ -225,3 +225,50 @@ def test_locked_coach_install_is_local_wheel_only(monkeypatch, tmp_path):
 def test_batch_launcher_passes_loopback_allowed_hosts():
     assert "allowed_hosts=a.LOOPBACK_HOSTS" in bundle.LAUNCHER
     assert "a.create_app(static_dir=" in bundle.LAUNCHER
+
+
+CONT = " \\\n    "  # a lock entry's line continuation before its --hash line
+LOCK_SAMPLE = (
+    "# header\n"
+    f"tokenizers==0.23.3{CONT}--hash=sha256:aaa\n"
+    f"torch==2.15.0{CONT}--hash=sha256:bbb\n"
+    f"tqdm==4.70.1{CONT}--hash=sha256:ccc\n"
+)
+
+
+def test_gpu_lock_swaps_only_torch():
+    gpu = bundle.load_pins()["gpu"]
+    text = bundle.gpu_lock_text(LOCK_SAMPLE, gpu)
+    assert "torch==2.15.0" not in text and "sha256:bbb" not in text
+    assert f"tokenizers==0.23.3{CONT}--hash=sha256:aaa\n" in text
+    assert f"tqdm==4.70.1{CONT}--hash=sha256:ccc\n" in text
+    assert text.endswith(f"{gpu['requirement']}{CONT}--hash=sha256:{gpu['sha256']}\n")
+
+
+def test_gpu_lock_requires_a_torch_entry():
+    with pytest.raises(bundle.BundleError):
+        bundle.gpu_lock_text(f"tqdm==4.70.1{CONT}--hash=sha256:ccc\n", bundle.load_pins()["gpu"])
+
+
+def test_gpu_pin_matches_locked_torch_version():
+    pins = bundle.load_pins()
+    lock = (BUNDLE / pins["backend"]["lock_file"]).read_text(encoding="utf-8")
+    locked = next(line.split("==")[1].split()[0] for line in lock.splitlines() if line.startswith("torch=="))
+    req = pins["gpu"]["requirement"]
+    assert f"/torch-{locked}%2Bcu" in req and req.endswith("-cp312-cp312-win_amd64.whl")
+    assert len(pins["gpu"]["sha256"]) == 64
+
+
+def test_pip_commands_use_the_given_gpu_lock(tmp_path):
+    lock = tmp_path / bundle.GPU_LOCK_NAME
+    cmds = bundle.pip_commands(bundle.load_pins(), tmp_path / "w", tmp_path / "sp", tmp_path / "be", lock)
+    inst = next(c for c in cmds if "-r" in c)
+    assert inst[inst.index("-r") + 1] == str(lock) and "--no-deps" in inst
+
+
+def test_dry_run_gpu_plan_writes_nothing(tmp_path, capsys):
+    cache = tmp_path / "cache"
+    assert bundle.main(["--dry-run", "--gpu", "--cache-dir", str(cache), "--out", str(tmp_path / "o")]) == 0
+    out = capsys.readouterr().out
+    assert bundle.GPU_LOCK_NAME in out and "cu132" in out
+    assert not cache.exists()

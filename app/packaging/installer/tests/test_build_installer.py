@@ -151,3 +151,13 @@ def test_missing_iscc_message_names_6_or_7(tmp_path, capsys, monkeypatch):
     (tmp_path / "b").mkdir()
     bi.main(["--bundle-dir", str(tmp_path / "b"), "--out-dir", str(tmp_path / "o")])
     assert "Inno Setup 6 or 7" in capsys.readouterr().err
+
+
+def test_variant_suffixes_artifact_names(capsys, monkeypatch):
+    monkeypatch.setattr(bi, "find_iscc", lambda env=None: None)
+    assert bi.main(["--dry-run", "--variant", "gpu"]) == 0
+    out = capsys.readouterr().out
+    version = bi.read_version() + "-gpu"
+    assert f"version: {version}" in out
+    assert "/DAppVersion=" + version in out
+    assert f"AI-Presentation-Coach-{version}-portable.zip" in out

@@ -102,9 +102,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="print the plan and exit 0; builds nothing")
     ap.add_argument("--zip-only", action="store_true",
                     help="build only the portable zip (no Inno Setup needed)")
+    ap.add_argument("--variant", default="",
+                    help='suffix for the artifact names, e.g. "gpu" for a bundle.py --gpu build')
     args = ap.parse_args(argv)
 
-    version = read_version()
+    version = read_version() + (f"-{args.variant}" if args.variant else "")
     bundle_dir = args.bundle_dir.resolve()
     out_dir = args.out_dir.resolve()
     iscc = find_iscc()
