@@ -27,6 +27,13 @@ export function fmtTime(t: number): string {
   return `${m}:${r < 10 ? "0" : ""}${r}`;
 }
 
+/** A start/end pair as a clear range, "0:13–0:23" (en dash, never run together). A zero-length span is one time. */
+export function fmtRange(start: number, end: number): string {
+  const a = fmtTime(start);
+  const b = fmtTime(end);
+  return a === b ? a : `${a}–${b}`;
+}
+
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }

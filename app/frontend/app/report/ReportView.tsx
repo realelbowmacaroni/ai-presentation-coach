@@ -13,7 +13,7 @@ import {
 } from "../../components/profile/ProfileCard";
 import { summarize } from "../../components/profile/summarize";
 import type { Summary } from "../../components/profile/summarize";
-import { Timeline, fmtTime } from "../../components/timeline";
+import { Timeline, fmtRange, fmtTime } from "../../components/timeline";
 import { magnitude } from "../../components/timeline/labels";
 import { AI_TAG, inferDuration, manifestText } from "./payload";
 import type { ReportPayload } from "./payload";
@@ -332,7 +332,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
         )}
       </section>
 
-      {(tiles.length > 0 || checklist.length > 0) && (
+      {(tiles.length > 0 || checklist.length > 0 || report.unevaluated_checklist.length > 0) && (
         <section id="measurement-tiles" aria-labelledby="tiles-h">
           <div className={styles.tilesHead}>
             <h2 id="tiles-h">Measurements</h2>
@@ -379,6 +379,23 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
                 </li>
               ))}
             </ul>
+          )}
+
+          {report.unevaluated_checklist.length > 0 && chkLabels && (
+            <section id="checklist" className={styles.checklist} aria-labelledby="chk-h">
+              <h3 id="chk-h">{chkLabels.heading}</h3>
+              <p>{report.checklist_note}</p>
+              <ol className={styles.obs}>
+                {report.unevaluated_checklist.map((c, i) => (
+                  <li key={`${c}-${i}`} className={styles.aiItem} data-testid="checklist-own-item">
+                    <span className={styles.chkNum} aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <p>{c}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
           )}
 
           {checklist.length > 0 && chkLabels && (
@@ -429,7 +446,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
                   className={`${styles.aiItem} ${!allNotes && i >= NOTES_SHOWN ? styles.collapsed : ""}`}
                 >
                   <button type="button" className={styles.ts} onClick={() => seek(o.t_start)}>
-                    {fmtTime(o.t_start)}
+                    {fmtRange(o.t_start, o.t_end)}
                   </button>{" "}
                   <b className={styles.area}>{capitalize(o.area.replace(/_/g, " "))}</b>
                   <p>{o.text}</p>

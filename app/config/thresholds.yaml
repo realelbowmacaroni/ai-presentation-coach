@@ -190,6 +190,24 @@ criteria:
     heading: "Your checklist"
     observed: "Observed"
     not_observed: "Not clearly observed"
+  # Metrics-Only: the approved list is shown as the user's own list and is not evaluated.
+  metrics_only_note: "Your checklist is shown as you wrote it. It was not evaluated, because Metrics only keeps the AI service off and nothing leaves this computer."
+  # Rubric templates are saved on this computer only (never uploaded or shared).
+  templates:
+    max_templates: 20
+    max_name_chars: 60
+    local_only_note: "Templates are saved on this computer only. They are never uploaded or shared."
+    copy:
+      save: "Save as template"
+      name_label: "Template name"
+      use: "Use a template"
+      delete: "Delete template"
+      empty: "No saved templates yet."
+      need_items: "Add at least one criterion before saving a template."
+      need_name: "Give the template a name."
+      name_taken: "A template with that name already exists."
+      too_many: "You have reached the template limit. Delete one to save another."
+      not_found: "That template no longer exists."
   # One sentence per reason; {provider} is the label of the provider chosen in Settings.
   unavailable_copy:
     metrics_only: "The checklist needs the optional AI service, which is off in Metrics only. Your goal is still saved, and nothing was sent."
@@ -290,6 +308,7 @@ copy:
     d2_auto_sync_unavailable: "Slide-reading overlap and time per slide ({metric}, D3) were not assessed because automatic slide sync was not available for this run."
     voice_only_slides: "Slide metrics ({metric}) do not apply to a talk without slides."
     metrics_only_llm_off: "Written observations were not generated because Metrics-Only mode keeps the AI service off."
+    checklist_not_evaluated: "Your checklist was not evaluated: Metrics-Only mode keeps the AI service off, so the list is shown as you wrote it. Turn Metrics-Only off before the next run to have it checked."
     s3_unavailable: "Filler words ({metric}) were not assessed because no verbatim speech engine was available."
     s3_discourse_markers: "Words used as fillers, such as \"right\", \"you know\" or \"like\", were not counted. The filler count covers only um/uh-type sounds. Whether that matters for your talk is your call."
     blocked_detector: "{metric} was not shown because this detector is not reliable enough yet."

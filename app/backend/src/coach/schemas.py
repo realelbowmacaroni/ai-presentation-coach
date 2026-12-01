@@ -154,6 +154,8 @@ class ReportPayload(_Strict):
     events: list[Event] = Field(default_factory=list)
     observations: list[Observation] = Field(default_factory=list)
     checklist: list[ChecklistItem] = Field(default_factory=list)
+    # The user's approved list when it was not evaluated (Metrics-Only). Shown as theirs, no results.
+    unevaluated_checklist: list[str] = Field(default_factory=list)
     ai_tag: str | None = None
     llm: dict[str, str] | None = None  # {provider, model, prompt_version} of the AI notes
     what_we_did_not_assess: list[str]

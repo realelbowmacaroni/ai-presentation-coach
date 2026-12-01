@@ -197,3 +197,83 @@ async def extract(file: UploadFile | None = None) -> dict[str, Any]:
     if len(text) > int(intake["goal_max_chars"]):
         raise HTTPException(422, copy["too_long"])
     return {"text": text, "chars": len(text)}
+
+
+# ---------------------------------------------------------------- local rubric templates
+
+
+class TemplateBody(BaseModel):
+    name: str
+    criteria: list[str] | None = None
+
+
+def _template_store(request: Request) -> Any:
+    from coach.settings.templates import TemplateStore
+    from coach.storage.store import user_data_dir
+
+    keys = getattr(request.app.state, "key_store", None)
+    return TemplateStore(getattr(keys, "dir", None) or user_data_dir())
+
+
+def _template_cfg() -> dict[str, Any]:
+    return load_config()[0]["criteria"]["templates"]
+
+
+def _template_error(exc: Any, cfg: dict[str, Any]) -> HTTPException:
+    status = 404 if exc.code == "not_found" else 422
+    return HTTPException(status, str(cfg["copy"].get(exc.code, exc.code)))
+
+
+@router.get("/criteria/templates")
+def list_templates(request: Request) -> dict[str, Any]:
+    cfg = _template_cfg()
+    return {
+        "templates": _template_store(request).list(),
+        "max_templates": int(cfg["max_templates"]),
+        "max_name_chars": int(cfg["max_name_chars"]),
+        "local_only_note": cfg["local_only_note"],
+        "copy": cfg["copy"],
+    }
+
+
+@router.post("/criteria/templates")
+def save_template(request: Request, body: TemplateBody) -> dict[str, Any]:
+    from coach.settings.templates import TemplateError
+
+    cfg = _template_cfg()
+    crit = load_config()[0]["criteria"]
+    items = _clean(body.criteria or [], int(crit["max_items"]), int(crit["max_chars_per_item"]))
+    try:
+        return _template_store(request).save(
+            body.name,
+            items,
+            max_templates=int(cfg["max_templates"]),
+            max_name_chars=int(cfg["max_name_chars"]),
+        )
+    except TemplateError as exc:
+        raise _template_error(exc, cfg) from None
+
+
+@router.patch("/criteria/templates/{template_id}")
+def rename_template(request: Request, template_id: str, body: TemplateBody) -> dict[str, Any]:
+    from coach.settings.templates import TemplateError
+
+    cfg = _template_cfg()
+    try:
+        return _template_store(request).rename(
+            template_id, body.name, max_name_chars=int(cfg["max_name_chars"])
+        )
+    except TemplateError as exc:
+        raise _template_error(exc, cfg) from None
+
+
+@router.delete("/criteria/templates/{template_id}")
+def delete_template(request: Request, template_id: str) -> dict[str, Any]:
+    from coach.settings.templates import TemplateError
+
+    cfg = _template_cfg()
+    try:
+        _template_store(request).delete(template_id)
+    except TemplateError as exc:
+        raise _template_error(exc, cfg) from None
+    return {"deleted": True}

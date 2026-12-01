@@ -187,6 +187,50 @@ describe("ReportView header and tiles", () => {
       Element.prototype.scrollIntoView = original;
     });
 
+    it("shows an AI note span as a clear range, never run together", () => {
+      render(<ReportView report={parsePayload(raw)} />);
+      expect(screen.getByRole("button", { name: "1:00–1:30" })).toBeInTheDocument();
+    });
+
+    it("shows the Metrics-Only list as the user's own, with no results and no score", () => {
+      const own = {
+        ...raw,
+        ai_tag: null,
+        observations: [],
+        checklist: [],
+        checklist_labels: labels,
+        checklist_note: "Your checklist was not evaluated.",
+        unevaluated_checklist: ["Opens with a question", "Ends with a next step"],
+      };
+      render(<ReportView report={parsePayload(own)} />);
+      const rows = screen.getAllByTestId("checklist-own-item");
+      expect(rows).toHaveLength(2);
+      expect(screen.getByText("Your checklist was not evaluated.")).toBeInTheDocument();
+      expect(screen.queryByText("Observed")).toBeNull();
+      expect(screen.queryByText("Not clearly observed")).toBeNull();
+      expect(screen.queryAllByTestId("checklist-item")).toHaveLength(0);
+    });
+
+    it("Download JSON includes the approved items, results and timestamps", async () => {
+      let blob: Blob | undefined;
+      const create = vi.fn((b: Blob) => {
+        blob = b;
+        return "blob:x";
+      });
+      Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+      render(<ReportView report={parsePayload(withChecklist)} />);
+      screen.getByRole("button", { name: "Download JSON" }).click();
+      const text = await new Promise<string>((res) => {
+        const fr = new FileReader();
+        fr.onload = () => res(String(fr.result));
+        fr.readAsText(blob!);
+      });
+      const out = JSON.parse(text);
+      expect(out.checklist).toEqual(checklist);
+      expect(out.overall_score).toBeNull();
+    });
+
     it("renders nothing for an empty checklist", () => {
       render(<ReportView report={parsePayload({ ...raw, checklist: [], checklist_labels: labels })} />);
       expect(screen.queryByRole("heading", { name: "Your checklist" })).toBeNull();

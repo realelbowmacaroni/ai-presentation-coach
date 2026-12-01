@@ -182,3 +182,54 @@ describe("CriteriaEditor waiting, cancel and disabled state (#321)", () => {
     expect(screen.getByRole("button", { name: "Suggest checklist" })).not.toHaveStyle({ opacity: "0.5" });
   });
 });
+
+describe("CriteriaEditor templates", () => {
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  const listing = (templates: unknown[]) => ({
+    templates,
+    max_templates: 20,
+    max_name_chars: 60,
+    local_only_note: "Templates are saved on this computer only.",
+    copy: { empty: "No saved templates yet." },
+  });
+
+  it("loads a saved template as an unapproved, editable list", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(json(listing([{ id: "t1", name: "Pitch", criteria: ["Opens with a question", "States the ask"] }])));
+    vi.stubGlobal("fetch", fetchMock);
+    const onApproved = vi.fn();
+    render(<CriteriaEditor goal="" metricsOnly={false} onApprovedChange={onApproved} />);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Use a template" }));
+    expect(await screen.findByText(/saved on this computer only/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use template Pitch" }));
+    expect(screen.getByLabelText("Checklist item 1")).toHaveValue("Opens with a question");
+    expect(screen.getByTestId("criteria-state")).toHaveTextContent(/Not approved/);
+    fireEvent.click(screen.getByRole("button", { name: "Approve checklist" }));
+    expect(onApproved).toHaveBeenLastCalledWith(["Opens with a question", "States the ask"]);
+  });
+
+  it("saves the list as a named template and can delete one", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json({ id: "t2", name: "Mine", criteria: ["One"] }))
+      .mockResolvedValueOnce(json(listing([{ id: "t2", name: "Mine", criteria: ["One"] }])))
+      .mockResolvedValueOnce(json({ deleted: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CriteriaEditor goal="" metricsOnly onApprovedChange={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Suggest checklist" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Write my own list" }));
+    fireEvent.change(screen.getByLabelText("Checklist item 1"), { target: { value: "One" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save as template" }));
+    fireEvent.change(screen.getByLabelText("Template name"), { target: { value: "Mine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Template saved on this computer."));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ name: "Mine", criteria: ["One"] });
+    fireEvent.click(screen.getByRole("button", { name: "Use a template" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete template Mine" }));
+    await waitFor(() => expect(screen.getByText("No saved templates yet.")).toBeInTheDocument());
+    expect(fetchMock.mock.calls[2][1].method).toBe("DELETE");
+  });
+});

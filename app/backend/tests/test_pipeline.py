@@ -423,3 +423,19 @@ def test_llm_run_record_uses_provider_id_and_never_empty(upload):
     assert out["llm"] is None  # unknown provider id: no record, never ""
     out = run_pipeline("r1", inputs(upload, metrics_only=True), full_slots(llm=None), CFG)
     assert out["llm"] is None
+
+
+def test_metrics_only_carries_approved_list_unevaluated(upload):
+    spy = SpyLLM()
+    crit = ("Opens with a question", "Ends with a call to action")
+    out = run_pipeline(
+        "r1", inputs(upload, metrics_only=True, criteria=crit), full_slots(llm=spy), CFG
+    )
+    assert spy.calls == 0
+    assert out["checklist"] == []
+    assert out["unevaluated_checklist"] == list(crit)
+    assert any("checklist was not evaluated" in s for s in out["what_we_did_not_assess"])
+    assert out["overall_score"] is None
+    plain = run_pipeline("r1", inputs(upload, metrics_only=True), full_slots(llm=spy), CFG)
+    assert plain["unevaluated_checklist"] == []
+    assert not any("checklist was not evaluated" in s for s in plain["what_we_did_not_assess"])
