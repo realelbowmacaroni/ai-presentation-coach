@@ -1,0 +1,862 @@
+/* Home: the start screen from the Speak Up Berny mockup (option D). Imported by the root layout.
+   Berny's motion is decorative and off under prefers-reduced-motion. */
+
+.d-start {
+  padding-top: 32px;
+}
+
+.d-start .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  font-weight: 600;
+  padding: 10px 18px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+}
+
+.d-start .btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.d-start .btn.primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.d-start-head {
+  margin: 0 0 22px;
+}
+
+/* Berny and his speech bubble */
+.b-hero {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.b-btn {
+  flex: none;
+  width: 136px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 58%,
+    var(--accent-soft) 0 58%,
+    color-mix(in srgb, var(--accent-soft) 40%, transparent) 64%,
+    transparent 70%
+  );
+}
+
+.b-btn:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 4px;
+}
+
+.b-fig {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.b-bubble {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 660px;
+  margin-bottom: 22px;
+  padding: 16px 20px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow-md);
+}
+
+.b-bubble::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  bottom: 30px;
+  width: 16px;
+  height: 16px;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  transform: rotate(45deg);
+}
+
+.b-bubble h1 {
+  font-size: 34px;
+  line-height: 1.1;
+  margin: 0 0 4px;
+}
+
+.b-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.b-note {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 14px;
+  color: var(--fg);
+  min-height: 2.6em;
+}
+
+.b-note::before {
+  content: "Berny\2019s note";
+  flex: none;
+  font: 600 10.5px var(--font-plex-mono, ui-monospace), ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+
+.b-hero.drag .b-bubble,
+.b-hero.drag .b-bubble::before {
+  border-color: var(--accent);
+}
+
+.b-hero.drag .b-note {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.b-ear-l,
+.b-ear-r,
+.b-eyes,
+.b-paw-l,
+.b-sound path,
+.d-ear-l,
+.d-ear-r,
+.d-eyes {
+  transform-box: fill-box;
+}
+
+.b-ear-l,
+.b-ear-r,
+.d-ear-l,
+.d-ear-r {
+  transform-origin: 50% 90%;
+}
+
+.b-eyes,
+.d-eyes {
+  transform-origin: 50% 50%;
+}
+
+.b-paw-l {
+  transform-origin: 50% 100%;
+}
+
+.b-sound path {
+  opacity: 0.55;
+}
+
+/* Faces: neutral by default; happy only for the hello, a click, and a file dragged over. */
+.d-face-h,
+.b-face-h {
+  opacity: 0;
+}
+
+.b-hero.drag .b-face-h {
+  opacity: 1;
+}
+
+.b-hero.drag .b-face-n {
+  opacity: 0;
+}
+
+/* Drop zone */
+.d-start-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.d-drop {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  min-height: 380px;
+  padding: 32px 24px 72px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 35%, var(--line-strong));
+  border-radius: 20px;
+  background:
+    radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--accent-soft) 90%, transparent), transparent 70%),
+    var(--sunk);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.d-drop:hover,
+.d-drop:focus-visible {
+  border-color: var(--accent);
+}
+
+.d-drop.dragging {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.d-drop b {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.d-drop-ico {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid var(--line);
+  margin-bottom: 6px;
+  box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.d-wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  width: 100%;
+  z-index: -1;
+  opacity: 0.3;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+}
+
+.d-wave rect {
+  fill: var(--accent);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Berny peeks over "Choose a recording". The clip box ends at the button's middle, so the lower
+   head stays hidden behind the button. */
+.d-peek {
+  position: relative;
+  display: flex;
+  margin-top: 70px;
+}
+
+.d-drop .d-peek .btn {
+  position: relative;
+  z-index: 2;
+  padding: 11px 22px;
+  font-size: 15px;
+}
+
+.d-peek-clip {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 50%;
+  width: 96px;
+  height: 100px;
+  margin-left: -48px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.d-peek-head {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 96px;
+  height: 88px;
+  transform: translateY(105%);
+}
+
+.d-peek-paws {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 0;
+  width: 108px;
+  height: 20px;
+  margin-left: -54px;
+  opacity: 0;
+  transform: translateY(6px) scaleY(0.2);
+  pointer-events: none;
+}
+
+.d-drop:hover .d-peek-head,
+.d-drop:focus-visible .d-peek-head,
+.d-drop.dragging .d-peek-head {
+  transform: translateY(0);
+}
+
+.d-drop:hover .d-peek-paws,
+.d-drop:focus-visible .d-peek-paws,
+.d-drop.dragging .d-peek-paws {
+  opacity: 1;
+  transform: translateY(-9px);
+}
+
+.d-how {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 0;
+  margin: 18px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.d-how li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 12px 5px 9px;
+}
+
+.d-how .icon,
+.d-card h2 .icon {
+  color: var(--accent);
+}
+
+/* Side cards */
+.d-side {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.d-card {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 18px 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.d-card h2 {
+  font-size: 16px;
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.d-card p {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+
+.d-card-sample {
+  background: var(--sunk);
+  box-shadow: none;
+}
+
+.d-mini {
+  display: block;
+  text-decoration: none;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  margin: 0 0 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.d-mini:hover {
+  border-color: var(--accent);
+}
+
+.d-mini-tag {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.d-mini-stats {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.d-mini-stats b {
+  font: 600 16px var(--font-plex-mono, ui-monospace), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.d-mini-strip {
+  display: grid;
+  gap: 4px;
+}
+
+.d-mini-lane {
+  position: relative;
+  display: block;
+  height: 16px;
+  background: var(--sunk);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.d-mini-lane i {
+  position: absolute;
+  bottom: 0;
+}
+
+.d-mini-lane .bar {
+  background: var(--accent);
+  opacity: 0.35;
+}
+
+.d-mini-lane .bar.exp {
+  background: var(--warm);
+  opacity: 0.6;
+}
+
+.d-mini-lane .span {
+  top: 0;
+  background: var(--accent-soft);
+  border-left: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
+}
+
+.d-facts {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.d-facts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.d-facts li span {
+  color: var(--muted);
+}
+
+.d-facts li b {
+  font-weight: 600;
+  text-align: right;
+}
+
+.d-reports {
+  margin: 0 0 10px;
+  padding-left: 1.1rem;
+  font-size: 14px;
+}
+
+.d-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.d-reassure {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  margin: 20px 0 0;
+}
+
+@media (max-width: 760px) {
+  .d-start-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .d-drop {
+    min-height: 300px;
+  }
+}
+
+@media (max-width: 560px) {
+  .b-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .b-btn {
+    width: 104px;
+    margin-left: 6px;
+  }
+
+  .b-bubble {
+    margin-bottom: 0;
+    padding: 14px 16px 12px;
+    width: 100%;
+  }
+
+  .b-bubble::before {
+    left: 42px;
+    top: -9px;
+    bottom: auto;
+    border-left: 1px solid var(--line);
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+  }
+
+  .b-bubble h1 {
+    font-size: 26px;
+  }
+
+  .b-note {
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes d-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes d-breathe {
+    from {
+      transform: scaleY(0.45);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes d-float {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(-5px);
+    }
+  }
+
+  @keyframes d-wig-l {
+    0%,
+    100% {
+      transform: rotate(0);
+    }
+    40% {
+      transform: rotate(-14deg);
+    }
+    70% {
+      transform: rotate(6deg);
+    }
+  }
+
+  @keyframes d-wig-r {
+    0%,
+    100% {
+      transform: rotate(0);
+    }
+    40% {
+      transform: rotate(14deg);
+    }
+    70% {
+      transform: rotate(-6deg);
+    }
+  }
+
+  @keyframes d-blink {
+    0%,
+    90%,
+    100% {
+      transform: scaleY(1);
+    }
+    95% {
+      transform: scaleY(0.1);
+    }
+  }
+
+  @keyframes b-bob {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(-3px);
+    }
+  }
+
+  @keyframes b-blink {
+    0%,
+    93%,
+    100% {
+      transform: scaleY(1);
+    }
+    95.5% {
+      transform: scaleY(0.1);
+    }
+  }
+
+  @keyframes b-wave {
+    0% {
+      transform: none;
+    }
+    22% {
+      transform: translate(-4px, -30px) rotate(-16deg);
+    }
+    38% {
+      transform: translate(-4px, -30px) rotate(14deg);
+    }
+    54% {
+      transform: translate(-4px, -30px) rotate(-16deg);
+    }
+    70% {
+      transform: translate(-4px, -30px) rotate(10deg);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes b-sound {
+    0%,
+    100% {
+      opacity: 0.35;
+      transform: scale(0.9);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+  }
+
+  @keyframes b-happy {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    12%,
+    85% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes b-neutral {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    12%,
+    85% {
+      opacity: 0;
+    }
+  }
+
+  .d-wave rect {
+    animation: d-breathe 1.6s ease-in-out infinite alternate;
+    animation-delay: var(--d);
+  }
+
+  .d-drop-ico {
+    animation: d-float 2.4s ease-in-out infinite alternate;
+  }
+
+  .d-drop {
+    transition:
+      border-color 0.2s,
+      background-color 0.2s;
+  }
+
+  .d-wave {
+    transition: opacity 0.3s;
+  }
+
+  .d-drop:hover .d-wave {
+    opacity: 0.55;
+  }
+
+  .d-mini {
+    transition:
+      border-color 0.2s,
+      transform 0.2s;
+  }
+
+  .d-mini:hover {
+    transform: translateY(-2px);
+  }
+
+  .d-start-head,
+  .d-drop,
+  .d-side > * {
+    animation: d-rise 0.45s ease-out both;
+  }
+
+  .d-drop {
+    animation-delay: 0.06s;
+  }
+
+  .d-side > :nth-child(2) {
+    animation-delay: 0.12s;
+  }
+
+  .d-side > :nth-child(3) {
+    animation-delay: 0.18s;
+  }
+
+  .d-peek-head {
+    transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .d-peek-paws {
+    transition:
+      transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) 0.08s,
+      opacity 0.12s 0.08s;
+  }
+
+  .d-drop:hover .d-ear-l,
+  .d-drop:focus-visible .d-ear-l {
+    animation: d-wig-l 0.5s ease-out 0.3s 1;
+  }
+
+  .d-drop:hover .d-ear-r,
+  .d-drop:focus-visible .d-ear-r {
+    animation: d-wig-r 0.5s ease-out 0.3s 1;
+  }
+
+  .d-drop:hover .d-eyes,
+  .d-drop:focus-visible .d-eyes {
+    animation: d-blink 1.4s ease-in-out 0.35s 1;
+  }
+
+  .b-bob {
+    animation: b-bob 3.2s ease-in-out infinite alternate;
+  }
+
+  .b-eyes {
+    animation: b-blink 5.5s ease-in-out 1.6s infinite;
+  }
+
+  .b-paw-l {
+    animation: b-wave 1.5s ease-in-out 0.35s 1;
+  }
+
+  .b-sound path {
+    animation: b-sound 0.5s ease-in-out 0.5s 2;
+  }
+
+  .b-sound path:nth-child(2) {
+    animation-delay: 0.6s;
+  }
+
+  .b-sound path:nth-child(3) {
+    animation-delay: 0.7s;
+  }
+
+  .b-btn:hover .b-ear-l,
+  .b-hero.ear .b-ear-l {
+    animation: d-wig-l 0.5s ease-out 1;
+  }
+
+  .b-btn:hover .b-ear-r,
+  .b-hero.ear .b-ear-r {
+    animation: d-wig-r 0.5s ease-out 1;
+  }
+
+  .b-btn:hover .b-sound path {
+    animation: b-sound 0.5s ease-in-out 2;
+  }
+
+  .b-look {
+    transition: transform 0.15s ease-out;
+  }
+
+  .b-note {
+    transition:
+      opacity 0.18s,
+      transform 0.18s;
+  }
+
+  .b-note.out {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  .b-fig {
+    transition: transform 0.2s ease-out;
+  }
+
+  .b-hero.drag .b-fig {
+    transform: translateY(4px) rotate(2deg);
+  }
+
+  .b-bubble {
+    animation: d-rise 0.45s ease-out 0.1s both;
+  }
+
+  .b-face-h {
+    animation: b-happy 1.9s ease 0.35s 1;
+  }
+
+  .b-face-n {
+    animation: b-neutral 1.9s ease 0.35s 1;
+  }
+
+  .b-hero.drag .b-face-h,
+  .b-hero.drag .b-face-n {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .d-peek-head {
+    transform: translateY(0);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .d-drop:hover .d-peek-head,
+  .d-drop:focus-visible .d-peek-head {
+    opacity: 1;
+  }
+}

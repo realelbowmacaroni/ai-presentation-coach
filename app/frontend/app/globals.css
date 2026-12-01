@@ -4,15 +4,15 @@
 :root {
   color-scheme: light dark;
 
-  --bg: #fafaf8;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --fg: #222222;
-  --muted: #666666;
-  --line: #d9d9d9;
-  --accent: #2b5c8a;
+  --fg: #1b1f30;
+  --muted: #5a6075;
+  --line: #e3e4ee;
+  --accent: #4560c9;
   --accent-contrast: #ffffff;
-  --note-bg: #eef3f8;
-  --caveat-bg: #f4f4f2;
+  --note-bg: #eaeefc;
+  --caveat-bg: #f5f6fb;
 
   /* Measured: solid, accent-tinted. Experimental: dashed, warm neutral. */
   --badge-measured-bg: #e3edf7;
@@ -22,21 +22,35 @@
   --badge-experimental-fg: #8a6d2b;
   --badge-experimental-line: #8a6d2b;
 
-  --focus: #2b5c8a;
+  --focus: #4560c9;
   --radius: 6px;
+
+  --shadow-sm: 0 1px 2px rgba(27, 31, 48, 0.06), 0 2px 6px rgba(27, 31, 48, 0.05);
+  --shadow-md: 0 2px 4px rgba(27, 31, 48, 0.05), 0 12px 28px -12px rgba(27, 31, 48, 0.22);
+  --warm: #8a5a43;
+  --warm-soft: #f7ede6;
+
+  /* Berny's colours (the logo). */
+  --fur: #9b6a4f;
+  --fur-light: #f2d2b4;
+  --ink: #1d2442;
+  --cap: #1f2a4f;
+  --cap-band: #3a4f93;
+  --tassel: #6b9be8;
+  --tongue: #f08f95;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #15171a;
-    --surface: #1d2024;
-    --fg: #e8e8e6;
-    --muted: #a0a4a8;
-    --line: #3a3f45;
-    --accent: #7fb0e0;
-    --accent-contrast: #101214;
-    --note-bg: #1c2733;
-    --caveat-bg: #23262a;
+    --bg: #161925;
+    --surface: #161925;
+    --fg: #eceef6;
+    --muted: #a2a7bb;
+    --line: #272b3b;
+    --accent: #93abf5;
+    --accent-contrast: #0e1120;
+    --note-bg: #1e2748;
+    --caveat-bg: #1b1f2e;
 
     --badge-measured-bg: #1f3347;
     --badge-measured-fg: #9cc6ee;
@@ -45,7 +59,11 @@
     --badge-experimental-fg: #e0c27a;
     --badge-experimental-line: #c9a85a;
 
-    --focus: #7fb0e0;
+    --focus: #93abf5;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 14px 32px -14px rgba(0, 0, 0, 0.7);
+    --warm: #e2b597;
+    --warm-soft: #31241d;
   }
 }
 
@@ -85,7 +103,7 @@ html {
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-plex, system-ui), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--fg);
   background: var(--bg);
   line-height: 1.5;
@@ -115,6 +133,28 @@ a {
 h1 {
   font-size: 1.6rem;
   margin: 0.2rem 0 0.6rem;
+}
+
+/* Rounded headings echo the wordmark; Plex for reading. */
+h1,
+h2,
+h3,
+.wordmark {
+  font-family: var(--font-nunito, system-ui), var(--font-plex, system-ui), system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+h1,
+.wordmark {
+  font-weight: 900;
+}
+
+code,
+kbd,
+.mono {
+  font-family: var(--font-plex-mono, ui-monospace), ui-monospace, monospace;
 }
 
 .muted {
@@ -196,18 +236,18 @@ input[type="radio"] {
 }
 
 :root {
-  --sunk: #f7f6f3;
-  --line-strong: #b9b6ad;
-  --accent-soft: #e3edf7;
-  --brand-blue: #4a6bd0;
+  --sunk: #f5f6fb;
+  --line-strong: #c8cad9;
+  --accent-soft: #eaeefc;
+  --brand-blue: #4560c9;
   --brand-tile: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --sunk: #181a1e;
-    --line-strong: #4a5058;
-    --accent-soft: #1f3347;
+    --sunk: #11131c;
+    --line-strong: #3a4056;
+    --accent-soft: #1e2748;
     --brand-blue: #93abf5;
     --brand-tile: #f4f2ee;
   }
@@ -215,7 +255,7 @@ input[type="radio"] {
 
 .topnav {
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 88%, var(--sunk));
 }
 
 .topnav nav {
@@ -263,12 +303,41 @@ input[type="radio"] {
   color: var(--brand-blue);
 }
 
+.topnav nav {
+  gap: 0.5rem;
+}
+
 .topnav .navlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 999px;
   color: var(--muted);
 }
 
 .topnav .navlink:hover {
+  background: var(--sunk);
   color: var(--fg);
+}
+
+.topnav .navlink[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.topnav .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 0.4rem;
+}
+
+@media (max-width: 520px) {
+  .topnav .navlink .lbl {
+    display: none;
+  }
 }
 
 .pill {
@@ -281,8 +350,16 @@ input[type="radio"] {
   text-decoration: none;
 }
 
+.pill {
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
 .pill:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.06);
+}
+
+.icon {
+  flex: none;
 }
 
 @media (max-width: 520px) {
@@ -316,4 +393,25 @@ main.narrow {
 
 main.wide {
   max-width: 72rem;
+}
+
+/* A button that looks like a text link. */
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+/* Text for screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

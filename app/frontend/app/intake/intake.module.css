@@ -16,7 +16,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent);
-  background: var(--note-bg);
+  background: var(--accent-soft);
   padding: 0.25rem 0.65rem;
   border-radius: 999px;
   margin: 0 0 0.9rem;
@@ -26,6 +26,7 @@
   display: grid;
   gap: 1.6rem;
   margin-top: 1.4rem;
+  counter-reset: step;
 }
 
 .step {
@@ -37,14 +38,30 @@
 
 .step h2,
 .step legend {
-  font-size: 0.95rem;
-  font-weight: 700;
+  font-size: 1.05rem;
+  font-weight: 800;
   margin: 0 0 0.6rem;
   padding: 0;
   display: flex;
   gap: 0.5rem;
   align-items: baseline;
   flex-wrap: wrap;
+}
+
+.step h2::before,
+.step legend::before {
+  counter-increment: step;
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 700 0.75rem var(--font-plex-mono, ui-monospace), monospace;
+  flex: none;
 }
 
 .step h2 small,
@@ -73,8 +90,9 @@
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: var(--note-bg);
+  background: var(--surface);
   color: var(--accent);
+  border: 1px solid var(--line);
 }
 
 .file,
@@ -89,25 +107,25 @@
 }
 
 .file {
-  border: 1px solid var(--accent);
-  background: var(--note-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
 }
 
 .drop {
-  border: 2px dashed var(--muted);
-  background: var(--surface);
+  border: 2px dashed var(--line-strong);
+  background: var(--sunk);
   padding: 1.4rem 1rem;
 }
 
 .pdf {
   justify-content: space-between;
-  border: 1.5px dashed var(--muted);
+  border: 1.5px dashed var(--line-strong);
 }
 
 .dragging {
   border-color: var(--accent);
   border-style: solid;
-  background: var(--note-bg);
+  background: var(--accent-soft);
 }
 
 .fileText {
@@ -132,8 +150,11 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  border-radius: 8px;
-  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .pick {
@@ -151,9 +172,20 @@
   display: block;
   border: 1.5px solid var(--line);
   background: var(--surface);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 0.75rem 0.9rem;
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+
+.card:hover {
+  border-color: var(--line-strong);
+}
+
+.card :global(.icon) {
+  display: block;
+  color: var(--accent);
+  margin-bottom: 0.5rem;
 }
 
 .card input {
@@ -176,7 +208,8 @@
 
 .card:has(input:checked) {
   border-color: var(--accent);
-  background: var(--note-bg);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .card:has(input:focus-visible) {
@@ -197,8 +230,8 @@
 }
 
 .includes {
-  border-radius: 12px;
-  background: var(--caveat-bg);
+  border-radius: 20px;
+  background: var(--sunk);
   border: 1px solid var(--line);
   padding: 1rem 1.1rem;
   display: grid;
@@ -219,7 +252,11 @@
 }
 
 .analyse {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   border-radius: 999px;
+  box-shadow: var(--shadow-sm);
   padding: 0.75rem 1.5rem;
   font-size: 1rem;
   font-weight: 600;
@@ -265,6 +302,18 @@
     width: 100%;
   }
 }
+.group {
+  margin-top: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  background: var(--sunk);
+}
+
+.group p {
+  margin: 0.4rem 0;
+}
+
 .criteriaHeading {
   font-size: 1rem;
   margin: 0 0 0.3rem;
@@ -287,6 +336,11 @@
   gap: 0.5rem;
 }
 
+.criteriaRow button {
+  border-radius: 999px;
+  border-color: var(--line-strong);
+}
+
 .criteriaRow input[type="text"] {
   flex: 1;
   min-width: 0;
@@ -301,9 +355,36 @@
 
 .goalText {
   display: block;
+  border-radius: 10px;
   width: 100%;
   box-sizing: border-box;
   resize: vertical;
   margin-top: 0.3rem;
 }
 
+
+/* Rubric, checklist and other small actions use the same pill shape as the mockup. */
+.form .step > div > button,
+.group button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+  font-weight: 600;
+  border-color: var(--line-strong);
+  color: var(--fg);
+  box-shadow: var(--shadow-sm);
+}
+
+.form .step > div > button:hover,
+.group button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.group button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
