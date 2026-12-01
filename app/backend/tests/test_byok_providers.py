@@ -243,6 +243,15 @@ def test_metrics_only_keeps_existing_line_and_never_calls_slot(tmp_path):
     assert not any("{provider}" in x for x in lines)
 
 
+def test_metrics_only_run_with_real_adapter_makes_zero_transport_calls(tmp_path):
+    spy = SpyTransport(response=gemini_reply({"observations": []}))
+    llm = ByokLLM.from_config(CFG, KEY, transport=spy, sleep=lambda s: None)
+    out = run_report(tmp_path, make_slots(llm=llm, llm_provider="gemini"), metrics_only=True)
+    assert spy.calls == []  # no attempt and no retry reached the transport
+    assert CFG["copy"]["not_assessed"]["metrics_only_llm_off"] in out["what_we_did_not_assess"]
+    assert KEY not in json.dumps(out)
+
+
 # ------------------------------------------------------------------- API
 
 
@@ -390,7 +399,15 @@ def test_criteria_provider_off_and_metrics_only_messages(tmp_path):
     assert body["reason"] == "provider_off" and body["message"] == COPY["provider_off"]
     body = c.post("/api/criteria/draft", json={"goal": "x", "metrics_only": True}).json()
     assert body["reason"] == "metrics_only" and body["message"] == COPY["metrics_only"]
-    assert set(COPY) == {"metrics_only", "no_key", "provider_error", "provider_off"}
+    assert set(COPY) == {
+        "metrics_only",
+        "no_key",
+        "provider_error",
+        "provider_off",
+        "busy",
+        "no_credit",
+        "bad_key",
+    }
 
 
 def test_criteria_default_route_resolves_through_the_apps_key_store(tmp_path):

@@ -135,6 +135,14 @@ llm:
       model: google/gemini-3.8-flash
       recommended: false
   prompt_version: "obs-0.1"
+  # Transient failures (timeouts, connection errors, HTTP 429, 500, 502, 503, 504) are retried on the
+  # same provider and model with exponential backoff (base_delay_s, then doubled); a Retry-After
+  # hint is honoured. Bad-key (401/403) and no-credit (402 or a quota error) are never retried.
+  # There is no fallback model: one model per provider per run.
+  retry:
+    attempts: 3                  # total tries per call, the first included
+    base_delay_s: 1              # wait before the second try; doubles each time
+    max_total_wait_s: 15         # never wait longer than this in total across retries
   timeout_s: 240
   max_tokens: 4000
   temperature: 0
@@ -173,6 +181,9 @@ criteria:
     metrics_only: "The checklist needs the optional AI service, which is off in Metrics only. Your goal is still saved, and nothing was sent."
     no_key: "The checklist needs an API key for {provider}, and none is saved. Add one in Settings to turn it on. Your goal is still saved, and nothing was sent."
     provider_error: "The checklist could not be drafted because {provider} could not be reached or declined the request. Your goal is still saved."
+    busy: "{provider} is busy right now. Try again in a minute. Your goal is still saved."
+    no_credit: "Your {provider} account has no API credit left. Add credit in the provider's billing page, or switch provider in Settings. Your goal is still saved."
+    bad_key: "{provider} did not accept the saved key. Check it in Settings. Your goal is still saved."
     provider_off: "The checklist needs the optional AI service, which is turned off. Your goal is still saved, and nothing was sent."
 
 presets:
@@ -250,6 +261,9 @@ copy:
     plugin_disabled: "{metric} was not assessed because this optional measurement is switched off in this app's configuration."
     llm_no_key: "AI-written observations were not generated because no API key is saved for {provider}. Add one in Settings to turn them on. Nothing was sent, and all measurements were computed locally."
     analyzer_failed_G: "AI-written observations are not available for this run: {provider} could not be reached or declined the request. All measurements above were computed locally and are unaffected."
+    llm_busy: "AI-written observations are not available for this run: {provider} is busy right now. Try again in a minute. All measurements above were computed locally and are unaffected."
+    llm_no_credit: "AI-written observations are not available for this run: your {provider} account has no API credit left. Add credit in the provider's billing page, or switch provider in Settings. All measurements above were computed locally and are unaffected."
+    llm_bad_key: "AI-written observations are not available for this run: {provider} did not accept the saved key. Check it in Settings. All measurements above were computed locally and are unaffected."
     analyzer_failed_S1: "Speaking pace (S1) could not be computed in this run: {reason}."
     analyzer_failed_S2: "Pauses (S2) could not be computed in this run: {reason}."
     analyzer_failed_S3: "Filler words (S3) could not be computed in this run: {reason}."

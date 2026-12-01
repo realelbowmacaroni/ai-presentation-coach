@@ -41,7 +41,14 @@ export interface CriteriaDraftAvailable {
 
 export interface CriteriaDraftUnavailable {
   available: false;
-  reason: "metrics_only" | "no_key" | "provider_error" | "provider_off";
+  reason:
+    | "metrics_only"
+    | "no_key"
+    | "provider_error"
+    | "provider_off"
+    | "busy"
+    | "no_credit"
+    | "bad_key";
   /** Plain-language explanation, as sent by the server. */
   message: string;
   criteria: [];
