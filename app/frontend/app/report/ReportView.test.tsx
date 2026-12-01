@@ -201,6 +201,40 @@ describe("ReportView header and tiles", () => {
     it("renders no checklist without labels", () => {
       render(<ReportView report={parsePayload({ ...withChecklist, checklist_labels: undefined })} />);
       expect(screen.queryAllByTestId("checklist-item")).toHaveLength(0);
+      expect(screen.queryByTestId("lane-checklist")).toBeNull();
+    });
+
+    it("sits under Measurements as a sub-section, numbered", () => {
+      render(<ReportView report={parsePayload(withChecklist)} />);
+      const section = screen.getByRole("heading", { name: "Your checklist" }).closest("section")!;
+      const measurements = screen.getByRole("heading", { name: "Measurements", level: 2 }).closest("section")!;
+      expect(measurements).toContainElement(section);
+      expect(screen.getByRole("heading", { name: "Your checklist" }).tagName).toBe("H3");
+      const rows = within(section).getAllByTestId("checklist-item");
+      expect(rows[0].textContent).toMatch(/^1/);
+      expect(rows[1].textContent).toMatch(/^2/);
+    });
+
+    it("adds a timeline Checklist lane with one numbered marker per claim timestamp", () => {
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = vi.fn();
+      render(<ReportView report={parsePayload(withChecklist)} />);
+      const lane = screen.getByTestId("lane-checklist");
+      const marks = within(lane).getAllByRole("button");
+      expect(marks).toHaveLength(2); // item 1 cites 0:04 and 1:15; item 2 cites nothing
+      expect(marks.every((m) => m.textContent === "1")).toBe(true);
+      const late = within(lane).getByRole("button", {
+        name: new RegExp(`^Checklist item 1, States the main point early\\. \\(Observed\\), at ${fmtTime(75)}`),
+      });
+      fireEvent.click(late);
+      expect(screen.getByText(fmtTime(75), { selector: "strong" })).toBeInTheDocument();
+      expect(lane.textContent ?? "").not.toMatch(/\d+\s*(of|\/)\s*\d+|%/);
+      Element.prototype.scrollIntoView = original;
+    });
+
+    it("has no timeline Checklist lane for an empty checklist", () => {
+      render(<ReportView report={parsePayload({ ...raw, checklist: [], checklist_labels: labels })} />);
+      expect(screen.queryByTestId("lane-checklist")).toBeNull();
     });
   });
 });

@@ -83,4 +83,32 @@ describe("Timeline", () => {
     fireEvent.click(second);
     expect(onSeek).toHaveBeenCalledWith(40);
   });
+
+  it("shows checklist claims as numbered markers in a Checklist lane", () => {
+    const onSeek = vi.fn();
+    render(
+      <Timeline
+        events={sample}
+        durationS={100}
+        onSeek={onSeek}
+        checklist={[
+          { t: 12, n: 1, met: true, label: "Opens with the main point (Observed)" },
+          { t: 64, n: 3, met: false, label: "Names a next step (Not clearly observed)" },
+        ]}
+      />,
+    );
+    const lane = screen.getByTestId("lane-checklist");
+    expect(lane).toHaveTextContent("Checklist");
+    const third = screen.getByRole("button", {
+      name: /^Checklist item 3, Names a next step \(Not clearly observed\), at 1:04\. Seek to 1:04\.$/,
+    });
+    expect(third).toHaveTextContent("3");
+    fireEvent.click(third);
+    expect(onSeek).toHaveBeenCalledWith(64);
+  });
+
+  it("has no Checklist lane without checklist claims", () => {
+    render(<Timeline events={sample} durationS={100} onSeek={vi.fn()} />);
+    expect(screen.queryByTestId("lane-checklist")).toBeNull();
+  });
 });
