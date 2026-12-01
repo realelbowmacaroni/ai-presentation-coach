@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiError, draftCriteria } from "../../lib/api";
+import {
+  ApiError,
+  deleteRubricTemplate,
+  draftCriteria,
+  listRubricTemplates,
+  saveRubricTemplate,
+  type RubricTemplateList,
+} from "../../lib/api";
 import styles from "./intake.module.css";
 
 export interface CriteriaEditorProps {
@@ -44,7 +51,11 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
   const addButton = useRef<HTMLButtonElement | null>(null);
   const pendingFocus = useRef<Focus>(null);
   const hasGoal = goal.trim().length > 0;
-  const hasList = aiTag !== null;
+  const [own, setOwn] = useState(false);
+  const [picker, setPicker] = useState<RubricTemplateList | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [tplName, setTplName] = useState("");
+  const hasList = aiTag !== null || own;
 
   useEffect(() => {
     // This effect runs after every commit, including a still-pending commit from before the click that
@@ -112,8 +123,65 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
     setLoading(false);
     setRows([]);
     setAiTag(null);
+    setOwn(false);
     setNotice("");
     setUnavailable(DRAFT_CANCELLED_TEXT);
+  }
+
+  function startOwn() {
+    unapprove();
+    setUnavailable(null);
+    setAiTag(null);
+    setOwn(true);
+    const row = newRow("");
+    pendingFocus.current = { kind: "row", id: row.id };
+    setRows([row]);
+    setNotice("Write your own items. Nothing is approved yet.");
+  }
+
+  async function openPicker() {
+    if (picker) {
+      setPicker(null);
+      return;
+    }
+    try {
+      setPicker(await listRubricTemplates());
+    } catch {
+      setNotice("Saved templates could not be read just now.");
+    }
+  }
+
+  function loadTemplate(name: string, items: string[]) {
+    unapprove();
+    setUnavailable(null);
+    setAiTag(null);
+    setOwn(true);
+    setRows(items.map((c) => newRow(c)));
+    setPicker(null);
+    setNotice(`Template "${name}" loaded. Edit it, then approve it. It is not approved yet.`);
+  }
+
+  async function removeTemplate(id: string, name: string) {
+    try {
+      await deleteRubricTemplate(id);
+      setPicker((p) => (p ? { ...p, templates: p.templates.filter((t) => t.id !== id) } : p));
+      setNotice(`Template "${name}" deleted.`);
+    } catch {
+      setNotice("That template could not be deleted just now.");
+    }
+  }
+
+  async function saveTemplate() {
+    const items = rows.map((r) => r.text.trim()).filter(Boolean);
+    try {
+      await saveRubricTemplate(tplName, items);
+      setSaving(false);
+      setTplName("");
+      setPicker(null);
+      setNotice("Template saved on this computer.");
+    } catch (err) {
+      setNotice(err instanceof ApiError && err.detail ? err.detail : "The template could not be saved just now.");
+    }
   }
 
   function editRow(id: number, text: string) {
@@ -156,19 +224,6 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
     setNotice(`Checklist approved: ${list.length} item${list.length === 1 ? "" : "s"} will be sent with your upload.`);
   }
 
-  if (metricsOnly) {
-    return (
-      <section className={styles.group} aria-labelledby="criteria-heading">
-        <h2 id="criteria-heading" className={styles.criteriaHeading}>
-          Checklist (optional)
-        </h2>
-        <p className="note" data-testid="criteria-metrics-only">
-          {METRICS_ONLY_TEXT}
-        </p>
-      </section>
-    );
-  }
-
   return (
     <section className={styles.group} aria-labelledby="criteria-heading">
       <h2 id="criteria-heading" className={styles.criteriaHeading}>
@@ -177,29 +232,68 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
       <p className="muted">
         Turn your goal into yes/no items you can edit. Only a checklist you approve is sent. You can skip this.
       </p>
-      <div>
-        <button
-          type="button"
-          onClick={suggest}
-          disabled={!hasGoal || loading}
-          // Visibly different when off, not just a changed hint (#321).
-          style={!hasGoal || loading ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
-        >
-          {loading ? "Drafting..." : "Suggest checklist"}
-        </button>
-        {loading && (
+      {metricsOnly && (
+        <p className="note" data-testid="criteria-metrics-only">
+          {METRICS_ONLY_TEXT}
+        </p>
+      )}
+      <div className={styles.criteriaActions}>
+        {!metricsOnly && (
           <>
-            {" "}
-            <span className="muted" data-testid="criteria-elapsed">
-              {elapsed} s
-            </span>{" "}
-            <button type="button" onClick={cancel}>
-              Cancel
+            <button
+              type="button"
+              onClick={suggest}
+              disabled={!hasGoal || loading}
+              // Visibly different when off, not just a changed hint (#321).
+              style={!hasGoal || loading ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
+            >
+              {loading ? "Drafting..." : "Suggest checklist"}
             </button>
+            {loading && (
+              <>
+                <span className="muted" data-testid="criteria-elapsed">
+                  {elapsed} s
+                </span>
+                <button type="button" onClick={cancel}>
+                  Cancel
+                </button>
+              </>
+            )}
           </>
         )}
-        {!hasGoal && <span className="muted"> Type or attach a goal or rubric above first.</span>}
+        <button type="button" onClick={startOwn}>
+          Write my own list
+        </button>
+        <button type="button" onClick={openPicker} aria-expanded={picker !== null}>
+          Use a template
+        </button>
       </div>
+      {!metricsOnly && !hasGoal && <p className="muted">Type or attach a goal or rubric above to draft a checklist.</p>}
+
+      {picker && (
+        <div data-testid="template-picker">
+          {picker.templates.length === 0 ? (
+            <p className="muted">{picker.copy.empty}</p>
+          ) : (
+            <ul className={styles.criteriaList} aria-label="Saved templates">
+              {picker.templates.map((t) => (
+                <li key={t.id} className={styles.criteriaRow}>
+                  <span>
+                    {t.name} ({t.criteria.length})
+                  </span>
+                  <button type="button" onClick={() => loadTemplate(t.name, t.criteria)} aria-label={`Use template ${t.name}`}>
+                    Use
+                  </button>
+                  <button type="button" onClick={() => removeTemplate(t.id, t.name)} aria-label={`Delete template ${t.name}`}>
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="muted">{picker.local_only_note}</p>
+        </div>
+      )}
 
       {unavailable && (
         <p className="note" data-testid="criteria-unavailable">
@@ -209,9 +303,11 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
 
       {hasList && !unavailable && (
         <div>
-          <p className={styles.criteriaTag}>
-            <strong>{aiTag}</strong>
-          </p>
+          {aiTag && (
+            <p className={styles.criteriaTag}>
+              <strong>{aiTag}</strong>
+            </p>
+          )}
           <ul className={styles.criteriaList} aria-label="Checklist items">
             {rows.map((r, i) => (
               <li key={r.id} className={styles.criteriaRow}>
@@ -241,11 +337,33 @@ export default function CriteriaEditor({ goal, metricsOnly, onApprovedChange }: 
             <button type="button" className="primary" onClick={approve}>
               Approve checklist
             </button>
+            {saving ? (
+              <span>
+                <input
+                  type="text"
+                  value={tplName}
+                  aria-label="Template name"
+                  onChange={(e) => setTplName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.preventDefault();
+                  }}
+                />
+                <button type="button" onClick={saveTemplate}>
+                  Save
+                </button>
+              </span>
+            ) : (
+              <button type="button" onClick={() => setSaving(true)} disabled={rows.every((r) => !r.text.trim())}>
+                Save as template
+              </button>
+            )}
           </div>
           <p data-testid="criteria-state">
             <strong>{approved ? "Approved." : "Not approved."}</strong>{" "}
             {approved
-              ? "This checklist will be sent with your upload."
+              ? metricsOnly
+                ? "This list will be kept with your report as you wrote it. It is not evaluated."
+                : "This checklist will be sent with your upload."
               : "This checklist will not be sent unless you approve it."}
           </p>
         </div>

@@ -161,7 +161,7 @@ export default function IntakeForm({
         deliveryOverride: talkType === "voice_only" ? aids : null,
         goal,
         metricsOnly: metricsOnly || undefined,
-        approvedCriteria: metricsOnly ? null : approvedCriteria,
+        approvedCriteria, // Metrics-Only keeps it as the user's own list; the server never evaluates it
       });
       setProgress(100);
       onUploaded?.();

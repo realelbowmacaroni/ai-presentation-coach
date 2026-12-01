@@ -20,7 +20,7 @@ HIDDEN_METRICS = frozenset({"B4", "D4", "L1"})
 D4_KEY_PREFIX = "d4"
 # Ids only, never user-facing copy: used when the caller supplies no manifest.
 ALWAYS_EXCLUDED_IDS = ("overall_grade", "emotion_inference", "identity_inference")
-_EXTRA_KEYS = ("observations", "checklist", "ai_tag", "llm", "what_we_did_not_assess")
+_EXTRA_KEYS = ("observations", "checklist", "unevaluated_checklist", "ai_tag", "llm", "what_we_did_not_assess")
 LLM_RUN_KEYS = frozenset({"provider", "model", "prompt_version"})
 _LLM_MAX_LEN = 200
 
@@ -96,6 +96,7 @@ def project_for_ui(
             events=[_clean(e) for e in record.events if _keep(e)],
             observations=observations,
             checklist=checklist,
+            unevaluated_checklist=[str(c) for c in extras.get("unevaluated_checklist") or []],
             ai_tag=ai_tag,
             llm=llm_run,
             what_we_did_not_assess=chosen,

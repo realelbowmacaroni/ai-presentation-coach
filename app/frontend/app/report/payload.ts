@@ -40,6 +40,10 @@ export interface ReportPayload {
   checklist: PayloadChecklistItem[];
   /** Config copy for the checklist; null hides the checklist. */
   checklist_labels: ChecklistLabels | null;
+  /** Metrics-Only: the approved list as the user wrote it, not evaluated. */
+  unevaluated_checklist: string[];
+  /** Config sentence saying why the list was not evaluated. */
+  checklist_note: string | null;
   what_we_did_not_assess: string[];
   /** Caveat text by caveat key, served from the config. Empty if absent. */
   caveats: Record<string, string>;
@@ -76,10 +80,18 @@ export function parsePayload(raw: unknown): ReportPayload {
   obj.caveats = caveats;
   const items = parseChecklist(obj.checklist);
   const labels = parseLabels(obj.checklist_labels);
+  // The user's own list, shown without results. It needs no AI tag because nothing AI-made is on it.
+  const own = Array.isArray(obj.unevaluated_checklist)
+    ? (obj.unevaluated_checklist as unknown[]).filter((c): c is string => typeof c === "string" && c.trim() !== "")
+    : [];
+  const note = typeof obj.checklist_note === "string" && obj.checklist_note.trim() ? obj.checklist_note : null;
+  const shownOwn = items.length === 0 && labels && note ? own : [];
+  obj.unevaluated_checklist = shownOwn;
+  obj.checklist_note = shownOwn.length > 0 ? note : null;
   // Fail closed: a second check after the backend firewall.
   if (obj.ai_tag !== AI_TAG || !labels || items.length === 0) {
     obj.checklist = [];
-    obj.checklist_labels = null;
+    obj.checklist_labels = shownOwn.length > 0 ? labels : null;
   } else {
     obj.checklist = items;
     obj.checklist_labels = labels;

@@ -37,6 +37,13 @@ def build_report(request: Request, session_id: str) -> dict[str, Any]:
         labels = _checklist_labels()
         if labels:
             payload["checklist_labels"] = labels
+    if payload.get("unevaluated_checklist"):
+        labels = _checklist_labels()
+        if labels:
+            payload["checklist_labels"] = labels
+        note = (load_config()[0].get("criteria") or {}).get("metrics_only_note")
+        if isinstance(note, str) and note.strip():
+            payload["checklist_note"] = note
     return payload
 
 

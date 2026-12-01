@@ -13,7 +13,7 @@ import {
 } from "../../components/profile/ProfileCard";
 import { summarize } from "../../components/profile/summarize";
 import type { Summary } from "../../components/profile/summarize";
-import { Timeline, fmtTime } from "../../components/timeline";
+import { Timeline, fmtRange, fmtTime } from "../../components/timeline";
 import { magnitude } from "../../components/timeline/labels";
 import { AI_TAG, inferDuration, manifestText } from "./payload";
 import type { ReportPayload } from "./payload";
@@ -198,6 +198,24 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
     [report.observations],
   );
   const notes = observations.map((o) => ({ t: o.t_start, label: o.area.replace(/_/g, " ") }));
+  // The checklist only renders with its config labels (parsePayload drops it otherwise).
+  const chkLabels = report.checklist_labels;
+  const checklist = chkLabels ? report.checklist : [];
+  // One timeline marker per claim timestamp, numbered by item to match the list under Measurements.
+  const checkMarks = useMemo(
+    () =>
+      chkLabels
+        ? report.checklist.flatMap((c, i) =>
+            c.claim_timestamps.map((t) => ({
+              t,
+              n: i + 1,
+              met: c.met,
+              label: `${c.criterion} (${c.met ? chkLabels.observed : chkLabels.not_observed})`,
+            })),
+          )
+        : [],
+    [report.checklist, chkLabels],
+  );
 
   function seek(t: number) {
     setNow(t);
@@ -297,6 +315,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
           onSeek={seek}
           currentTime={now}
           notes={notes}
+          checklist={checkMarks}
         />
         {!hasVideo && (
           <p className={styles.selLine} data-print-hide>
@@ -313,50 +332,94 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
         )}
       </section>
 
-      {tiles.length > 0 && (
+      {(tiles.length > 0 || checklist.length > 0 || report.unevaluated_checklist.length > 0) && (
         <section id="measurement-tiles" aria-labelledby="tiles-h">
           <div className={styles.tilesHead}>
             <h2 id="tiles-h">Measurements</h2>
-            <span className="muted" data-print-hide>
-              Select one to look closer
-            </span>
+            {tiles.length > 0 && (
+              <span className="muted" data-print-hide>
+                Select one to look closer
+              </span>
+            )}
           </div>
-          <ul className={styles.tiles}>
-            {tiles.map((t) => (
-              <li key={t.metric}>
-                <button
-                  type="button"
-                  className={styles.tile}
-                  data-testid={`tile-${t.metric}`}
-                  aria-pressed={spot?.metric === t.metric}
-                  onClick={() => pick(t.metric)}
-                >
-                  <span className={styles.tileKey}>
-                    <span className={styles.tileLabel}>
-                      <ReportIcon name={METRIC_ICON[t.metric] ?? ""} size={15} />
-                      {t.label}
+          {tiles.length > 0 && (
+            <ul className={styles.tiles}>
+              {tiles.map((t) => (
+                <li key={t.metric}>
+                  <button
+                    type="button"
+                    className={styles.tile}
+                    data-testid={`tile-${t.metric}`}
+                    aria-pressed={spot?.metric === t.metric}
+                    onClick={() => pick(t.metric)}
+                  >
+                    <span className={styles.tileKey}>
+                      <span className={styles.tileLabel}>
+                        <ReportIcon name={METRIC_ICON[t.metric] ?? ""} size={15} />
+                        {t.label}
+                      </span>
+                      <span className={styles.tileBadges}>
+                        <abbr
+                          className={`badge ${t.experimental ? "badge-experimental" : "badge-measured"}`}
+                          title={TIER_PLAIN[t.tier] ?? t.tier}
+                        >
+                          {t.tier}
+                        </abbr>
+                        <abbr className="badge" title={STATUS_PLAIN[t.status] ?? t.status}>
+                          {t.status}
+                        </abbr>
+                      </span>
                     </span>
-                    <span className={styles.tileBadges}>
-                      <abbr
-                        className={`badge ${t.experimental ? "badge-experimental" : "badge-measured"}`}
-                        title={TIER_PLAIN[t.tier] ?? t.tier}
-                      >
-                        {t.tier}
-                      </abbr>
-                      <abbr className="badge" title={STATUS_PLAIN[t.status] ?? t.status}>
-                        {t.status}
-                      </abbr>
+                    <span className={styles.tileValue}>
+                      {t.value}
+                      {t.unit && <small>{t.unit}</small>}
                     </span>
-                  </span>
-                  <span className={styles.tileValue}>
-                    {t.value}
-                    {t.unit && <small>{t.unit}</small>}
-                  </span>
-                  <span className={styles.tileSub}>{t.sub}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                    <span className={styles.tileSub}>{t.sub}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {report.unevaluated_checklist.length > 0 && chkLabels && (
+            <section id="checklist" className={styles.checklist} aria-labelledby="chk-h">
+              <h3 id="chk-h">{chkLabels.heading}</h3>
+              <p>{report.checklist_note}</p>
+              <ol className={styles.obs}>
+                {report.unevaluated_checklist.map((c, i) => (
+                  <li key={`${c}-${i}`} className={styles.aiItem} data-testid="checklist-own-item">
+                    <span className={styles.chkNum} aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <p>{c}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {checklist.length > 0 && chkLabels && (
+            <section id="checklist" className={styles.checklist} aria-labelledby="chk-h">
+              <h3 id="chk-h">{chkLabels.heading}</h3>
+              <p className={styles.aiTag}>{report.ai_tag ?? AI_TAG}</p>
+              <ol className={styles.obs}>
+                {checklist.map((c, i) => (
+                  <li key={`${c.criterion}-${i}`} className={styles.aiItem} data-testid="checklist-item">
+                    <span className={styles.chkNum} aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <p>{c.criterion}</p>
+                    <span className={styles.chkLabel}>{c.met ? chkLabels.observed : chkLabels.not_observed}</span>
+                    {c.claim_timestamps.map((t, j) => (
+                      <button key={`${t}-${j}`} type="button" className={styles.ts} onClick={() => seek(t)}>
+                        {fmtTime(t)}
+                      </button>
+                    ))}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </section>
       )}
 
@@ -383,7 +446,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
                   className={`${styles.aiItem} ${!allNotes && i >= NOTES_SHOWN ? styles.collapsed : ""}`}
                 >
                   <button type="button" className={styles.ts} onClick={() => seek(o.t_start)}>
-                    {fmtTime(o.t_start)}
+                    {fmtRange(o.t_start, o.t_end)}
                   </button>{" "}
                   <b className={styles.area}>{capitalize(o.area.replace(/_/g, " "))}</b>
                   <p>{o.text}</p>
@@ -401,28 +464,6 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
           </section>
         )}
       </div>
-
-      {report.checklist.length > 0 && report.checklist_labels && (
-        <section id="checklist" className={styles.aiPanel} aria-labelledby="chk-h">
-          <h2 id="chk-h">{report.checklist_labels.heading}</h2>
-          <p className={styles.aiTag}>{report.ai_tag ?? AI_TAG}</p>
-          <ul className={styles.obs}>
-            {report.checklist.map((c, i) => (
-              <li key={`${c.criterion}-${i}`} className={styles.aiItem} data-testid="checklist-item">
-                <p>{c.criterion}</p>
-                <span className={styles.chkLabel}>
-                  {c.met ? report.checklist_labels!.observed : report.checklist_labels!.not_observed}
-                </span>
-                {c.claim_timestamps.map((t, j) => (
-                  <button key={`${t}-${j}`} type="button" className={styles.ts} onClick={() => seek(t)}>
-                    {fmtTime(t)}
-                  </button>
-                ))}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       {/* Paper copy (Save as PDF): every measurement card, not just the one in the spotlight. */}
       <section id="measurements" className={styles.printOnly} aria-label="All measurements">

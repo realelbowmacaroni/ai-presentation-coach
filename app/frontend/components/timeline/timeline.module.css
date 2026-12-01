@@ -94,6 +94,16 @@
   color: var(--surface);
 }
 
+/* Checklist claim markers: squarer than note markers so the two lanes read apart. */
+.check {
+  border-radius: 6px;
+}
+
+/* An item marked "Not clearly observed" that still cites a time: outline only, dashed. */
+.checkOpen {
+  border-style: dashed;
+}
+
 .cursor {
   position: absolute;
   top: -3px;

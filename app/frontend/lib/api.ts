@@ -269,3 +269,42 @@ export function updateSettings(next: Settings): Promise<Settings> {
     body: JSON.stringify(next),
   });
 }
+
+/** A rubric template saved on this computer only. */
+export interface RubricTemplate {
+  id: string;
+  name: string;
+  criteria: string[];
+}
+
+export interface RubricTemplateList {
+  templates: RubricTemplate[];
+  max_templates: number;
+  max_name_chars: number;
+  local_only_note: string;
+  copy: Record<string, string>;
+}
+
+export function listRubricTemplates(): Promise<RubricTemplateList> {
+  return request<RubricTemplateList>("/api/criteria/templates");
+}
+
+export function saveRubricTemplate(name: string, criteria: string[]): Promise<RubricTemplate> {
+  return request<RubricTemplate>("/api/criteria/templates", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, criteria }),
+  });
+}
+
+export function renameRubricTemplate(id: string, name: string): Promise<RubricTemplate> {
+  return request<RubricTemplate>(`/api/criteria/templates/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function deleteRubricTemplate(id: string): Promise<{ deleted: boolean }> {
+  return request<{ deleted: boolean }>(`/api/criteria/templates/${encodeURIComponent(id)}`, { method: "DELETE" });
+}

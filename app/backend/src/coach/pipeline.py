@@ -442,7 +442,8 @@ def run_pipeline(
         # -------- Slot G (never touched in Metrics-Only)
         metrics_only = inputs.metrics_only
         if metrics_only:
-            pass
+            if inputs.criteria:
+                exclusions.append(mf.Exclusion(mf.CHECKLIST_NOT_EVALUATED, "G"))
         elif slots.llm is None:
             label = _llm_label(slots, config)
             key = mf.LLM_NO_KEY if slots.llm_reason == "no_key" else mf.ANALYZER_FAILED
@@ -520,6 +521,9 @@ def run_pipeline(
         payload = record.model_dump(mode="json")
         payload["observations"] = [o.model_dump(mode="json") for o in observations]
         payload["checklist"] = [c.model_dump(mode="json") for c in checklist]
+        if metrics_only and inputs.criteria:
+            # Shown as the user's own list; nothing was evaluated.
+            payload["unevaluated_checklist"] = list(inputs.criteria)
         if observations or checklist:
             payload["ai_tag"] = AI_TAG
         if llm_run is not None:
