@@ -587,7 +587,9 @@
 @media print {
   .actions,
   .video,
-  .spot {
+  .spot,
+  .again,
+  .report [data-print-hide] {
     display: none !important;
   }
 

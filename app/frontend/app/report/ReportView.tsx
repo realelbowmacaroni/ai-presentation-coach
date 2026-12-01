@@ -30,6 +30,62 @@ export interface ReportViewProps {
 
 const DECK_METRICS = ["D1", "D2", "D3", "D1b"];
 
+/** Per-slide static PDF measurements: one value per slide, with no moment in the talk (the analyzer stamps them 0:00). */
+const STATIC_SLIDE_METRICS: Record<string, string> = { D1a: "Slide clutter", D1c: "Slide contrast" };
+
+type Ev = ReportPayload["events"][number];
+
+function isNum(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+/**
+ * Events the timeline may draw. Static per-slide PDF values have no time, and a Facing row is drawn
+ * only when head direction was actually measured (no line for "Not measured").
+ */
+export function timelineEvents(events: Ev[]): Ev[] {
+  const facingSummary = events.find((e) => e.metric === "B3" && e.value?.kind === "summary");
+  const facingMeasured = !facingSummary || isNum(facingSummary.value?.facing_share);
+  return events.filter((e) => {
+    if (e.metric in STATIC_SLIDE_METRICS) return false;
+    if (e.metric === "B3") return facingMeasured && (e.value?.kind === "summary" || isNum(e.value?.facing_share));
+    return true;
+  });
+}
+
+/**
+ * Plain names for the static slide cards, and a filler count read from the summary row when no
+ * timed filler events exist (the generic card would otherwise count the summary row itself as one).
+ */
+export function plainSummaries(summaries: Summary[], events: Ev[]): Summary[] {
+  return summaries.map((s) => {
+    if (s.metric in STATIC_SLIDE_METRICS) {
+      const n = events.filter((e) => e.metric === s.metric).length;
+      return {
+        ...s,
+        title: STATIC_SLIDE_METRICS[s.metric],
+        headline: `${n} ${n === 1 ? "slide" : "slides"} measured`,
+        text: `${n} ${n === 1 ? "slide was" : "slides were"} measured from your PDF. These are per-slide values, not moments in the talk.`,
+      };
+    }
+    if (s.metric === "S3") {
+      const own = events.filter((e) => e.metric === "S3");
+      if (own.length > 0 && own.every((e) => e.value?.kind === "summary")) {
+        const c = own[0].value?.count;
+        const n = isNum(c) ? c : 0;
+        const noun = `${n} filler ${n === 1 ? "word" : "words"}`;
+        return { ...s, headline: noun, text: `${noun} ${n === 1 ? "was" : "were"} counted.` };
+      }
+    }
+    return s;
+  });
+}
+
+/** A manifest line as plain text: a trailing raw reason code such as "(upper_body_not_present)" is dropped. */
+export function plainManifest(entry: string): string {
+  return manifestText(entry.replace(/\s*\(\s*[a-z0-9]+(?:_[a-z0-9]+)+\s*\)/g, ""));
+}
+
 /** M3 never reaches the UI, so the card helpers carry no tooltip for it. */
 const M3_HELP = "M3: known to be unreliable, so it is blocked and never shown here.";
 
@@ -126,7 +182,11 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
   const duration = Math.max(inferDuration(report), mediaDur);
   const isDeck = report.talk_type === "deck";
   const hasDeckEvents = report.events.some((e) => DECK_METRICS.includes(e.metric));
-  const summaries = useMemo(() => summarize(report.events, duration), [report.events, duration]);
+  const summaries = useMemo(
+    () => plainSummaries(summarize(report.events, duration), report.events),
+    [report.events, duration],
+  );
+  const timed = useMemo(() => timelineEvents(report.events), [report.events]);
   const tiles = useMemo(() => toTiles(summaries), [summaries]);
   const [picked, setPicked] = useState<string | null>(null);
   const spot = summaries.find((s) => s.metric === picked) ?? summaries[0];
@@ -232,7 +292,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
           </div>
         )}
         <Timeline
-          events={report.events}
+          events={timed}
           durationS={duration}
           onSeek={seek}
           currentTime={now}
@@ -394,7 +454,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
           <h2 id="na-h">What we did not assess</h2>
           <ul>
             {report.what_we_did_not_assess.map((n) => (
-              <li key={n}>{manifestText(n)}</li>
+              <li key={n}>{plainManifest(n)}</li>
             ))}
           </ul>
         </section>
