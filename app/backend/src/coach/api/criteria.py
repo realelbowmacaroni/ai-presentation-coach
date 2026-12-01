@@ -14,6 +14,7 @@ nothing leaves this computer. Nothing is scored or stored.
 from __future__ import annotations
 
 import contextlib
+import time
 from collections.abc import Callable
 from pathlib import PurePath
 from typing import Any
@@ -92,6 +93,29 @@ def _clean(items: Any, max_items: int, max_chars: int) -> list[str]:
     return out[:max_items]
 
 
+def _record_step(llm: Any, started: float, reason: str | None) -> None:
+    """Keep the timing of this AI step for the next run's details (RUN-T). No prompt, no key."""
+    from coach.compute.meter import (
+        ai_step,
+        attempt_seconds,
+        outcome_category,
+        record_pending_ai_step,
+    )
+
+    try:
+        record_pending_ai_step(
+            ai_step(
+                "criteria_draft",
+                getattr(llm, "provider", None),
+                getattr(llm, "model", None),
+                attempt_seconds(llm, time.monotonic() - started),
+                outcome_category(reason),
+            )
+        )
+    except Exception:  # noqa: BLE001  timing must never break the draft
+        return
+
+
 @router.post("/criteria/draft")
 def draft(request: Request, body: DraftBody) -> dict[str, Any]:
     config = load_config()[0]
@@ -120,7 +144,15 @@ def draft(request: Request, body: DraftBody) -> dict[str, Any]:
         llm, reason = made if isinstance(made, tuple) else (made, "provider_error")
         if llm is None:
             return _unavailable(cfg, reason or "provider_error", label)
-        result = llm.draft_criteria(CriteriaDraftRequest(goal, max_items, max_chars))
+        started = time.monotonic()
+        try:
+            result = llm.draft_criteria(CriteriaDraftRequest(goal, max_items, max_chars))
+        except Exception as exc:
+            from coach.analyzers.llm_byok import classify_error
+
+            _record_step(llm, started, classify_error(exc))
+            raise
+        _record_step(llm, started, None)
         criteria = _clean(result.criteria, max_items, max_chars)
         version = result.prompt_version
     except Exception as exc:  # noqa: BLE001  never echo provider details

@@ -1,0 +1,136 @@
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--caveat-bg);
+}
+
+.summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary::after {
+  content: "+";
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.panel[open] .summary::after {
+  content: "\2212";
+}
+
+.totalBadge {
+  font-family: var(--font-plex-mono, ui-monospace), ui-monospace, monospace;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.body {
+  padding: 0 16px 16px;
+  display: grid;
+  gap: 14px;
+  font-size: 14px;
+}
+
+.intro {
+  margin: 0;
+  color: var(--muted);
+}
+
+.block {
+  display: grid;
+  gap: 6px;
+}
+
+.block h3 {
+  font-size: 14px;
+  margin: 0;
+}
+
+.fallbackBox {
+  border-left: 4px solid var(--badge-experimental-line);
+  background: var(--badge-experimental-bg);
+  color: var(--badge-experimental-fg);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
+}
+
+.fallbackBox h3 {
+  font-size: 14px;
+  margin: 0;
+}
+
+.fallbackBox ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.deviceList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.deviceList li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th {
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--caveat-bg);
+}
+
+.table tfoot td {
+  font-weight: 600;
+  border-bottom: 0;
+  background: var(--caveat-bg);
+}
+
+.note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}

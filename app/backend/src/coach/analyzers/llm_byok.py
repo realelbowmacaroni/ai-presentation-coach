@@ -536,6 +536,8 @@ class ByokLLM:
         self.retry = {**RETRY_DEFAULTS, **(retry or {})}
         self._sleep = sleep or time.sleep
         self._transport = transport or default_transport
+        # Timing and outcome of each HTTP attempt of the last call (RUN-T); never the prompt.
+        self.last_attempts: list[dict[str, Any]] = []
 
     @classmethod
     def from_config(
@@ -589,10 +591,21 @@ class ByokLLM:
         base = float(self.retry["base_delay_s"])
         cap = float(self.retry["max_total_wait_s"])
         waited = 0.0
+        self.last_attempts = []
         for n in range(total):
+            started = time.monotonic()
             try:
-                return _response_text(self.provider, self._transport(url, headers, body, timeout))
+                text = _response_text(
+                    self.provider, self._transport(url, headers, body, timeout)
+                )
+                self.last_attempts.append(
+                    {"seconds": time.monotonic() - started, "outcome": "ok"}
+                )
+                return text
             except LLMTransportError as exc:
+                self.last_attempts.append(
+                    {"seconds": time.monotonic() - started, "outcome": classify_error(exc)}
+                )
                 if not is_transient(exc) or n + 1 >= total:
                     raise
                 delay = base * (2**n)

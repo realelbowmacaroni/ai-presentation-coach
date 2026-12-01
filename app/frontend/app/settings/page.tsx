@@ -1,3 +1,4 @@
+import HardwareAllocation from "./HardwareAllocation";
 import SettingsPanel from "./SettingsPanel";
 
 export default function SettingsPage() {
@@ -10,6 +11,7 @@ export default function SettingsPage() {
         measurements only.
       </p>
       <SettingsPanel />
+      <HardwareAllocation />
     </main>
   );
 }

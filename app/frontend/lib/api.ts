@@ -66,6 +66,8 @@ export interface SessionStatus {
   progress: number;
   stage: string | null;
   error: string | null;
+  /** Plain-words note for the progress page, e.g. when a slot fell back to the CPU (OPT-1). */
+  notice?: string | null;
 }
 
 export interface SeriesPoint {

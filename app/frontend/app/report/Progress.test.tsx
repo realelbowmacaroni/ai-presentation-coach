@@ -30,4 +30,15 @@ describe("Progress", () => {
     expect(stageIndex(null)).toBe(-1);
     expect(stageIndex("nope")).toBe(-1);
   });
+
+  it("shows a plain-word fallback notice when the backend sends one", () => {
+    const msg = "Speech-to-text ran on the CPU instead of the GPU because the GPU ran out of memory.";
+    render(<Progress status={{ status: "running", progress: 0.3, stage: "transcribe", error: null, notice: msg }} />);
+    expect(screen.getByTestId("progress-notice")).toHaveTextContent(msg);
+  });
+
+  it("omits the notice box when no fallback notice is present", () => {
+    render(<Progress status={{ status: "running", progress: 0.3, stage: "transcribe", error: null, notice: null }} />);
+    expect(screen.queryByTestId("progress-notice")).toBeNull();
+  });
 });

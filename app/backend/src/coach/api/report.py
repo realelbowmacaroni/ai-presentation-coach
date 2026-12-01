@@ -33,11 +33,29 @@ def build_report(request: Request, session_id: str) -> dict[str, Any]:
         mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}}
     )
     payload["caveats"] = _caveats_for(payload)
+    if payload.get("run_meta"):
+        copy = _run_details_copy()
+        if copy:
+            payload["run_details_copy"] = copy
     if payload.get("checklist"):
         labels = _checklist_labels()
         if labels:
             payload["checklist_labels"] = labels
     return payload
+
+
+def _run_details_copy() -> dict[str, Any] | None:
+    """Words for the Run details panel, from ``run_details`` and ``compute.slots`` in config (D5)."""
+    full = load_config()[0]
+    cfg = full.get("run_details") or {}
+    if not cfg.get("copy"):
+        return None
+    out = dict(cfg)
+    slots = (full.get("compute") or {}).get("slots") or {}
+    out["slots"] = {
+        sid: str(s.get("label", sid)) for sid, s in slots.items() if isinstance(s, dict)
+    }
+    return out
 
 
 def _checklist_labels() -> dict[str, str] | None:
