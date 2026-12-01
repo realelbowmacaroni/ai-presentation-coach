@@ -161,3 +161,69 @@ describe("SettingsPanel", () => {
     expect(document.body.innerHTML).not.toContain(SECRET);
   });
 });
+
+const testCopy = {
+  button: "Test key",
+  button_busy: "Testing...",
+  failed_to_run: "The key could not be tested. Try again.",
+  unsaved_provider: "Choose Use this provider first, then test its key.",
+  reasons: {
+    ok: "Key works. {provider} accepted a tiny test request.",
+    metrics_only: "Test key is off because Metrics-Only is on.",
+    no_key: "No key is saved for {provider}.",
+    busy: "{provider} is busy or could not be reached.",
+    no_credit: "Your {provider} account has no API credit left.",
+    bad_key: "{provider} did not accept this key.",
+    provider_error: "{provider} declined the request or returned an error.",
+  },
+};
+
+describe("SettingsPanel Test key", () => {
+  function withTest(view: SettingsView, reason: string) {
+    return {
+      load: vi.fn().mockResolvedValue({ ...view, test_key_copy: testCopy }),
+      save: vi.fn().mockResolvedValue(view),
+      testKey: vi.fn().mockResolvedValue({ ok: reason === "ok", reason }),
+    } satisfies SettingsApi;
+  }
+
+  it.each([
+    ["ok", /Key works\. Google Gemini accepted/],
+    ["bad_key", /Google Gemini did not accept this key/],
+    ["no_credit", /Google Gemini account has no API credit/],
+    ["busy", /Google Gemini is busy/],
+    ["provider_error", /Google Gemini declined/],
+  ])("calls the endpoint and shows the served copy for %s", async (reason, text) => {
+    const api = withTest(withKey, reason);
+    render(<SettingsPanel api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Test key" }));
+    expect(await screen.findByTestId("test-key-result")).toHaveTextContent(text);
+    expect(api.testKey).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain(SECRET);
+  });
+
+  it("is disabled in Metrics-Only with the served reason and makes no call", async () => {
+    const api = withTest({ ...withKey, metrics_only: true }, "ok");
+    render(<SettingsPanel api={api} />);
+    const button = await screen.findByRole("button", { name: "Test key" });
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId("test-key-off")).toHaveTextContent(/Metrics-Only is on/);
+    fireEvent.click(button);
+    expect(api.testKey).not.toHaveBeenCalled();
+  });
+
+  it("shows the served failure line when the request itself fails", async () => {
+    const api = withTest(withKey, "ok");
+    api.testKey.mockRejectedValue(new Error("network"));
+    render(<SettingsPanel api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Test key" }));
+    expect(await screen.findByTestId("test-key-result")).toHaveTextContent(testCopy.failed_to_run);
+  });
+
+  it("has no Test key button when no key is saved", async () => {
+    render(<SettingsPanel api={withTest(empty, "ok")} />);
+    await screen.findByTestId("stored-key");
+    expect(screen.queryByRole("button", { name: "Test key" })).toBeNull();
+  });
+});
+

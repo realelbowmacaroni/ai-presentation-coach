@@ -668,6 +668,19 @@ class ByokLLM:
                 waited += delay
         raise LLMTransportError("provider request failed")  # pragma: no cover
 
+    def test_call(self, prompt: str) -> None:
+        """One minimal request to check the saved key. Returns nothing: only success or an error.
+
+        Build the adapter with ``retry={"attempts": 1}`` so a failure is reported at once. The
+        answer is not read, so an odd reply still means the provider accepted the key.
+        """
+        if self.metrics_only:
+            raise MetricsOnlyError("Metrics-Only mode: no external calls")
+        try:
+            self._complete(prompt)
+        except LLMOutputError:
+            return
+
     def run(self, request: LLMRequest) -> LLMResult:
         if self.metrics_only:
             raise MetricsOnlyError("Metrics-Only mode: no external calls")

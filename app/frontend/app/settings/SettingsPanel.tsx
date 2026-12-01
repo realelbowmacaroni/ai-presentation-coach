@@ -19,6 +19,8 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
   const [notice, setNotice] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [explainerKey, setExplainerKey] = useState(0);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -41,6 +43,7 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
       setPicked(null);
       setExplainerKey((k) => k + 1);
       setNotice(done);
+      setTestResult(null);
     } catch {
       setError("Your change could not be saved.");
     } finally {
@@ -84,6 +87,27 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
   }
 
   const noKey = !keySet;
+  const copy = view.test_key_copy;
+  const testOff = view.metrics_only
+    ? (copy?.reasons.metrics_only ?? null)
+    : !onSaved
+      ? (copy?.unsaved_provider ?? null)
+      : null;
+
+  async function onTest() {
+    if (!api.testKey || !copy) return;
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const r = await api.testKey();
+      const text = copy.reasons[r.reason] ?? copy.failed_to_run;
+      setTestResult({ ok: r.ok, message: text.replace("{provider}", providerLabel) });
+    } catch {
+      setTestResult({ ok: false, message: copy.failed_to_run });
+    } finally {
+      setTesting(false);
+    }
+  }
 
   return (
     <div className={styles.panel}>
@@ -171,6 +195,16 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
               Use this provider
             </button>
           )}
+          {keySet && api.testKey && copy && (
+            <button
+              type="button"
+              className={styles.go}
+              disabled={busy || testing || testOff !== null}
+              onClick={() => void onTest()}
+            >
+              {testing ? copy.button_busy : copy.button}
+            </button>
+          )}
           {keySet && (
             <button
               type="button"
@@ -182,6 +216,16 @@ export default function SettingsPanel({ api = httpSettingsApi }: SettingsPanelPr
             </button>
           )}
         </div>
+        {keySet && api.testKey && testOff && (
+          <p data-testid="test-key-off" className="muted">
+            {testOff.replace("{provider}", providerLabel)}
+          </p>
+        )}
+        {testResult && (
+          <p role="status" data-testid="test-key-result" className={testResult.ok ? undefined : "note"}>
+            {testResult.message}
+          </p>
+        )}
         <p className="muted">The key is sent once to your local backend and is never shown again.</p>
       </form>
 
