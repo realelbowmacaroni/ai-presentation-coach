@@ -2,15 +2,14 @@
 
 Segment selection: up to N ten-second segments with the highest B1 movement energy.
 For each, a few frames plus the matching transcript passage go to a multimodal model
-(BYOK Gemini or OpenAI vision, or the local ``codex`` command with image attachments), which
-labels the segment ``illustrator``, ``other`` or ``unclear``. Only a coarse band
-(none, some, many, or insufficient) is reported: illustrators are about 6.5% of
-movements and the best known classifier is right on about 80% of segments, so no
-percentage is ever produced.
+(BYOK Gemini or OpenAI vision), which labels the segment ``illustrator``, ``other``
+or ``unclear``. Only a coarse band (none, some, many, or insufficient) is reported:
+illustrators are about 6.5% of movements and the best known classifier is right on
+about 80% of segments, so no percentage is ever produced.
 
 Frames leave the machine only after explicit consent, never in Metrics-Only mode,
-and are held in memory or in a temporary folder that is deleted straight after the
-call. The key and the prompt are never logged or put in errors.
+and are held in memory only for the request. The key and the prompt are never logged
+or put in errors.
 """
 
 from __future__ import annotations
@@ -18,10 +17,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import logging
-import shutil
-import subprocess
-import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,11 +38,9 @@ METRIC = "B2"
 EVIDENCE_TIER = "E1"
 CAVEAT_KEY = "illustrator_band"
 PROMPT_VERSION = "b2-0.1"
-PROVIDERS = ("gemini", "openai", "codex_cli")
+PROVIDERS = ("gemini", "openai")
 LABELS = ("illustrator", "other", "unclear")
 BANDS = ("none", "some", "many", "insufficient")
-
-_log = logging.getLogger(__name__)
 
 # Used only when a key is absent from the B2 config section (see Integrator requests).
 FALLBACKS: dict[str, float] = {
@@ -202,7 +195,6 @@ def parse_label(text: str) -> str:
 
 # ---------------------------------------------------------------- providers
 
-CliRunner = Callable[[str, str, float, list[bytes]], str]
 FrameSource = Callable[[float, int], bytes]
 
 
@@ -248,37 +240,6 @@ def build_gemini_request(
     )
 
 
-def _run_codex_cli_images(prompt: str, model: str, timeout: float, frames: list[bytes]) -> str:
-    """Local Codex CLI (the user's own sign-in), read-only sandbox, frames attached with
-    ``-i``. Frames live in a temporary folder that is removed when the call ends."""
-    exe = shutil.which("codex")
-    if not exe:
-        raise LLMTransportError("local codex command not found")
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "last.txt"
-        cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only",
-               "--output-last-message", str(out), "-C", tmp]
-        if model:
-            cmd += ["--model", model]
-        for i, f in enumerate(frames):
-            path = Path(tmp) / f"frame{i + 1}.jpg"
-            path.write_bytes(f)
-            cmd += ["-i", str(path)]
-        cmd.append("--")  # ends the image list; prompt is read from stdin
-        cmd.append("-")
-        try:
-            p = subprocess.run(
-                cmd, check=False, input=prompt, capture_output=True, text=True,
-                encoding="utf-8", timeout=timeout,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            raise LLMTransportError("local codex command failed") from None
-        if p.returncode != 0 or not out.is_file():
-            _log.warning("codex exited %s: %s", p.returncode, (p.stderr or "")[-600:])
-            raise LLMTransportError(f"local codex command exited {p.returncode}")
-        return out.read_text(encoding="utf-8")
-
-
 # ------------------------------------------------------------------ adapter
 
 
@@ -301,7 +262,6 @@ class IllustratorClassifier:
         metrics_only: bool = False,
         params: B2Params | None = None,
         transport: Transport | None = None,
-        cli_runner: CliRunner | None = None,
     ) -> None:
         if provider not in PROVIDERS:
             raise LLMError("unsupported provider")
@@ -314,7 +274,6 @@ class IllustratorClassifier:
         self._passage = passage_source
         self._key = api_key
         self._transport = transport or default_transport
-        self._codex = cli_runner or _run_codex_cli_images
         self.prompt_sha256: str = ""
 
     @classmethod
@@ -328,8 +287,12 @@ class IllustratorClassifier:
     ) -> IllustratorClassifier:
         section = cfg.get("B2") or {}
         llm = cfg.get("llm") or {}
-        provider = section.get("provider") or llm.get("provider", "codex_cli")
-        model = section.get("model") or llm.get("model", "")
+        provider = section.get("provider") or llm.get("provider", "gemini")
+        model = (
+            section.get("model")
+            or ((llm.get("providers") or {}).get(provider) or {}).get("model")
+            or llm.get("model", "")
+        )
         return cls(
             provider, model, frame_source, passage_source, api_key,
             params=B2Params.from_config(cfg), **kw,
@@ -346,8 +309,6 @@ class IllustratorClassifier:
 
     def _ask(self, prompt: str, frames: list[bytes]) -> str:
         timeout = float(self.params.timeout_s)
-        if self.provider == "codex_cli":
-            return self._codex(prompt, self.model, timeout, frames)
         if not self._key:
             raise LLMError("no API key provided")
         if self.provider == "gemini":

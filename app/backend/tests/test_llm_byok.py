@@ -1,9 +1,12 @@
-"""Slot G BYOK adapter tests. HTTP and the local CLI are mocked; nothing is networked."""
+"""Slot G BYOK adapter tests. HTTP is mocked; nothing is networked except optional slow live checks."""
 
 from __future__ import annotations
 
+import io
 import json
 import logging
+import os
+import urllib.error
 
 import pytest
 
@@ -15,6 +18,8 @@ from coach.analyzers.llm_byok import (
     LLMTransportError,
     MetricsOnlyError,
     build_prompt,
+    classify_error,
+    default_transport,
 )
 from coach.schemas import AI_TAG, LLMOutput
 from coach.slots import LLMRequest, SlideSpan, SlotGLLM
@@ -88,6 +93,101 @@ def test_each_provider_round_trip(provider):
     assert KEY in json.dumps(headers) and KEY not in url and KEY not in json.dumps(body)
 
 
+@pytest.mark.parametrize(
+    ("provider", "expected_url", "expected_headers", "body_check"),
+    [
+        (
+            "anthropic",
+            "https://api.anthropic.com/v1/messages",
+            {"x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+            lambda b: (
+                b["model"] == "m-1"
+                and b["max_tokens"] == 4000
+                and b["temperature"] == 0
+                and b["messages"][0]["role"] == "user"
+                and b["messages"][0]["content"]
+            ),
+        ),
+        (
+            "openai",
+            "https://api.openai.com/v1/chat/completions",
+            {"authorization": f"Bearer {KEY}", "content-type": "application/json"},
+            lambda b: (
+                b["model"] == "m-1"
+                and b["temperature"] == 0
+                and b["response_format"] == {"type": "json_object"}
+                and b["messages"][0]["role"] == "user"
+                and b["messages"][0]["content"]
+            ),
+        ),
+        (
+            "openrouter",
+            "https://openrouter.ai/api/v1/chat/completions",
+            {"authorization": f"Bearer {KEY}", "content-type": "application/json"},
+            lambda b: (
+                b["model"] == "m-1"
+                and b["temperature"] == 0
+                and b["response_format"] == {"type": "json_object"}
+                and b["messages"][0]["role"] == "user"
+                and b["messages"][0]["content"]
+            ),
+        ),
+        (
+            "gemini",
+            "https://generativelanguage.googleapis.com/v1beta/models/m-1:generateContent",
+            {"x-goog-api-key": KEY, "content-type": "application/json"},
+            lambda b: (
+                b["contents"][0]["role"] == "user"
+                and b["contents"][0]["parts"][0]["text"]
+                and b["generationConfig"]["responseMimeType"] == "application/json"
+                and b["generationConfig"]["maxOutputTokens"] == 4000
+                and b["generationConfig"]["temperature"] == 0
+            ),
+        ),
+    ],
+)
+def test_provider_http_request_contract(provider, expected_url, expected_headers, body_check):
+    llm, rec = make(provider)
+    llm.run(REQ)
+    url, headers, body, _ = rec.calls[0]
+    assert url == expected_url
+    assert headers == expected_headers
+    assert body_check(body)
+    assert KEY not in url and KEY not in json.dumps(body)
+
+
+def test_openai_reasoning_model_omits_temperature():
+    rec = Recorder("openai", json.dumps(good_raw()))
+    ByokLLM("openai", "gpt-5.6-sol", KEY, transport=rec).run(REQ)
+    _, _, body, _ = rec.calls[0]
+    assert "temperature" not in body
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "openai", "gemini", "openrouter"])
+@pytest.mark.parametrize(
+    ("code", "payload", "expected_reason"),
+    [
+        (401, b'{"error": "invalid_api_key"}', "bad_key"),
+        (403, b'{"error": "forbidden"}', "bad_key"),
+        (429, b'{"error": "rate_limit_exceeded"}', "busy"),
+        (402, b'{"error": "payment_required"}', "no_credit"),
+        (429, b'{"error": {"type": "insufficient_quota"}}', "no_credit"),
+    ],
+)
+def test_provider_http_error_classification(monkeypatch, provider, code, payload, expected_reason):
+    def fake_urlopen(req, timeout=0):
+        raise urllib.error.HTTPError(
+            req.full_url, code, "err", hdrs={}, fp=io.BytesIO(payload)
+        )
+
+    monkeypatch.setattr(llm_byok.urllib.request, "urlopen", fake_urlopen)
+    llm = ByokLLM(provider, "m-1", KEY, transport=default_transport)
+    with pytest.raises(LLMTransportError) as ei:
+        llm.run(REQ)
+    assert classify_error(ei.value) == expected_reason
+    assert KEY not in str(ei.value)
+
+
 @pytest.mark.parametrize("bad", ["not json at all", "[1, 2]", "{broken"])
 def test_invalid_json_rejected(bad):
     llm, _ = make(text=bad)
@@ -127,12 +227,6 @@ def test_not_called_in_metrics_only():
     with pytest.raises(MetricsOnlyError):
         llm.run(REQ)
     assert rec.calls == []
-
-    ran = []
-    cli = ByokLLM("claude_cli", "m", metrics_only=True, cli_runner=lambda *a: ran.append(a) or "{}")
-    with pytest.raises(MetricsOnlyError):
-        cli.run(REQ)
-    assert ran == []
 
 
 @pytest.mark.parametrize(
@@ -213,18 +307,24 @@ def test_missing_key_and_unknown_provider():
         ByokLLM("nope", "m")
 
 
-def test_claude_cli_provider_and_config_alias():
-    llm = ByokLLM("claude_cli", "m", cli_runner=lambda p, m, t: json.dumps(good_raw()))
-    assert llm.run(REQ).payload["observations"]
+@pytest.mark.parametrize("bad", ["claude_cli", "codex_cli"])
+def test_cli_providers_are_rejected(bad):
+    with pytest.raises(LLMError):
+        ByokLLM(bad, "m")
+    with pytest.raises(LLMError):
+        ByokLLM.from_config({"llm": {"provider": bad, "model": "m"}}, KEY)
+
+
+def test_config_alias_anthropic_api():
     cfg = {"llm": {"provider": "anthropic_api", "model": "m", "prompt_version": "v", "timeout_s": 9}}
     built = ByokLLM.from_config(cfg, KEY)
     assert built.provider == "anthropic" and built.params["timeout_s"] == 9
 
 
-def test_from_config_without_provider_defaults_to_gemini_never_cli():
+def test_from_config_without_provider_defaults_to_gemini():
     assert ByokLLM.from_config({}).provider == "gemini"
     assert ByokLLM.from_config({"llm": {"model": "m"}}).provider == "gemini"
-    assert ByokLLM.from_config({"llm": {}}, KEY).provider != "claude_cli"
+    assert ByokLLM.from_config({"llm": {}}, KEY).provider == "gemini"
 
 
 def test_default_transport_not_used_when_mocked(monkeypatch):
@@ -259,13 +359,6 @@ def test_draft_criteria_metrics_only_never_calls_provider():
     with pytest.raises(MetricsOnlyError):
         llm.draft_criteria(CREQ)
     assert rec.calls == []
-    calls = []
-    cli = ByokLLM(
-        "claude_cli", "m", metrics_only=True, cli_runner=lambda *a: calls.append(a) or "{}"
-    )
-    with pytest.raises(MetricsOnlyError):
-        cli.draft_criteria(CREQ)
-    assert calls == []
 
 
 def test_validate_criteria_filters_and_caps():
@@ -300,21 +393,20 @@ def test_validate_criteria_rejects_wrong_shape_or_nothing_left(bad):
         validate_criteria(bad, CREQ)
 
 
-def test_draft_criteria_happy_path_via_cli_runner():
-    prompts = []
-
-    def runner(prompt, model, timeout):
-        prompts.append(prompt)
-        return json.dumps({"criteria": ["Opens with a question", "Opens with a question", "Ends with a summary"]})
-
-    llm = ByokLLM("claude_cli", "m-2", criteria_prompt_version="crit-0.1", cli_runner=runner)
+def test_draft_criteria_happy_path():
+    raw = json.dumps(
+        {"criteria": ["Opens with a question", "Opens with a question", "Ends with a summary"]}
+    )
+    rec = Recorder("openai", raw)
+    llm = ByokLLM("openai", "m-2", KEY, criteria_prompt_version="crit-0.1", transport=rec)
     draft = llm.draft_criteria(CREQ)
     assert draft.criteria == ("Opens with a question", "Ends with a summary")
     assert draft.model == "m-2" and draft.prompt_version == "crit-0.1"
-    assert draft.params["provider"] == "claude_cli" and draft.params["dropped"] == 1
+    assert draft.params["provider"] == "openai" and draft.params["dropped"] == 1
     assert len(draft.params["prompt_sha256"]) == 64
-    assert CREQ.goal in prompts[0] and "criteria" in prompts[0]
-    assert build_criteria_prompt(CREQ) == prompts[0]
+    sent_prompt = rec.calls[0][2]["messages"][0]["content"]
+    assert CREQ.goal in sent_prompt and "criteria" in sent_prompt
+    assert build_criteria_prompt(CREQ) == sent_prompt
 
 
 def test_draft_criteria_http_key_not_leaked_and_from_config_version():
@@ -322,16 +414,16 @@ def test_draft_criteria_http_key_not_leaked_and_from_config_version():
     assert llm.draft_criteria(CREQ).criteria == ("Opens with a question",)
     _, headers, body, _ = rec.calls[0]
     assert KEY in json.dumps(headers) and KEY not in json.dumps(body)
-    cfg = {"llm": {"provider": "claude_cli", "model": "m"}, "criteria": {"draft_prompt_version": "crit-9"}}
-    assert ByokLLM.from_config(cfg).criteria_prompt_version == "crit-9"
+    cfg = {"llm": {"provider": "gemini", "model": "m"}, "criteria": {"draft_prompt_version": "crit-9"}}
+    assert ByokLLM.from_config(cfg, KEY).criteria_prompt_version == "crit-9"
     assert ByokLLM.from_config({}).criteria_prompt_version == ""
 
 
 def test_draft_criteria_bad_output_raises_without_prompt_in_error():
-    llm = ByokLLM("claude_cli", "m", cli_runner=lambda *a: "not json")
+    llm, _ = make("openai", text="not json")
     with pytest.raises(LLMOutputError) as ei:
         llm.draft_criteria(CREQ)
-    assert CREQ.goal not in str(ei.value)
+    assert CREQ.goal not in str(ei.value) and KEY not in str(ei.value)
 
 
 # ------------------------------------------------- timed transcript and quote checks
@@ -411,3 +503,34 @@ def test_run_reports_time_mismatch_in_dropped_params():
 def test_prompt_states_timed_lines_and_min_quote_words():
     prompt = build_prompt(TIMED, quote_min_words=3)
     assert "[100.0] the shade matters" in prompt and "at least 3 words" in prompt
+
+
+# ------------------------------------------------- optional live smoke tests
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("provider", "env_var"),
+    [
+        ("gemini", "COACH_LIVE_GEMINI_KEY"),
+        ("openai", "COACH_LIVE_OPENAI_KEY"),
+        ("anthropic", "COACH_LIVE_ANTHROPIC_KEY"),
+        ("openrouter", "COACH_LIVE_OPENROUTER_KEY"),
+    ],
+)
+def test_live_provider_smoke(provider, env_var):
+    """Optional live check; runs only when the provider's env var is set."""
+    if not os.environ.get(env_var):
+        pytest.skip(f"{env_var} not set")
+    from coach.config import load_config
+
+    cfg, _ = load_config()
+    model = cfg["llm"]["providers"][provider]["model"]
+    tk = cfg["settings"]["test_key"]
+    ByokLLM(
+        provider,
+        model,
+        os.environ[env_var],
+        params={"timeout_s": tk["timeout_s"], "max_tokens": tk["max_tokens"], "temperature": 0},
+        retry={"attempts": 1},
+    ).test_call(tk["prompt"])

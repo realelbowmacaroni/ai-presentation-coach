@@ -332,18 +332,27 @@ def test_metrics_only_never_calls_slot_g_even_with_criteria(upload, tmp_path):
 
 def test_build_llm_none_in_metrics_only_and_provider_none(tmp_path):
     store = KeyStore(tmp_path, use_keyring=False)
-    assert pipeline.build_llm({"llm": {"provider": "claude_cli"}}, True, store=store) is None
+    store.set_key("gemini", "sk-test-key")
+    assert pipeline.build_llm({"llm": {"provider": "gemini"}}, True, store=store) is None
     assert pipeline.build_llm({"llm": {"provider": "none"}}, False, store=store) is None
     assert pipeline.build_llm({"llm": {"provider": "none"}}, True, store=store) is None
 
 
 def test_build_llm_builds_adapter_with_criteria_version(tmp_path):
+    store = KeyStore(tmp_path, use_keyring=False)
+    store.set_key("gemini", "sk-test-key")
     llm = pipeline.build_llm(
-        {"llm": {"provider": "claude_cli", "model": "m"}, "criteria": {"draft_prompt_version": "crit-7"}},
+        {"llm": {"provider": "gemini", "model": "m"}, "criteria": {"draft_prompt_version": "crit-7"}},
         False,
-        store=KeyStore(tmp_path, use_keyring=False),
+        store=store,
     )
     assert llm is not None and llm.criteria_prompt_version == "crit-7"
+
+
+@pytest.mark.parametrize("bad", ["claude_cli", "codex_cli"])
+def test_build_llm_rejects_cli_providers(tmp_path, bad):
+    store = KeyStore(tmp_path, use_keyring=False)
+    assert pipeline.build_llm({"llm": {"provider": bad, "model": "m"}}, False, store=store) is None
 
 
 class ChecklistLLM:
