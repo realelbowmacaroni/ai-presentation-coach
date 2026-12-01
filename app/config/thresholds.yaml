@@ -168,6 +168,11 @@ criteria:
   max_chars_per_item: 200
   draft_prompt_version: "crit-0.1"
   ai_tag: "AI-assisted, unvalidated"
+  # Shown per checklist item on the report; never counted or summed.
+  result_labels:
+    heading: "Your checklist"
+    observed: "Observed"
+    not_observed: "Not clearly observed"
   # One sentence per reason; {provider} is the label of the provider chosen in Settings.
   unavailable_copy:
     metrics_only: "The checklist needs the optional AI service, which is off in Metrics only. Your goal is still saved, and nothing was sent."

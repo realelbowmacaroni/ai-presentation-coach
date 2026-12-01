@@ -79,6 +79,34 @@ def test_report_includes_caveat_texts_from_config():
     assert client(record(events=events)).get("/api/report/s1").json()["caveats"] == body["caveats"]
 
 
+def test_report_checklist_gets_labels_from_config():
+    from coach.config import load_config
+
+    labels = load_config()[0]["criteria"]["result_labels"]
+    checklist = [
+        {"criterion": "States the main point early.", "met": True, "claim_timestamps": [4.0, 12.5]},
+        {"criterion": "Ends with a clear next step.", "met": False, "claim_timestamps": []},
+    ]
+    body = client(record(checklist=checklist, ai_tag="AI-written, unvalidated")).get("/api/report/s1").json()
+    assert body["overall_score"] is None
+    assert [c["criterion"] for c in body["checklist"]] == [c["criterion"] for c in checklist]
+    assert [c["met"] for c in body["checklist"]] == [True, False]
+    assert body["checklist_labels"] == {
+        "heading": labels["heading"],
+        "observed": labels["observed"],
+        "not_observed": labels["not_observed"],
+    }
+    assert body["ai_tag"] == "AI-written, unvalidated"
+    assert "ai_label" in body["caveats"]  # checklist-only payload still gets the AI caveat
+
+
+def test_report_empty_checklist_has_no_labels():
+    body = client(record()).get("/api/report/s1").json()
+    assert body["checklist"] == []
+    assert "checklist_labels" not in body
+    assert body["overall_score"] is None
+
+
 def test_report_not_ready_missing_and_bad_shape():
     assert client(None, status="running").get("/api/report/s1").status_code == 409
     assert client(record()).get("/api/report/zzz").status_code == 404

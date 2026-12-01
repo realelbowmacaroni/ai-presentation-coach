@@ -33,7 +33,24 @@ def build_report(request: Request, session_id: str) -> dict[str, Any]:
         mode="json", exclude={"events": {"__all__": {"shadow_ratings"}}}
     )
     payload["caveats"] = _caveats_for(payload)
+    if payload.get("checklist"):
+        labels = _checklist_labels()
+        if labels:
+            payload["checklist_labels"] = labels
     return payload
+
+
+def _checklist_labels() -> dict[str, str] | None:
+    """Heading and per-item labels for the checklist, from the config.
+
+    Fails closed: returns None unless all three are non-empty strings, so the
+    UI then hides the checklist.
+    """
+    raw = (load_config()[0].get("criteria") or {}).get("result_labels") or {}
+    labels = {k: raw.get(k) for k in ("heading", "observed", "not_observed")}
+    if all(isinstance(v, str) and v.strip() for v in labels.values()):
+        return labels  # type: ignore[return-value]
+    return None
 
 
 def _caveats_for(payload: dict[str, Any]) -> dict[str, str]:
