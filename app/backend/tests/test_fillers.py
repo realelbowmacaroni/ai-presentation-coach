@@ -1,5 +1,6 @@
 import pytest
 
+from coach.analyzers.asr_local import ApproxWord
 from coach.analyzers.fillers import detect_fillers, is_verbatim_source
 from coach.config import load_config
 from coach.gating.firewall import project_for_ui
@@ -9,6 +10,7 @@ from coach.slots import Transcript, Word
 
 CFG, HASH = load_config()
 VERBATIM = "nyrahealth/CrisperWhisper (verbatim) + faster-whisper large-v3-turbo"
+SINGLE = "nyrahealth/CrisperWhisper (verbatim)"
 
 
 def _fixture(engine=VERBATIM, verbatim=True):
@@ -19,7 +21,7 @@ def _fixture(engine=VERBATIM, verbatim=True):
 
 
 def test_detects_um_uh_in_verbatim_fixture():
-    r = detect_fillers(_fixture(), 10.0, CFG, HASH)
+    r = detect_fillers(_fixture(engine=SINGLE), 10.0, CFG, HASH)
     fillers = [e for e in r.events if e.value["kind"] == "filler"]
     assert [e.value["word"] for e in fillers] == ["um", "uh"]
     assert (fillers[0].t_start, fillers[0].t_end) == (0.5, 0.8)
@@ -76,10 +78,38 @@ def test_blocked_s3_never_reaches_ui_and_manifest_explains():
 
 
 def test_events_tagged_m2():
-    r = detect_fillers(_fixture(), 10.0, CFG, HASH)
+    r = detect_fillers(_fixture(engine=SINGLE), 10.0, CFG, HASH)
     assert r.events
     for e in r.events:
         assert e.measurement_status == "M2" and e.metric == "S3"
         assert e.display == "experimental" and e.evidence_tier == "E4"
         assert e.caveat_key in CFG["caveats"]
         assert e.config_hash == HASH and not e.v1_passed
+
+
+def test_zero_fillers_from_verbatim_pass_ignores_stock_words_with_um():
+    t = _fixture(engine=VERBATIM)  # stock words contain "um"/"uh", filler_words is empty
+    r = detect_fillers(t, 10.0, CFG, HASH)
+    assert r.blocked_metrics == ()
+    assert [e for e in r.events if e.value["kind"] == "filler"] == []
+    assert r.events[-1].value["count"] == 0
+
+
+def test_single_engine_verbatim_words_still_scanned_without_filler_list():
+    r = detect_fillers(_fixture(engine=SINGLE), 10.0, CFG, HASH)
+    assert r.events[-1].value["count"] == 2
+
+
+def test_approximate_time_fillers_carry_flag_and_caveat_copy():
+    t = Transcript(
+        engine=VERBATIM,
+        verbatim=True,
+        words=(Word("hello", 0, 1),),
+        filler_words=(ApproxWord("um", 5.0, 5.0), Word("uh", 7.0, 7.2)),
+    )
+    r = detect_fillers(t, 20.0, CFG, HASH)
+    um, uh = [e for e in r.events if e.value["kind"] == "filler"]
+    assert um.value["approx_time"] is True
+    assert um.value["approx_time_caveat_key"] in CFG["caveats"]
+    assert "approx_time" not in uh.value
+    assert all(e.measurement_status == "M2" for e in r.events)

@@ -15,7 +15,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import shutil
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,7 +25,14 @@ from coach.config import compute_hash, load_config
 from coach.gating import axes
 from coach.gating import manifest as mf
 from coach.gating.firewall import project_for_ui
-from coach.schemas import AI_TAG, Event, Observation, SessionRecord, ShadowRating
+from coach.schemas import (
+    AI_TAG,
+    ChecklistItem,
+    Event,
+    Observation,
+    SessionRecord,
+    ShadowRating,
+)
 from coach.slots import (
     LandmarkTrack,
     LLMRequest,
@@ -190,6 +197,7 @@ def run_pipeline(
     events: list[Event] = []
     shadows: list[ShadowRating] = []
     observations: list[Observation] = []
+    checklist: list[ChecklistItem] = []
     media = [p for p in (inputs.media_path, inputs.pdf_path) if p]
 
     def attempt(metric: str, fn: Callable[[], Any], provider: str | None = None) -> Any:
@@ -332,6 +340,17 @@ def run_pipeline(
         if not speech_only:
             progress("slides", 0.75)
         if not speech_only and not voice_only and has_pdf:
+            # D1a clutter + D1c contrast: static Track A, PDF alone (no sync, no model, no network).
+            from coach.analyzers import pdf_static
+
+            static = attempt(
+                "D1a/D1c", lambda: pdf_static.analyze_pdf_static(inputs.pdf_path, config, cfg_hash)
+            )
+            if static is not None:
+                events += list(static.events)
+                # A missing file is already the "no deck" line (D1); anything else is listed once.
+                if static.exclusion is not None and static.exclusion.key != mf.NO_PDF_TRACK_A:
+                    exclusions.append(static.exclusion)
             deck: SlideDeck | None = None
             if slots.slides is None:
                 unavailable("D1")
@@ -412,8 +431,16 @@ def run_pipeline(
             exclusions.append(mf.Exclusion(key, "G", reason, label))
         elif transcript is not None:
             progress("llm", 0.9)
+            from coach.analyzers.llm_byok import DEFAULTS as _llm_defaults
+            from coach.analyzers.llm_byok import build_timed_transcript
+
+            llm_cfg = {**_llm_defaults, **(config.get("llm") or {})}
             request = LLMRequest(
-                transcript=transcript.text,
+                transcript=build_timed_transcript(
+                    transcript.words,
+                    int(llm_cfg["transcript_line_words"]),
+                    float(llm_cfg["transcript_pause_s"]),
+                ),
                 metrics=_metrics_for_llm(events),
                 criteria=inputs.criteria,
                 slide_timeline=tuple(slide_spans),
@@ -438,7 +465,7 @@ def run_pipeline(
                     exclusions.append(mf.Exclusion(specific, "G", None, llm_label))
                     result = None
             if result is not None:
-                observations, shadows = _parse_llm(result.payload)
+                observations, shadows, checklist = _parse_llm(result.payload, inputs.criteria)
 
         # -------- store
         progress("store", 0.95)
@@ -472,7 +499,8 @@ def run_pipeline(
         )
         payload = record.model_dump(mode="json")
         payload["observations"] = [o.model_dump(mode="json") for o in observations]
-        if observations:
+        payload["checklist"] = [c.model_dump(mode="json") for c in checklist]
+        if observations or checklist:
             payload["ai_tag"] = AI_TAG
         report = project_for_ui(payload, manifest=manifest)
         progress("done", 1.0)
@@ -496,7 +524,9 @@ def _metrics_for_llm(events: list[Event]) -> dict[str, Any]:
     return {m: [v for v in vals if v.get("kind") == "summary"] or vals for m, vals in out.items()}
 
 
-def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowRating]]:
+def _parse_llm(
+    payload: dict[str, Any], criteria: Sequence[str] = ()
+) -> tuple[list[Observation], list[ShadowRating], list[ChecklistItem]]:
     obs: list[Observation] = []
     for o in payload.get("observations") or []:
         with contextlib.suppress(ValueError):
@@ -505,7 +535,14 @@ def _parse_llm(payload: dict[str, Any]) -> tuple[list[Observation], list[ShadowR
     for s in payload.get("shadow_ratings") or []:
         with contextlib.suppress(ValueError):
             shadow.append(ShadowRating.model_validate(s))
-    return obs, shadow
+    approved = set(criteria)  # only criteria the user approved; anything else is dropped
+    checklist: list[ChecklistItem] = []
+    for c in payload.get("checklist") or []:
+        with contextlib.suppress(ValueError):
+            item = ChecklistItem.model_validate(c)
+            if item.criterion in approved:
+                checklist.append(item)
+    return obs, shadow, checklist
 
 
 # ------------------------------------------------------------- API entry point
@@ -595,7 +632,13 @@ def resolve_llm(
         entry = (section.get("providers") or {}).get(provider) or (
             section.get("cli_providers") or {}
         ).get(provider) or {}
-        params = {k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section}
+        params = {k: section[k] for k in (
+            "timeout_s",
+            "max_tokens",
+            "temperature",
+            "quote_time_tolerance_s",
+            "quote_min_words",
+        ) if k in section}
         extra: dict[str, Any] = {"transport": transport} if transport is not None else {}
         extra["fallback_model"] = entry.get("fallback_model")
         extra["retry"] = section.get("retry")

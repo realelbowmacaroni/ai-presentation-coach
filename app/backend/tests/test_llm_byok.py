@@ -332,3 +332,82 @@ def test_draft_criteria_bad_output_raises_without_prompt_in_error():
     with pytest.raises(LLMOutputError) as ei:
         llm.draft_criteria(CREQ)
     assert CREQ.goal not in str(ei.value)
+
+
+# ------------------------------------------------- timed transcript and quote checks
+
+from coach.analyzers.llm_byok import build_timed_transcript, validate_output
+from coach.slots import Word
+
+
+def _words(text, t0=0.0, step=0.5):
+    return tuple(Word(w, t0 + i * step, t0 + i * step + 0.4) for i, w in enumerate(text.split()))
+
+
+def test_timed_transcript_lines_start_with_word_start_time():
+    words = _words("one two three four five six", step=0.5)
+    out = build_timed_transcript(words, line_words=4, pause_s=1.0)
+    assert out == "[0.0] one two three four\n[2.0] five six"
+
+
+def test_timed_transcript_breaks_at_pause():
+    words = _words("one two", 0.0) + _words("three four", 10.0)
+    out = build_timed_transcript(words, line_words=12, pause_s=1.0)
+    assert out == "[0.0] one two\n[10.0] three four"
+
+
+TIMED = LLMRequest(
+    transcript=(
+        "[0.0] hello everyone welcome to the talk\n"
+        "[100.0] the shade matters because the shade cools the room"
+    ),
+    metrics={},
+    duration_s=200.0,
+)
+
+
+def test_correct_quote_and_time_is_kept():
+    raw = {"observations": [good_obs(quote="the shade cools the room", t_start=100.0, t_end=104.0)]}
+    payload, dropped = validate_output(raw, TIMED)
+    assert len(payload["observations"]) == 1 and dropped == []
+
+
+def test_same_quote_60_seconds_off_is_dropped_as_time_mismatch():
+    raw = {"observations": [good_obs(quote="the shade cools the room", t_start=40.0, t_end=44.0)]}
+    payload, dropped = validate_output(raw, TIMED)
+    assert payload["observations"] == [] and dropped == ["time_mismatch"]
+
+
+def test_time_inside_line_span_is_kept_and_far_past_it_is_dropped():
+    raw = {"observations": [good_obs(quote="welcome to the talk", t_start=2.0, t_end=4.0)]}
+    assert validate_output(raw, TIMED)[1] == []
+    late = {"observations": [good_obs(quote="hello everyone welcome", t_start=170.0, t_end=175.0)]}
+    assert validate_output(late, TIMED)[1] == ["time_mismatch"]
+
+
+def test_one_word_quote_is_dropped():
+    raw = {"observations": [good_obs(quote="shade", t_start=100.0, t_end=104.0)]}
+    payload, dropped = validate_output(raw, TIMED)
+    assert payload["observations"] == [] and dropped == ["quote_too_short"]
+
+
+def test_quote_spanning_two_lines_matches_either_line_time():
+    req = LLMRequest(transcript="[0.0] a b c d\n[10.0] e f g h", metrics={}, duration_s=30.0)
+    raw = {"observations": [good_obs(quote="c d e f", t_start=11.0, t_end=12.0)]}
+    assert validate_output(raw, req)[1] == []
+
+
+def test_run_reports_time_mismatch_in_dropped_params():
+    raw = good_raw(
+        observations=[good_obs(quote="the shade cools the room", t_start=40.0, t_end=44.0)]
+    )
+    llm, _ = make(text=json.dumps(raw))
+    req = LLMRequest(
+        transcript=TIMED.transcript, metrics={}, criteria=("states a purpose",), duration_s=200.0
+    )
+    assert llm.run(req).params["dropped"] == ["time_mismatch"]
+
+
+def test_prompt_states_timed_lines_and_min_quote_words():
+    prompt = build_prompt(TIMED, quote_min_words=3)
+    assert "[100.0] the shade matters" in prompt and "at least 3 words" in prompt

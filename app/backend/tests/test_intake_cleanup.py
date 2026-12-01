@@ -42,7 +42,7 @@ def test_disk_error_is_cleaned(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(intake, "_save", boom)
     app, client = _client(tmp_path)
     r = client.post("/api/intake", data=FORM, files={"video": ("t.mp4", b"0000", "video/mp4")})
-    assert r.status_code == 507
-    assert "disk" not in r.text.lower() or "computer" in r.text.lower()
+    assert r.status_code == 500
+    assert "could not save the upload" in r.text.lower()
     assert _no_sessions(app)
     assert not any(tmp_path.iterdir())

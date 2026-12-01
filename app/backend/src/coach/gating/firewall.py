@@ -14,13 +14,13 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from coach.schemas import Event, Observation, ReportPayload, SessionRecord
+from coach.schemas import ChecklistItem, Event, Observation, ReportPayload, SessionRecord
 
 HIDDEN_METRICS = frozenset({"B4", "D4", "L1"})
 D4_KEY_PREFIX = "d4"
 # Ids only, never user-facing copy: used when the caller supplies no manifest.
 ALWAYS_EXCLUDED_IDS = ("overall_grade", "emotion_inference", "identity_inference")
-_EXTRA_KEYS = ("observations", "ai_tag", "what_we_did_not_assess")
+_EXTRA_KEYS = ("observations", "checklist", "ai_tag", "what_we_did_not_assess")
 
 
 class FirewallError(ValueError):
@@ -48,7 +48,7 @@ def project_for_ui(
     manifest: Sequence[str] | None = None,
 ) -> ReportPayload:
     """Project a session record (or a dict of its fields, optionally with
-    ``observations``, ``ai_tag`` and ``what_we_did_not_assess``) for the UI."""
+    ``observations``, ``checklist``, ``ai_tag`` and ``what_we_did_not_assess``) for the UI."""
     extras: dict[str, Any] = {}
     try:
         if isinstance(payload, SessionRecord):
@@ -60,13 +60,14 @@ def project_for_ui(
         else:
             raise FirewallError(f"unknown payload type: {type(payload).__name__}")
         observations = [Observation.model_validate(o) for o in extras.get("observations") or []]
+        checklist = [ChecklistItem.model_validate(c) for c in extras.get("checklist") or []]
     except ValidationError as exc:
         raise FirewallError("payload does not match the session schema") from exc
 
     chosen = list(manifest) if manifest else list(extras.get("what_we_did_not_assess") or [])
     if not chosen:
         chosen = list(ALWAYS_EXCLUDED_IDS)
-    ai_tag = extras.get("ai_tag") if observations else None
+    ai_tag = extras.get("ai_tag") if (observations or checklist) else None
     try:
         return ReportPayload(
             session_id=record.session_id,
@@ -77,6 +78,7 @@ def project_for_ui(
             overall_score=None,
             events=[_clean(e) for e in record.events if _keep(e)],
             observations=observations,
+            checklist=checklist,
             ai_tag=ai_tag,
             what_we_did_not_assess=chosen,
         )
