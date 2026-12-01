@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 import json
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -272,3 +273,33 @@ def test_dry_run_gpu_plan_writes_nothing(tmp_path, capsys):
     out = capsys.readouterr().out
     assert bundle.GPU_LOCK_NAME in out and "cu132" in out
     assert not cache.exists()
+
+
+def test_extract_cublas_puts_dlls_in_ctranslate2(tmp_path):
+    pin = bundle.load_pins()["gpu"]["ctranslate2_cublas"]
+    wheel = tmp_path / "cublas.whl"
+    with zipfile.ZipFile(wheel, "w") as zf:
+        for member in pin["members"]:
+            zf.writestr(member, b"dll:" + member.encode())
+        zf.writestr(pin["license_member"], "license")
+    sp = tmp_path / "sp"
+    (sp / pin["dest"]).mkdir(parents=True)
+    hashes = bundle.extract_cublas(wheel, sp, pin)
+    for member in pin["members"]:
+        name = member.rsplit("/", 1)[-1]
+        assert (sp / pin["dest"] / name).read_bytes() == b"dll:" + member.encode()
+        assert len(hashes[name]) == 64
+    assert (sp / pin["dest"] / "cublas-LICENSE.txt").read_text() == "license"
+
+
+def test_extract_cublas_needs_ctranslate2_installed(tmp_path):
+    pin = bundle.load_pins()["gpu"]["ctranslate2_cublas"]
+    with pytest.raises(bundle.BundleError):
+        bundle.extract_cublas(tmp_path / "missing.whl", tmp_path / "sp", pin)
+
+
+def test_cublas_pin_is_cuda12_and_hashed():
+    cb = bundle.load_pins()["gpu"]["ctranslate2_cublas"]
+    assert "nvidia_cublas_cu12-" in cb["url"] and cb["url"].endswith("-win_amd64.whl")
+    assert len(cb["sha256"]) == 64
+    assert {m.rsplit("/", 1)[-1] for m in cb["members"]} == {"cublas64_12.dll", "cublasLt64_12.dll"}

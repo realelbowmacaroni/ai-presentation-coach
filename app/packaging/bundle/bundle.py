@@ -230,6 +230,11 @@ def plan(args: argparse.Namespace, pins: dict) -> list[str]:
             f"'{gpu['replaces']}' entry swapped for\n       {gpu['requirement']}"
             f"\n       pin: sha256={gpu['sha256']}"
         )
+        cb = gpu["ctranslate2_cublas"]
+        steps.append(
+            f"     --gpu: download+verify {cb['version']}: {cb['url']}\n       pin: sha256={cb['sha256']}"
+            f"\n       extract {', '.join(m.rsplit('/', 1)[-1] for m in cb['members'])} -> {sp / cb['dest']}"
+        )
     for cmd in pip_commands(pins, args.cache_dir / "wheels", sp, args.backend, lock):
         steps.append("     $ " + " ".join(cmd))
     steps += [
@@ -294,6 +299,23 @@ def extract_ffmpeg(zip_path: Path, bin_dir: Path, ff: dict) -> dict:
             hashes[name] = file_digest(bin_dir / name, "sha256")
         if ff.get("license_member") in zf.namelist():
             (bin_dir / "ffmpeg-LICENSE.txt").write_bytes(zf.read(ff["license_member"]))
+    return hashes
+
+
+def extract_cublas(wheel: Path, site_packages: Path, pin: dict) -> dict:
+    """--gpu: put the CUDA 12 cuBLAS DLLs where ctranslate2 loads them; return their SHA-256."""
+    dest = site_packages / pin["dest"]
+    if not dest.is_dir():
+        raise BundleError(f"--gpu: {pin['dest']} is not installed, cannot add cuBLAS to it")
+    hashes = {}
+    with zipfile.ZipFile(wheel) as zf:
+        for member in pin["members"]:
+            name = member.rsplit("/", 1)[-1]
+            with zf.open(member) as src, (dest / name).open("wb") as dst:
+                shutil.copyfileobj(src, dst, CHUNK)
+            hashes[name] = file_digest(dest / name, "sha256")
+        if pin.get("license_member") in zf.namelist():
+            (dest / "cublas-LICENSE.txt").write_bytes(zf.read(pin["license_member"]))
     return hashes
 
 
@@ -370,6 +392,11 @@ def build(args: argparse.Namespace, pins: dict) -> int:
     for cmd in pip_commands(pins, wheels, sp, args.backend, lock):
         print("  $", " ".join(cmd))
         subprocess.run(cmd, check=True)
+    cublas_hashes = {}
+    if args.gpu:
+        cublas_pin = pins["gpu"]["ctranslate2_cublas"]
+        cublas_whl, cublas_sha = fetch(cublas_pin, args.cache_dir, args.offline)
+        cublas_hashes = {"cublas_wheel": cublas_sha, **extract_cublas(cublas_whl, sp, cublas_pin)}
 
     shutil.copytree(args.frontend, out / "frontend" / "out")
 
@@ -393,6 +420,7 @@ def build(args: argparse.Namespace, pins: dict) -> int:
         "ffmpeg_zip": ff_sha,
         "ffmpeg_exe": ff_hashes["ffmpeg.exe"],
         "ffprobe_exe": ff_hashes["ffprobe.exe"],
+        **cublas_hashes,
     }
     total = dir_size(out)
     variant = pins["gpu"]["variant"] if args.gpu else "cpu"
