@@ -332,6 +332,17 @@ def run_pipeline(
         if not speech_only:
             progress("slides", 0.75)
         if not speech_only and not voice_only and has_pdf:
+            # D1a clutter + D1c contrast: static Track A, PDF alone (no sync, no model, no network).
+            from coach.analyzers import pdf_static
+
+            static = attempt(
+                "D1a/D1c", lambda: pdf_static.analyze_pdf_static(inputs.pdf_path, config, cfg_hash)
+            )
+            if static is not None:
+                events += list(static.events)
+                # A missing file is already the "no deck" line (D1); anything else is listed once.
+                if static.exclusion is not None and static.exclusion.key != mf.NO_PDF_TRACK_A:
+                    exclusions.append(static.exclusion)
             deck: SlideDeck | None = None
             if slots.slides is None:
                 unavailable("D1")
@@ -407,8 +418,16 @@ def run_pipeline(
             exclusions.append(mf.Exclusion(key, "G", reason, label))
         elif transcript is not None:
             progress("llm", 0.9)
+            from coach.analyzers.llm_byok import DEFAULTS as _llm_defaults
+            from coach.analyzers.llm_byok import build_timed_transcript
+
+            llm_cfg = {**_llm_defaults, **(config.get("llm") or {})}
             request = LLMRequest(
-                transcript=transcript.text,
+                transcript=build_timed_transcript(
+                    transcript.words,
+                    int(llm_cfg["transcript_line_words"]),
+                    float(llm_cfg["transcript_pause_s"]),
+                ),
                 metrics=_metrics_for_llm(events),
                 criteria=inputs.criteria,
                 slide_timeline=tuple(slide_spans),
@@ -581,7 +600,13 @@ def resolve_llm(
         elif provider not in _CLI_PROVIDERS:
             return None, "provider_error"
         entry = (section.get("providers") or {}).get(provider) or {}
-        params = {k: section[k] for k in ("timeout_s", "max_tokens", "temperature") if k in section}
+        params = {k: section[k] for k in (
+            "timeout_s",
+            "max_tokens",
+            "temperature",
+            "quote_time_tolerance_s",
+            "quote_min_words",
+        ) if k in section}
         extra = {"transport": transport} if transport is not None else {}
         llm = ByokLLM(
             provider,

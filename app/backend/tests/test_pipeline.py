@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -396,3 +397,11 @@ def test_parse_llm_drops_unapproved_and_invalid_items():
     raw = {"checklist": [{"criterion": "A", "met": True}, {"criterion": "B", "met": True}, {"x": 1}]}
     assert [i.criterion for i in pipeline._parse_llm(raw, ("A",))[2]] == ["A"]
     assert pipeline._parse_llm(raw)[2] == []
+
+def test_slot_g_request_transcript_has_time_prefixed_lines(upload, tmp_path):
+    llm = RecordingLLM()
+    run_pipeline("r1", inputs(upload), full_slots(llm=llm), CFG, store=EventStore(tmp_path / "t.db"))
+    lines = llm.requests[0].transcript.splitlines()
+    assert lines and all(re.match(r"^\[\d+\.\d\] \S", ln) for ln in lines)
+    starts = [float(ln[1 : ln.index("]")]) for ln in lines]
+    assert starts == sorted(starts)

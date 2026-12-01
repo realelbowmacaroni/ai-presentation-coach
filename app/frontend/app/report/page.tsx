@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import Progress from "./Progress";
 import ReportView from "./ReportView";
 import { REPORT_GONE } from "./errors";
-import { getSessionStatus } from "../../lib/api";
+import { getSessionStatus, mediaUrl } from "../../lib/api";
 import type { SessionStatus } from "../../lib/api";
 import { loadReport } from "./payload";
 import type { ReportPayload } from "./payload";
@@ -93,7 +93,7 @@ function ReportLoader() {
     <ReportView
       report={state.report}
       caveats={state.report.caveats}
-      mediaUrl={`/api/session/${encodeURIComponent(id)}/media`}
+      mediaUrl={mediaUrl(id)}
     />
   );
 }

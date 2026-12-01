@@ -7,6 +7,7 @@ import pytest
 
 from coach.analyzers import asr_local
 from coach.analyzers.asr_local import (
+    ApproxWord,
     LocalVerbatimASR,
     ModelNotInstalledError,
     StockWhisperRejected,
@@ -15,6 +16,7 @@ from coach.analyzers.asr_local import (
     decode_words,
     pick_filler_words,
 )
+from coach.analyzers.fillers import detect_fillers
 from coach.config import load_config
 from coach.slots import AudioClip, SlotABTranscriber, Word
 
@@ -81,6 +83,22 @@ def test_chunk_bounds_cut_at_longest_gap():
     assert bounds[0] == (0.0, 20.0)
     assert bounds[-1][1] == 45.0 and all(b - a <= 30.0 for a, b in bounds)
     assert chunk_bounds(10 * 16000, 16000) == [(0.0, 10.0)]
+
+
+def test_pick_filler_words_keeps_approx_flag():
+    words = [ApproxWord("[UM]", 5.0, 5.0), Word("uh", 6.0, 6.2)]
+    um, uh = pick_filler_words(words, ["um", "uh"])
+    assert um.text == "um" and um.approx_time is True
+    assert not getattr(uh, "approx_time", False)
+
+
+def test_zero_fillers_pass_keeps_empty_list_and_split_engine_name():
+    main = [Word("um", 0.0, 0.4), Word("hello", 1.0, 1.4)]
+    a = LocalVerbatimASR(CFG, main_backend=lambda x: main, filler_backend=lambda x, m: [])
+    t = a.transcribe(CLIP)
+    assert t.filler_words == () and t.verbatim
+    r = detect_fillers(t, 10.0, CFG, "h")
+    assert r.blocked_metrics == () and r.events[-1].value["count"] == 0
 
 
 def test_pick_filler_words_uses_lexicon():

@@ -150,6 +150,11 @@ export class ApiError extends Error {
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
+/** Kept-video URL for report playback, built on the same API base as every other call. */
+export function mediaUrl(sessionId: string): string {
+  return `${BASE}/api/session/${encodeURIComponent(sessionId)}/media`;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init);
   if (!res.ok) throw new ApiError(`Request failed: ${path}`, res.status);
