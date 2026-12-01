@@ -16,6 +16,11 @@ export interface TimelineProps {
   currentTime?: number;
   /** AI notes shown as numbered markers in a "Notes" lane above the measurements. */
   notes?: { t: number; label: string }[];
+  /**
+   * Goal/rubric checklist claims (G-CHK overlay): one marker per claim timestamp, numbered by
+   * checklist item so it matches the list under Measurements. `label` is the item and its result.
+   */
+  checklist?: { t: number; n: number; label: string; met: boolean }[];
 }
 
 const MIN_WIDTH_PCT = 0.4;
@@ -29,7 +34,14 @@ function pct(t: number, dur: number): number {
   return Math.max(0, Math.min(100, (t / dur) * 100));
 }
 
-export default function Timeline({ events, durationS, onSeek, currentTime, notes = [] }: TimelineProps) {
+export default function Timeline({
+  events,
+  durationS,
+  onSeek,
+  currentTime,
+  notes = [],
+  checklist = [],
+}: TimelineProps) {
   const dur = durationS > 0 ? durationS : 1;
 
   const lanes = useMemo(() => {
@@ -93,6 +105,32 @@ export default function Timeline({ events, durationS, onSeek, currentTime, notes
                 }}
               >
                 {i + 1}
+              </button>
+            ))}
+            {currentTime !== undefined && (
+              <span className={styles.cursor} style={{ left: `${pct(currentTime, dur)}%` }} aria-hidden="true" />
+            )}
+          </div>
+        </div>
+      )}
+      {checklist.length > 0 && (
+        <div className={styles.lane} data-testid="lane-checklist">
+          <span className={styles.label}>Checklist</span>
+          <div className={`${styles.track} ${styles.notesTrack}`} onClick={seekFromTrack}>
+            {checklist.map((c, i) => (
+              <button
+                key={`${c.n}-${c.t}-${i}`}
+                type="button"
+                className={`${styles.note} ${styles.check} ${c.met ? "" : styles.checkOpen}`}
+                style={{ left: `${pct(c.t, dur)}%` }}
+                aria-label={`Checklist item ${c.n}, ${c.label}, at ${fmtTime(c.t)}. Seek to ${fmtTime(c.t)}.`}
+                title={`${c.n}. ${c.label} · ${fmtTime(c.t)}`}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  onSeek(c.t);
+                }}
+              >
+                {c.n}
               </button>
             ))}
             {currentTime !== undefined && (
