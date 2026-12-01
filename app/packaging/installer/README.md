@@ -19,7 +19,11 @@ python app/packaging/installer/build_installer.py --dry-run     # plan only, exi
 python app/packaging/installer/build_installer.py               # installer + zip
 python app/packaging/installer/build_installer.py --zip-only    # zip only
 python app/packaging/installer/build_installer.py --bundle-dir <dir> --out-dir <dir>
+python app/packaging/installer/build_installer.py --variant gpu --bundle-dir <dir>  # bundle.py --gpu build
 ```
+
+`--variant gpu` appends `-gpu` to the version in both file names and in `/DAppVersion`
+(for example `AI-Presentation-Coach-0.1.1-gpu-portable.zip`).
 
 Outputs go to the gitignored `app/packaging/installer/out/`:
 
