@@ -15,6 +15,7 @@ import { summarize } from "../../components/profile/summarize";
 import type { Summary } from "../../components/profile/summarize";
 import { Timeline, fmtTime } from "../../components/timeline";
 import { magnitude } from "../../components/timeline/labels";
+import { BadgeLegend, TimelineLegend } from "./Legend";
 import { AI_TAG, inferDuration, manifestText } from "./payload";
 import type { ReportPayload } from "./payload";
 import styles from "./report.module.css";
@@ -28,66 +29,7 @@ export interface ReportViewProps {
   mediaUrl?: string;
 }
 
-const DECK_METRICS = ["D1", "D2", "D3", "D1b"];
-
-/** Per-slide static PDF measurements: one value per slide, with no moment in the talk (the analyzer stamps them 0:00). */
-const STATIC_SLIDE_METRICS: Record<string, string> = { D1a: "Slide clutter", D1c: "Slide contrast" };
-
-type Ev = ReportPayload["events"][number];
-
-function isNum(v: unknown): v is number {
-  return typeof v === "number" && Number.isFinite(v);
-}
-
-/**
- * Events the timeline may draw. Static per-slide PDF values have no time, and a Facing row is drawn
- * only when head direction was actually measured (no line for "Not measured").
- */
-export function timelineEvents(events: Ev[]): Ev[] {
-  const facingSummary = events.find((e) => e.metric === "B3" && e.value?.kind === "summary");
-  const facingMeasured = !facingSummary || isNum(facingSummary.value?.facing_share);
-  return events.filter((e) => {
-    if (e.metric in STATIC_SLIDE_METRICS) return false;
-    if (e.metric === "B3") return facingMeasured && (e.value?.kind === "summary" || isNum(e.value?.facing_share));
-    return true;
-  });
-}
-
-/**
- * Plain names for the static slide cards, and a filler count read from the summary row when no
- * timed filler events exist (the generic card would otherwise count the summary row itself as one).
- */
-export function plainSummaries(summaries: Summary[], events: Ev[]): Summary[] {
-  return summaries.map((s) => {
-    if (s.metric in STATIC_SLIDE_METRICS) {
-      const n = events.filter((e) => e.metric === s.metric).length;
-      return {
-        ...s,
-        title: STATIC_SLIDE_METRICS[s.metric],
-        headline: `${n} ${n === 1 ? "slide" : "slides"} measured`,
-        text: `${n} ${n === 1 ? "slide was" : "slides were"} measured from your PDF. These are per-slide values, not moments in the talk.`,
-      };
-    }
-    if (s.metric === "S3") {
-      const own = events.filter((e) => e.metric === "S3");
-      if (own.length > 0 && own.every((e) => e.value?.kind === "summary")) {
-        const c = own[0].value?.count;
-        const n = isNum(c) ? c : 0;
-        const noun = `${n} filler ${n === 1 ? "word" : "words"}`;
-        return { ...s, headline: noun, text: `${noun} ${n === 1 ? "was" : "were"} counted.` };
-      }
-    }
-    return s;
-  });
-}
-
-/** A manifest line as plain text: a trailing raw reason code such as "(upper_body_not_present)" is dropped. */
-export function plainManifest(entry: string): string {
-  return manifestText(entry.replace(/\s*\(\s*[a-z0-9]+(?:_[a-z0-9]+)+\s*\)/g, ""));
-}
-
-/** M3 never reaches the UI, so the card helpers carry no tooltip for it. */
-const M3_HELP = "M3: known to be unreliable, so it is blocked and never shown here.";
+const DECK_METRICS = ["D1", "D1a", "D1b", "D1c", "D2", "D3"];
 
 function capitalize(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
@@ -136,12 +78,18 @@ function Spotlight({
   summary,
   caveat,
   events,
+  legend,
 }: {
   summary: Summary;
   caveat?: string;
   events: ReportPayload["events"];
+  legend: ReportPayload["legend"];
 }) {
   const experimental = summary.display === "experimental";
+  const tierLabel = legend?.tiers[summary.tier]?.name ?? TIER_LABEL[summary.tier];
+  const tierPlain = legend?.tiers[summary.tier]?.text ?? TIER_PLAIN[summary.tier] ?? summary.tier;
+  const statusLabel = legend?.statuses[summary.status]?.name ?? STATUS_LABEL[summary.status];
+  const statusPlain = legend?.statuses[summary.status]?.text ?? STATUS_PLAIN[summary.status] ?? summary.status;
   return (
     <section
       className={styles.spot}
@@ -154,15 +102,19 @@ function Spotlight({
         <ReportIcon name={METRIC_ICON[summary.metric] ?? ""} size={16} /> {summary.title}
       </h2>
       <div className={styles.pbs}>
-        <abbr className={`${styles.pb} ${experimental ? styles.pbExp : ""}`} title={TIER_PLAIN[summary.tier] ?? summary.tier}>
-          {TIER_LABEL[summary.tier] && <>{TIER_LABEL[summary.tier]} · </>}
+        <abbr className={`${styles.pb} ${experimental ? styles.pbExp : ""}`} title={tierPlain}>
+          {tierLabel && <>{tierLabel} · </>}
           <code>{summary.tier}</code>
         </abbr>
-        <abbr className={`${styles.pb} ${styles.pbStatus}`} title={STATUS_PLAIN[summary.status] ?? summary.status}>
-          {STATUS_LABEL[summary.status] && <>{STATUS_LABEL[summary.status]} · </>}
+        <abbr className={`${styles.pb} ${styles.pbStatus}`} title={statusPlain}>
+          {statusLabel && <>{statusLabel} · </>}
           <code>{summary.status}</code>
         </abbr>
-        {experimental && <span className={`${styles.pb} ${styles.pbExp}`}>Experimental</span>}
+        {experimental && (
+          <span className={`${styles.pb} ${styles.pbExp}`}>
+            {legend?.display.experimental.name ?? "Experimental"}
+          </span>
+        )}
       </div>
       <p className={styles.big}>{summary.headline}</p>
       <Spark events={events} metric={summary.metric} />
@@ -183,10 +135,9 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
   const isDeck = report.talk_type === "deck";
   const hasDeckEvents = report.events.some((e) => DECK_METRICS.includes(e.metric));
   const summaries = useMemo(
-    () => plainSummaries(summarize(report.events, duration), report.events),
-    [report.events, duration],
+    () => summarize(report.events, duration, report.legend),
+    [report.events, duration, report.legend],
   );
-  const timed = useMemo(() => timelineEvents(report.events), [report.events]);
   const tiles = useMemo(() => toTiles(summaries), [summaries]);
   const [picked, setPicked] = useState<string | null>(null);
   const spot = summaries.find((s) => s.metric === picked) ?? summaries[0];
@@ -241,34 +192,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
         </div>
       </section>
 
-      <details className={styles.howTo} data-testid="legend">
-        <summary>
-          <ReportIcon name="info" size={16} />
-          How to read this profile
-        </summary>
-        <p>
-          Each measurement carries two badges. The first (E1 to E4) says how strong the research behind it is; the
-          second (M1 to M3) says whether this tool&apos;s measurement has been checked locally. Each card says what was
-          measured in your talk, then what research says about it, then leaves the decision to you.
-        </p>
-        <ul>
-          {["E1", "E2", "E3", "E4"].map((k) => (
-            <li key={k}>
-              {TIER_LABEL[k]} ({k}): {TIER_PLAIN[k]}
-            </li>
-          ))}
-          {["M1", "M2"].map((k) => (
-            <li key={k}>
-              {STATUS_LABEL[k]} ({k}): {STATUS_PLAIN[k]}
-            </li>
-          ))}
-          <li>{M3_HELP}</li>
-          <li>
-            Measured: a direct count or timing from your recording. Experimental: an early measurement that is less
-            settled; treat it as a rough description, not a finding.
-          </li>
-        </ul>
-      </details>
+      <BadgeLegend legend={report.legend} />
 
       <section id="timeline-section" className={styles.strip} aria-labelledby="timeline-h">
         <h2 id="timeline-h" className="visually-hidden">
@@ -292,11 +216,18 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
           </div>
         )}
         <Timeline
-          events={timed}
+          events={report.events}
           durationS={duration}
           onSeek={seek}
           currentTime={now}
           notes={notes}
+          legend={report.legend}
+        />
+        <TimelineLegend
+          legend={report.legend}
+          events={report.events}
+          hasNotes={notes.length > 0}
+          hasChecklist={false}
         />
         {!hasVideo && (
           <p className={styles.selLine} data-print-hide>
@@ -339,11 +270,14 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
                     <span className={styles.tileBadges}>
                       <abbr
                         className={`badge ${t.experimental ? "badge-experimental" : "badge-measured"}`}
-                        title={TIER_PLAIN[t.tier] ?? t.tier}
+                        title={report.legend?.tiers[t.tier]?.text ?? TIER_PLAIN[t.tier] ?? t.tier}
                       >
                         {t.tier}
                       </abbr>
-                      <abbr className="badge" title={STATUS_PLAIN[t.status] ?? t.status}>
+                      <abbr
+                        className="badge"
+                        title={report.legend?.statuses[t.status]?.text ?? STATUS_PLAIN[t.status] ?? t.status}
+                      >
                         {t.status}
                       </abbr>
                     </span>
@@ -366,6 +300,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
             summary={spot}
             caveat={spot.caveatKey ? caveats[spot.caveatKey] : undefined}
             events={report.events}
+            legend={report.legend}
           />
         )}
 
@@ -426,7 +361,13 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
 
       {/* Paper copy (Save as PDF): every measurement card, not just the one in the spotlight. */}
       <section id="measurements" className={styles.printOnly} aria-label="All measurements">
-        <ProfileCards events={report.events} caveats={caveats} durationS={duration} omit={DECK_METRICS} />
+        <ProfileCards
+          events={report.events}
+          caveats={caveats}
+          durationS={duration}
+          omit={DECK_METRICS}
+          legend={report.legend}
+        />
       </section>
 
       <div className={styles.foot}>
@@ -439,6 +380,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
                 caveats={caveats}
                 only={DECK_METRICS}
                 groupLabels={{ measured: "Measured on your slides", experimental: "Experimental slide measurements" }}
+                legend={report.legend}
               />
             ) : (
               <p className="muted">No slide measurements were reported for this deck.</p>
@@ -454,7 +396,7 @@ export default function ReportView({ report, caveats = {}, mediaUrl }: ReportVie
           <h2 id="na-h">What we did not assess</h2>
           <ul>
             {report.what_we_did_not_assess.map((n) => (
-              <li key={n}>{plainManifest(n)}</li>
+              <li key={n}>{manifestText(n, report.legend)}</li>
             ))}
           </ul>
         </section>

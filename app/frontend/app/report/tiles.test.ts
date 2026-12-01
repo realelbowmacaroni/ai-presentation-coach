@@ -18,6 +18,10 @@ describe("splitHeadline", () => {
       value: "Some",
       unit: "of the checked clips show illustrating gestures",
     });
+    expect(splitHeadline("3.2:1 lowest contrast ratio")).toEqual({
+      value: "3.2:1",
+      unit: "lowest contrast ratio",
+    });
   });
 
   it("keeps a headline with no number as the value", () => {

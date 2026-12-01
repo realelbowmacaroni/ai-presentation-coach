@@ -74,3 +74,31 @@ describe("parsePayload checklist", () => {
     expect(p.checklist_labels).toBeNull();
   });
 });
+
+describe("legend and manifest copy", () => {
+  it("drops a malformed legend instead of rendering part of it", async () => {
+    const { parseLegend } = await import("./payload");
+    expect(parseLegend({ heading: "x" })).toBeNull();
+    expect(parseLegend(null)).toBeNull();
+  });
+
+  it("turns a bare manifest key into the generic sentence, never the raw key", async () => {
+    const { manifestText } = await import("./payload");
+    expect(manifestText("no_pdf_track_a", { not_assessed_generic: "Something was not assessed." })).toBe(
+      "Something was not assessed.",
+    );
+    expect(manifestText("Already a sentence.", { not_assessed_generic: "x" })).toBe("Already a sentence.");
+    expect(
+      manifestText("Gesture and hand movement (B1) were not assessed: not in frame (upper_body_not_present).", {
+        not_assessed_generic: "x",
+        reasons: { upper_body_not_present: "Your upper body wasn't reliably in the frame" },
+      }),
+    ).toBe("Gesture and hand movement (B1) were not assessed: not in frame.");
+    expect(
+      manifestText("Gesture and hand movement (B1) were not assessed. some_unknown_code.", {
+        not_assessed_generic: "x",
+        reasons: { generic: "This could not be measured reliably in this run" },
+      }),
+    ).toBe("Gesture and hand movement (B1) were not assessed. This could not be measured reliably in this run.");
+  });
+});

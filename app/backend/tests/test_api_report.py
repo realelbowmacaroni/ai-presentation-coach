@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from coach.api import report, settings
+from coach.config import load_config
 
 EV = {
     "metric": "S1",
@@ -165,3 +166,20 @@ def test_report_without_llm_has_null_llm(tmp_path):
     for reason in ("metrics_only", "no_key", "provider_error"):
         r = _get_json(_run(tmp_path / reason, llm=None, llm_reason=reason))
         assert r.json()["llm"] is None
+
+
+def test_report_carries_legend_copy_from_config():
+    body = client(record()).get("/api/report/s1").json()
+    assert body["legend"] == load_config()[0]["legend"]
+    assert body["legend"]["reasons"]["wrists_not_in_frame_or_low_visibility"]
+
+
+def test_sample_fixture_legend_matches_config():
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "frontend/components/profile/fixtures/real1-report.json"
+    sample = json.loads(path.read_text(encoding="utf-8"))
+    assert sample["legend"] == load_config()[0]["legend"]
+    for line in sample["what_we_did_not_assess"]:
+        assert " " in line  # sentences, never raw keys

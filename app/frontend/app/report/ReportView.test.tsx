@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { fmtTime } from "../../components/timeline";
 import ReportView from "./ReportView";
 import { parsePayload } from "./payload";
+import sample from "../../components/profile/fixtures/real1-report.json";
 
 const raw = {
   session_id: "s1",
@@ -28,6 +30,7 @@ const raw = {
   ],
   ai_tag: "AI-written, unvalidated",
   what_we_did_not_assess: ["Gesture and hand movement (B1) were not assessed: your hands were not reliably in the frame."],
+  legend: sample.legend,
 };
 
 describe("ReportView", () => {
@@ -52,6 +55,17 @@ describe("ReportView", () => {
       expect(legend).toHaveTextContent(t);
     expect(legend.textContent ?? "").not.toMatch(/\b(good|bad|poor)\b/i);
     expect(legend.textContent ?? "").not.toMatch(/correlational/i);
+  });
+
+  it("has a timeline legend with lanes, units and marks, and the sample shows no raw keys or codes", () => {
+    render(<ReportView report={parsePayload(sample)} />);
+    const tl = screen.getByTestId("timeline-legend");
+    for (const t of ["Pace", "words per minute", "Pauses", "Shaded span", "minutes:seconds", "Not measured"])
+      expect(tl).toHaveTextContent(t);
+    expect(tl.textContent ?? "").not.toMatch(/(good|bad|poor)|aim for/i);
+    const text = document.body.textContent ?? "";
+    expect(text).not.toMatch(/no pdf track a|wrists_not_in_frame|upper_body_not_present/i);
+    expect(screen.getAllByText(/Slide metrics|do not apply/).length).toBeGreaterThan(0);
   });
 
   it("labels a no-deck talk as No slides, not Voice-only", () => {
@@ -84,7 +98,8 @@ describe("ReportView skip reasons", () => {
     };
     render(<ReportView report={parsePayload(payload)} />);
     const section = screen.getByRole("heading", { name: "What we did not assess" }).closest("section")!;
-    expect(section).toHaveTextContent("Llm no key");
+    expect(section).not.toHaveTextContent(/llm no key/i);
+    expect(section).toHaveTextContent("Something was not assessed in this run.");
     expect(section).toHaveTextContent(/AI-written observations are not available for this run/);
   });
 });
@@ -144,7 +159,7 @@ describe("ReportView header and tiles", () => {
     for (const k of ["E1", "E2", "E3", "E4", "M1", "M2"]) {
       expect(within(how).getByText(new RegExp(`\\(${k}\\):`))).toBeInTheDocument();
     }
-    expect(within(how).getByText(/^M3:/)).toBeInTheDocument();
+    expect(within(how).getByText(/\(M3\):/)).toBeInTheDocument();
   });
 
   it("ends with an upload-another-talk link and a plain Slides heading", () => {
@@ -201,6 +216,84 @@ describe("ReportView header and tiles", () => {
     it("renders no checklist without labels", () => {
       render(<ReportView report={parsePayload({ ...withChecklist, checklist_labels: undefined })} />);
       expect(screen.queryAllByTestId("checklist-item")).toHaveLength(0);
+    });
+  });
+
+  describe("UI-LEG and #322 report checks", () => {
+    it("keeps D1a/D1c off the timeline and shows plain names with units on tiles and Slides cards", () => {
+      const deckPayload = {
+        ...raw,
+        talk_type: "deck",
+        events: [
+          raw.events[0],
+          {
+            id: "D1a-0000", metric: "D1a", t_start: 0, t_end: 0,
+            value: { slide: 1, words: 42, elements_total: 6, text_area_share: 0.35 },
+            evidence_tier: "E3", measurement_status: "M2", display: "measured", caveat_key: "slide_density",
+          },
+          {
+            id: "D1c-0000", metric: "D1c", t_start: 0, t_end: 0,
+            value: { slide: 1, spans_measured: 4, min_ratio: 4.2, min_font_pt: 12, share_chars_below: 0.1 },
+            evidence_tier: "E3", measurement_status: "M2", display: "measured", caveat_key: "slide_density",
+          },
+        ],
+      };
+      render(<ReportView report={parsePayload(deckPayload)} />);
+      expect(screen.queryByTestId("lane-D1a")).toBeNull();
+      expect(screen.queryByTestId("lane-D1c")).toBeNull();
+      expect(screen.getByTestId("tile-D1a")).toHaveTextContent("Slide clutter");
+      expect(screen.getByTestId("tile-D1a")).toHaveTextContent("elements per slide");
+      expect(screen.getByTestId("tile-D1c")).toHaveTextContent("Slide contrast");
+      expect(screen.getByTestId("tile-D1c")).toHaveTextContent("4.2:1");
+      const slides = document.getElementById("slides")!;
+      expect(slides).toHaveTextContent("Slide clutter");
+      expect(slides).toHaveTextContent("Slide contrast");
+    });
+
+    it("shows 0 filler words without a Fillers lane for summary-only S3, and draws a lane for timed fillers", () => {
+      const zero = {
+        ...raw,
+        events: [
+          raw.events[0],
+          {
+            id: "S3-0000", metric: "S3", t_start: 0, t_end: 30,
+            value: { kind: "summary", count: 0, by_word: {} },
+            evidence_tier: "E4", measurement_status: "M2", display: "experimental", caveat_key: "filler_experimental",
+          },
+        ],
+      };
+      const first = render(<ReportView report={parsePayload(zero)} />);
+      expect(screen.queryByTestId("lane-S3")).toBeNull();
+      expect(screen.getByTestId("tile-S3")).toHaveTextContent("0");
+      expect(screen.getByTestId("tile-S3")).not.toHaveTextContent(/\b1\b/);
+      first.unmount();
+
+      const one = {
+        ...raw,
+        events: [
+          raw.events[0],
+          {
+            id: "S3-0000", metric: "S3", t_start: 10, t_end: 10.3,
+            value: { kind: "filler", word: "um" },
+            evidence_tier: "E4", measurement_status: "M2", display: "experimental", caveat_key: "filler_experimental",
+          },
+          {
+            id: "S3-0001", metric: "S3", t_start: 0, t_end: 30,
+            value: { kind: "summary", count: 1, by_word: { um: 1 } },
+            evidence_tier: "E4", measurement_status: "M2", display: "experimental", caveat_key: "filler_experimental",
+          },
+        ],
+      };
+      render(<ReportView report={parsePayload(one)} />);
+      expect(screen.getByTestId("lane-S3")).toBeInTheDocument();
+      expect(screen.getByTestId("tile-S3")).toHaveTextContent("1");
+    });
+
+    it("hides print-only controls including Upload another talk in @media print", () => {
+      const css = readFileSync(`${__dirname}/report.module.css`, "utf8");
+      const print = css.slice(css.indexOf("@media print"));
+      expect(print).toMatch(/\.again/);
+      expect(print).toMatch(/\[data-print-hide\]/);
     });
   });
 });

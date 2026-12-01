@@ -92,3 +92,41 @@ describe("illustrative-gesture band wording", () => {
     expect(s.headline).not.toMatch(/band/);
   });
 });
+
+describe("summarize static PDF slides, zero fillers and unknown metrics (#322, UI-LEG)", () => {
+  it("reports 0 filler words when only the S3 summary row exists", () => {
+    const [s] = summarize([ev("S3", 0, { kind: "summary", count: 0, by_word: {} })], 60);
+    expect(s.headline).toMatch(/^0 filler words/);
+    expect(s.text).toBe("No filler words were counted.");
+  });
+
+  it("summarizes D1a clutter and D1c contrast with plain names and units, not timed events", () => {
+    const d1a = [
+      ev("D1a", 0, { slide: 1, words: 40, elements_total: 6, text_area_share: 0.3 }),
+      ev("D1a", 1, { slide: 2, words: 60, elements_total: 8, text_area_share: 0.5 }),
+    ];
+    const d1c = [
+      ev("D1c", 0, { slide: 1, spans_measured: 4, min_ratio: 5.2, min_font_pt: 14, share_chars_below: 0 }),
+      ev("D1c", 1, { slide: 2, spans_measured: 3, min_ratio: 3.1, min_font_pt: 11, share_chars_below: 0.2 }),
+    ];
+    const [clutter, contrast] = summarize([...d1a, ...d1c], 60);
+    expect(clutter.title).toBe("Slide clutter");
+    expect(clutter.headline).toBe("7 elements per slide (mean)");
+    expect(clutter.text).toContain("50 words per slide");
+    expect(clutter.text).not.toMatch(/timed event/i);
+    expect(contrast.title).toBe("Slide contrast");
+    expect(contrast.headline).toBe("3.1:1 lowest contrast ratio");
+    expect(contrast.text).toContain("11 pt");
+    expect(contrast.text).not.toMatch(/timed event/i);
+  });
+
+  it("marks D1c as Not measured when no text spans were found", () => {
+    const [contrast] = summarize([ev("D1c", 0, { slide: 1, spans_measured: 0, min_ratio: null })], 60);
+    expect(contrast.headline).toBe("Not measured");
+  });
+
+  it("never exposes a bare unknown metric ID as a card title", () => {
+    const [u] = summarize([ev("X9", 0, {})], 60, { metric_names: {}, unnamed_measure: "Other measurement" });
+    expect(u.title).toBe("Other measurement");
+  });
+});

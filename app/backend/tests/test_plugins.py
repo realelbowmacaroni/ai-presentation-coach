@@ -18,7 +18,19 @@ from coach.testing import fakes
 
 CFG, _ = load_config()
 PLUGINS = ("S5", "D1b", "D2", "D3", "B2", "B3")
-DISABLED_LINE = CFG["copy"]["not_assessed"]["plugin_disabled"]
+_DISABLED_TEMPLATE = CFG["copy"]["not_assessed"]["plugin_disabled"]
+
+
+class _Disabled:
+    """The configured line with the plain name filled in beside the metric id."""
+
+    @staticmethod
+    def format(metric: str, **_: str) -> str:
+        names = CFG["legend"]["metric_names"]
+        return _DISABLED_TEMPLATE.format(metric=metric, metric_name=names[metric])
+
+
+DISABLED_LINE = _Disabled()
 
 
 def cfg_with(**toggles: bool) -> dict:

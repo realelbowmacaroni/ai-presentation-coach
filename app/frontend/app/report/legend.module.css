@@ -1,0 +1,53 @@
+/* Native tokens only: colors follow the page's light or dark scheme. */
+.legend {
+  border-radius: 14px;
+  background: var(--sunk);
+  color: var(--fg);
+}
+
+.legend summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+
+.legend summary::-webkit-details-marker {
+  display: none;
+}
+
+.legend summary::after {
+  content: "+";
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.legend[open] summary::after {
+  content: "\2212";
+}
+
+.legend p,
+.legend ul {
+  margin: 0 16px 12px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.legend h3 {
+  margin: 0 16px 6px;
+  font-size: 13px;
+}
+
+.legend ul {
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+.legend b {
+  color: var(--fg);
+}

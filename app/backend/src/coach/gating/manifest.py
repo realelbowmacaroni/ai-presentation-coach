@@ -57,15 +57,48 @@ class ManifestEntry:
     metric: str | None = None
 
 
-def _render(copy: Mapping[str, Any], ex: Exclusion) -> str:
+def _decode_reason(legend: Mapping[str, Any], reason: str | None) -> str:
+    """Plain sentence for an internal reason code.
+
+    Free text (it contains a space) passes through unchanged. An empty or unknown code falls
+    back to the configured generic sentence, or to the code itself when none is configured.
+    """
+    reasons = legend.get("reasons") or {}
+    if reason and reason in reasons:
+        return str(reasons[reason])
+    if reason and " " in reason.strip():
+        return reason
+    return str(reasons.get("generic") or reason or "")
+
+
+def _metric_name(legend: Mapping[str, Any], metric: str | None) -> str:
+    """Plain name for a metric ID (or composite ID like 'D1a and D1c'), never a bare ID."""
+    if not metric:
+        return ""
+    names = legend.get("metric_names") or {}
+    if metric in names:
+        return str(names[metric])
+    for sep in (" and ", "/"):
+        if sep in metric:
+            parts = [p.strip() for p in metric.split(sep)]
+            if all(p in names for p in parts):
+                return " and ".join(str(names[p]) for p in parts)
+    return str(legend.get("unnamed_measure") or metric)
+
+
+def render_exclusion(copy: Mapping[str, Any], ex: Exclusion, legend: Mapping[str, Any] | None = None) -> str:
+    legend = legend or {}
     # A metric-specific override (e.g. ``analyzer_failed_G``) wins over the generic copy.
     template = copy.get(f"{ex.key}_{ex.metric}") if ex.metric else None
     template = template or copy.get(ex.key)
     if not template:
-        # No copy configured for this key: show the id so nothing is hidden.
-        return " ".join(p for p in (ex.key, ex.metric, ex.reason) if p)
+        # No copy configured for this key: a generic plain sentence, never the raw key.
+        return str(legend.get("not_assessed_generic") or "Something was not assessed in this run.")
     return str(template).format(
-        metric=ex.metric or "", reason=ex.reason or "", provider=ex.provider or ""
+        metric=ex.metric or "",
+        metric_name=_metric_name(legend, ex.metric),
+        reason=_decode_reason(legend, ex.reason),
+        provider=ex.provider or "",
     ).strip()
 
 
@@ -84,6 +117,7 @@ def manifest_entries(
     exclusions: Iterable[Exclusion | str | tuple[str, str]] = (),
 ) -> list[ManifestEntry]:
     copy = ((config.get("copy") or {}).get("not_assessed")) or {}
+    legend = config.get("legend") or {}
     items: list[Exclusion] = [Exclusion(k) for k in ALWAYS_EXCLUDED]
 
     if speech_only:
@@ -126,7 +160,7 @@ def manifest_entries(
         if ident in seen:
             continue
         seen.add(ident)
-        out.append(ManifestEntry(ex.key, _render(copy, ex), ex.metric))
+        out.append(ManifestEntry(ex.key, render_exclusion(copy, ex, legend), ex.metric))
     return out
 
 

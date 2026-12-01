@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { Legend } from "../../app/report/payload";
 import ProfileCard from "./ProfileCard";
 import { summarize } from "./summarize";
 import type { ProfileEvent, Summary } from "./summarize";
@@ -15,24 +16,26 @@ export interface ProfileCardsProps {
   omit?: string[];
   /** Group headings, for a section that already has its own h2 (they then render as h3). */
   groupLabels?: { measured: string; experimental: string };
+  /** Optional config legend for plain metric names and badge copy (Decision D5). */
+  legend?: Legend | null;
 }
 
-export default function ProfileCards({ events, caveats = {}, durationS, only, omit, groupLabels }: ProfileCardsProps) {
+export default function ProfileCards({ events, caveats = {}, durationS, only, omit, groupLabels, legend }: ProfileCardsProps) {
   const Heading = groupLabels ? "h3" : "h2";
   const sfx = groupLabels ? "-slides" : "";
   const cards = useMemo(
     () =>
-      summarize(events, durationS).filter(
+      summarize(events, durationS, legend).filter(
         (s) => (!only || only.includes(s.metric)) && !(omit ?? []).includes(s.metric),
       ),
-    [events, durationS, only, omit],
+    [events, durationS, legend, only, omit],
   );
   const measured = cards.filter((c) => c.display !== "experimental");
   const experimental = cards.filter((c) => c.display === "experimental");
 
   const render = (list: Summary[]) =>
     list.map((s) => (
-      <ProfileCard key={s.metric} summary={s} caveat={s.caveatKey ? caveats[s.caveatKey] : undefined} />
+      <ProfileCard key={s.metric} summary={s} caveat={s.caveatKey ? caveats[s.caveatKey] : undefined} legend={legend} />
     ));
 
   if (cards.length === 0) return <p className="muted">No measurements are available.</p>;
