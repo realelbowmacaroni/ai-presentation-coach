@@ -346,6 +346,27 @@ def test_observation_field_alias_is_accepted():
     assert payload["observations"][0]["text"].startswith("The talk ends")
 
 
+def test_description_field_alias_is_accepted():
+    """Claude names the prose field "description" (#327)."""
+    from coach.analyzers.llm_byok import validate_output
+    from coach.slots import LLMRequest
+
+    req = LLMRequest(transcript="Where is the shade? Thank you.", metrics={}, duration_s=30.0)
+    raw = {"observations": [{"area": "conclusion", "t_start": 20.0, "t_end": 25.0,
+                             "quote": "Where is the shade?",
+                             "description": "The talk ends with a direct question to the audience."}]}
+    payload, dropped = validate_output(raw, req)
+    assert len(payload["observations"]) == 1 and not dropped
+    assert payload["observations"][0]["text"].startswith("The talk ends")
+
+
+def test_config_temperature_is_the_provider_default():
+    """Current Claude models reject a non-default temperature with HTTP 400 (#325)."""
+    from coach.config import load_config
+
+    assert load_config()[0]["llm"]["temperature"] == 1
+
+
 # ------------------------------------------------------------ criteria drafting
 
 from coach.analyzers.llm_byok import build_criteria_prompt, validate_criteria

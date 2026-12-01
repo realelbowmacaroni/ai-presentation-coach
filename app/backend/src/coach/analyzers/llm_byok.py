@@ -327,7 +327,7 @@ def validate_output(
     for o in raw.get("observations", []):
         if isinstance(o, dict) and "text" not in o:
             # Some providers name the prose field differently; accept the common aliases.
-            for alias in ("observation", "note", "comment"):
+            for alias in ("observation", "note", "comment", "description"):
                 if isinstance(o.get(alias), str):
                     o = {**{k: v for k, v in o.items() if k != alias}, "text": o[alias]}
                     break
