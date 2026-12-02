@@ -245,10 +245,11 @@ speaker.
 - Never use the words good, bad, poor, excellent, terrible, weak, ideal or optimal. Never say too \
 fast or too slow. No targets such as "aim for" or "N WPM". No pass/fail, no numeric grades, no \
 overall score.
+- Each observation is a JSON object with exactly these keys and no others: "area", "text" (the observation itself), "t_start", "t_end" and "quote".
 - Observation areas: {areas}.
 - Give 4 to 8 observations.
 - shadow_ratings: an integer "score" 0-4 with an "area" for each of: {dims} (never shown to the \
-speaker). Never rate word_choice or persuasion.{crit}
+speaker). Never rate word_choice or persuasion. Each shadow rating is a JSON object with exactly the keys "area" and "score".{crit}
 - Return ONLY a JSON object with keys "observations" and "shadow_ratings"\
 {' and "checklist"' if request.criteria else ""}. No markdown.
 
@@ -261,6 +262,34 @@ METRICS SUMMARIES:
 SLIDE TIMELINE:
 {json.dumps(slides, ensure_ascii=False)}
 """
+
+
+_OBSERVATION_DROP_CODES = frozenset(
+    {
+        "malformed",
+        "time_outside_talk",
+        "quote_too_short",
+        "quote_not_in_transcript",
+        "time_mismatch",
+        "banned_wording",
+    }
+)
+
+
+def _warn_if_all_observations_dropped(
+    raw: dict[str, Any], payload: dict[str, Any], dropped: list[str]
+) -> None:
+    """Log drop codes and counts (never note text, quotes or transcript) when the model
+    returned observations but every one was dropped (#327)."""
+    offered = raw.get("observations")
+    if not isinstance(offered, list) or not offered or payload.get("observations"):
+        return
+    counts: dict[str, int] = {}
+    for code in dropped:
+        if code in _OBSERVATION_DROP_CODES:
+            counts[code] = counts.get(code, 0) + 1
+    detail = ", ".join(f"{c}={n}" for c, n in sorted(counts.items()))
+    _log.warning("slot G: all %d observations dropped: %s", len(offered), detail)
 
 
 def build_criteria_prompt(request: CriteriaDraftRequest) -> str:
@@ -630,6 +659,7 @@ class ByokLLM:
             time_tolerance_s=float(self.params["quote_time_tolerance_s"]),
             quote_min_words=int(self.params["quote_min_words"]),
         )
+        _warn_if_all_observations_dropped(extract_json(text), payload, dropped)
         return LLMResult(
             payload=payload,
             model=self.model,
