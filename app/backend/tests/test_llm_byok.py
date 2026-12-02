@@ -555,3 +555,41 @@ def test_live_provider_smoke(provider, env_var):
         params={"timeout_s": tk["timeout_s"], "max_tokens": tk["max_tokens"], "temperature": 0},
         retry={"attempts": 1},
     ).test_call(tk["prompt"])
+
+
+def test_prompt_names_the_five_observation_keys_and_shadow_keys():
+    """Providers must not guess the observation shape (#327)."""
+    p = build_prompt(REQ)
+    for key in ("area", "text", "t_start", "t_end", "quote"):
+        assert f'"{key}"' in p
+    assert 'exactly the keys "area" and "score"' in p
+
+
+SECRET_NOTE = "Zebra marmalade synthetic note text."
+SECRET_QUOTE = "purple giraffes never recite poetry"
+
+
+def test_all_observations_dropped_logs_codes_and_counts_only(caplog):
+    bad = [
+        good_obs(text=SECRET_NOTE, quote=SECRET_QUOTE),
+        good_obs(text=SECRET_NOTE, quote=SECRET_QUOTE),
+    ]
+    llm, _ = make(text=json.dumps(good_raw(observations=bad)))
+    with caplog.at_level(logging.WARNING, logger="coach.analyzers.llm_byok"):
+        res = llm.run(REQ)
+    assert res.payload["observations"] == []
+    msgs = [
+        r.getMessage() for r in caplog.records if "all 2 observations dropped" in r.getMessage()
+    ]
+    assert len(msgs) == 1 and "quote_not_in_transcript=2" in msgs[0]
+    assert all(r.levelno == logging.WARNING for r in caplog.records if "dropped" in r.getMessage())
+    assert SECRET_NOTE not in caplog.text and SECRET_QUOTE not in caplog.text
+
+
+def test_partly_dropped_observations_do_not_warn(caplog):
+    obs = [good_obs(), good_obs(quote=SECRET_QUOTE)]
+    llm, _ = make(text=json.dumps(good_raw(observations=obs)))
+    with caplog.at_level(logging.WARNING, logger="coach.analyzers.llm_byok"):
+        res = llm.run(REQ)
+    assert len(res.payload["observations"]) == 1
+    assert "observations dropped" not in caplog.text
